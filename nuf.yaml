@@ -1,0 +1,34 @@
+# Settings for nuf (remote burst compute) on n-uf/ledger-ui: this repository's checks on a rented Ubuntu runner.
+# Meant for the public pool gh-nuf-carrier-public-actions-2cpu. The pool is chosen in nuf's own policy, not here.
+# No secrets: every dependency comes from npmjs.
+#
+# Check sets (each adds up to less than the 19m ceiling):
+#   - `quick` (10m): install, build, types, lint
+#   - `full`  (18m): quick, plus the tests and the packed-tarball check
+version: 1
+
+ceilings:
+  total: 19m
+
+runtime:
+  node: "26.13.0"
+  pnpm: "10.34.7"
+
+env:
+  CI: "1"
+  pnpm_config_manage_package_manager_versions: "false"
+
+checks:
+  quick:
+    - { name: install, run: [pnpm, install, --frozen-lockfile], timeout: 3m, proving: false }
+    - { name: build, run: [pnpm, build], timeout: 3m, proving: true }
+    - { name: types, run: [pnpm, types], timeout: 2m, proving: true }
+    - { name: lint, run: [pnpm, lint], timeout: 2m, proving: true }
+
+  full:
+    - install
+    - build
+    - types
+    - lint
+    - { name: test, run: [pnpm, test], timeout: 5m, proving: true }
+    - { name: pack-smoke, run: [pnpm, pack-smoke], timeout: 3m, proving: true }
