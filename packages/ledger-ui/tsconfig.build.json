@@ -1,0 +1,10 @@
+{
+  "extends": ["../../tsconfig.base.json", "@workspace/typescript-config/library.json"],
+  "compilerOptions": {
+    "noEmit": false,
+    "rewriteRelativeImportExtensions": true,
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx"]
+}

@@ -1,0 +1,79 @@
+{
+  "name": "@n-uf/ledger-ui",
+  "version": "26.12.0",
+  "description": "Shared foundations for dense ledger and console apps in React: pure ISO calendar math and a fault-tolerant look and theme store.",
+  "keywords": [
+    "react",
+    "ui-kit",
+    "theme",
+    "dark-mode",
+    "calendar",
+    "iso-date",
+    "dashboard"
+  ],
+  "license": "LicenseRef-PolyForm-Perimeter-1.0.1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/n-uf/ledger-ui.git",
+    "directory": "packages/ledger-ui"
+  },
+  "bugs": {
+    "url": "https://github.com/n-uf/ledger-ui/issues"
+  },
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "exports": {
+    "./dates": {
+      "@n-uf/source": "./src/dates/index.ts",
+      "types": "./dist/dates/index.d.ts",
+      "import": "./dist/dates/index.js"
+    },
+    "./foundations": {
+      "@n-uf/source": "./src/foundations/index.ts",
+      "types": "./dist/foundations/index.d.ts",
+      "import": "./dist/foundations/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      "./dates": {
+        "types": "./dist/dates/index.d.ts",
+        "import": "./dist/dates/index.js"
+      },
+      "./foundations": {
+        "types": "./dist/foundations/index.d.ts",
+        "import": "./dist/foundations/index.js"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "types": "tsc -p tsconfig.json && tsc -p tsconfig.dates.json",
+    "prepack": "pnpm build"
+  },
+  "peerDependencies": {
+    "@n-uf/placement": ">=26.12.17",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@n-uf/placement": ">=26.12.17",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@workspace/typescript-config": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}
