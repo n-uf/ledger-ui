@@ -1,0 +1,38 @@
+{
+  "name": "ledger-ui-monorepo",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "@n-uf/ledger-ui: the library and its showcase",
+  "license": "LicenseRef-PolyForm-Perimeter-1.0.1",
+  "packageManager": "pnpm@10.34.7",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "types": "tsc -p tsconfig.json && pnpm -r types",
+    "lint": "biome check --error-on-warnings .",
+    "format": "biome check --write .",
+    "test": "vitest run",
+    "pack-smoke": "node scripts/pack-smoke.mjs",
+    "consumers-check": "node scripts/consumers-check.mjs",
+    "check": "pnpm build && pnpm types && pnpm lint && pnpm test && pnpm pack-smoke",
+    "release:next-version": "node scripts/calendar-version-bump.mjs --dry-run",
+    "version:bump": "node scripts/calendar-version-bump.mjs --apply"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@n-uf/ledger-ui": "workspace:*",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@workspace/typescript-config": "workspace:*",
+    "fast-check": "^4.11.0",
+    "happy-dom": "^21.0.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

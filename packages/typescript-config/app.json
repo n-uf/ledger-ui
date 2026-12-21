@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "declaration": false,
+    "isolatedDeclarations": false,
+    "customConditions": ["@n-uf/source"]
+  }
+}

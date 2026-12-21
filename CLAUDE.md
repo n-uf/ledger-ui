@@ -1,0 +1,29 @@
+pnpm monorepo: the library `@n-uf/ledger-ui` (`packages/ledger-ui`) and its showcase (`apps/web`). See README.md.
+
+## Package contract
+
+`packages/ledger-ui/test/boundaries.test.ts` and `scripts/pack-smoke.mjs` hold these.
+
+- No root `"."` export. Every layer is its own subpath (`./dates`, `./foundations`), so a later layer's dependencies
+  never reach an app that uses an earlier one.
+- `"@n-uf/source"` comes first in each entry of the root `exports` (live linking reads it) and is absent from
+  `publishConfig.exports`, which replaces `exports` in the tarball.
+- No `.ts` or `.tsx` file imports `.css`. Apps import stylesheets themselves, so cascade order never depends on a bundler.
+- `./dates` is pure: no React, no DOM, no import from another layer.
+- Nothing imports `@n-uf/hypr-tiling`.
+- Relative imports inside `src` name the real file (`./iso.ts`); the build rewrites them to `.js`.
+
+## Versions and registries
+
+- Calendar versions `YY.M.R`. Never hand-type one: run `pnpm version:bump`. Never publish from a laptop.
+- A range on another calendar-versioned package is `>=26.12.17`, never `^26.12.17`: January is `27.1.0`, which a caret
+  refuses.
+- Lockfiles, here and in the consuming apps, resolve `@n-uf/*` from `https://registry.npmjs.org/` only. GitHub Packages
+  is a mirror and needs a token even for public packages, so never set `publishConfig.registry` to it.
+
+## Working here
+
+- Run heavy checks through `~/.claude/bin/heavy.sh`, one at a time.
+- Never use `git stash`: other sessions share the checkout.
+- Change source with an editor, not with `sed` or a scripted rewrite.
+- One logical change per commit.
