@@ -11,11 +11,24 @@ const COPY: Readonly<Record<EnvBadgeTone, readonly string[]>> = {
   live: ["Main", "Production"],
 };
 
-/** The badge where an app puts it: at the left of a top bar, on bare paper. */
+/**
+ * The badge where an app puts it: at the left of a top bar, on bare paper. An app shows one environment, so its badge
+ * never changes width; here it does, and an invisible copy of every badge it can show holds the widest one's room.
+ */
 function SampleBar(props: { tone: EnvBadgeTone; custom: boolean }): ReactElement {
   return (
     <div className="lab-env-bar">
-      <EnvBadge tone={props.tone}>{props.custom ? COPY[props.tone][0] : undefined}</EnvBadge>
+      <span className="lab-env-slot">
+        <EnvBadge tone={props.tone}>{props.custom ? COPY[props.tone][0] : undefined}</EnvBadge>
+        <span className="lab-env-room" aria-hidden="true">
+          {ENV_BADGE_TONES.flatMap((tone) => [
+            <EnvBadge key={tone} tone={tone} />,
+            <EnvBadge key={`${tone}-own`} tone={tone}>
+              {COPY[tone][0]}
+            </EnvBadge>,
+          ])}
+        </span>
+      </span>
       <strong>Ledger</strong>
       <span className="lab-muted">December 2026</span>
     </div>

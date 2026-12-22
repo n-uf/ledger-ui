@@ -783,6 +783,25 @@ a.lab-card-title:hover {
   background: var(--paper);
 }
 
+.lab-env-slot {
+  display: inline-grid;
+  flex: none;
+  justify-items: start;
+}
+
+/* Every badge the slot can show, one over the other: as wide as the widest, and no height. */
+.lab-env-room {
+  display: grid;
+  justify-items: start;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.lab-env-room > * {
+  grid-area: 1 / 1;
+}
+
 /* Light on the left, Dim on the right. */
 .lab-env-scopes {
   display: grid;
