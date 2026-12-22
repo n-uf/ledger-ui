@@ -357,6 +357,23 @@ describe("measureGridColLeast", () => {
     expect(measure(grid({ declared: 0, natural: [2000] }))).toBe(600);
   });
 
+  it("leaves the classes that were there before it", () => {
+    const el = grid({ declared: 150, natural: [60, 91.2, 70] });
+    el.classList.add("lu-tbl-measuring");
+    el.children[1]!.classList.add("lu-tbl-measuring-row");
+    const classes = () => [el, ...el.children].map((node) => node.className);
+    const before = ["lu-tbl-measuring", "row", "row lu-tbl-measuring-row", "row"];
+    expect(classes()).toEqual(before);
+    expect(measure(el)).toBe(92);
+    expect(classes()).toEqual(before);
+    // Also when the reading itself fails.
+    vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(() => {
+      throw new Error("no layout");
+    });
+    expect(() => measure(el)).toThrow("no layout");
+    expect(classes()).toEqual(before);
+  });
+
   it("falls back when there is nothing to measure", () => {
     expect(measure(null)).toBe(48);
     expect(measure(grid({ declared: 100, natural: [100] }), 5)).toBe(48);

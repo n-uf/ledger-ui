@@ -6,6 +6,8 @@
 export const NAME_FLOOR = 112;
 /** The widest natural width `measureGridColLeast` reports: one very long text must not set a column's least width. */
 const GRID_LEAST_MAX = 600;
+/** On each row while `measureGridColLeast` measures; see blocks.css. */
+const MEASURING_ROW = "lu-tbl-measuring-row";
 
 type Widths<K extends string> = Readonly<Partial<Record<K, number>>>;
 
@@ -194,20 +196,23 @@ export function measureGridColLeast(
 
   const custom = container.style.getPropertyValue(cssVar);
   const priority = container.style.getPropertyPriority(cssVar);
+  // Only what is added here is taken off again: another measurement may be under way, or the app may use the class.
+  const marksContainer = !container.classList.contains(measureClass);
+  const marksRows = rows.filter((row) => !row.classList.contains(MEASURING_ROW));
   let declared = 0;
   let natural = 0;
   try {
     if (custom) container.style.removeProperty(cssVar);
     declared = Math.ceil(head.getBoundingClientRect().width);
     container.classList.add(measureClass);
-    for (const row of rows) row.classList.add("lu-tbl-measuring-row");
+    for (const row of marksRows) row.classList.add(MEASURING_ROW);
     for (const row of rows) {
       const cell = row.children[colIndex];
       if (cell) natural = Math.max(natural, Math.ceil(cell.getBoundingClientRect().width));
     }
   } finally {
-    for (const row of rows) row.classList.remove("lu-tbl-measuring-row");
-    container.classList.remove(measureClass);
+    for (const row of marksRows) row.classList.remove(MEASURING_ROW);
+    if (marksContainer) container.classList.remove(measureClass);
     if (custom) container.style.setProperty(cssVar, custom, priority);
   }
   if (natural <= 0) return Math.max(fallbackMin, declared);
