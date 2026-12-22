@@ -50,6 +50,7 @@ const EXPECTED = {
     "Segmented",
     "Select",
     "VIEWPORT_MARGIN",
+    "classifyPickerDraft",
     "findTypeaheadOptionIndex",
     "hasOpenPopupFor",
     "isInsidePopupFor",
@@ -60,14 +61,44 @@ const EXPECTED = {
     "resolveMonthGridFocus",
     "resolvePopupEscape",
     "resolvePopupOutsidePointer",
+    "stepPickerDraft",
     "syncDateFocusToMonth",
     "syncMonthFocusToYear",
     "usePopup",
   ],
+  "./chrome": ["ENV_BADGE_TONES", "EnvBadge"],
+  "./blocks": [
+    "ResetColumnsButton",
+    "ResizeGrip",
+    "SortGlyph",
+    "TableStoreProvider",
+    "chooseColumns",
+    "createTableStore",
+    "droppedClasses",
+    "effectiveNeedsOf",
+    "measureGridColLeast",
+    "nextTableSort",
+    "resolveTableFit",
+    "sanitizeTableState",
+    "sortDirectionSign",
+    "sortHeadProps",
+    "sortIndicator",
+    "useTableControls",
+    "useTableFit",
+  ],
 };
 
 /** The stylesheets, each exported flat and shipped from dist/styles. */
-const STYLESHEETS = ["./tokens.css", "./surfaces.css", "./controls.css", "./styles.css"];
+const STYLESHEETS = [
+  "./tokens.css",
+  "./surfaces.css",
+  "./controls.css",
+  "./styles.css",
+  "./chrome.css",
+  "./blocks.css",
+];
+/** Never in the tarball, and never installed beside it: no layer packed here may need it. */
+const TILING = "@n-uf/hypr-tiling";
 const LAYER_LINE =
   "@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks;";
 
@@ -89,6 +120,21 @@ await assert.rejects(import("${NAME}"), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" 
 const controls = await import("${NAME}/controls");
 assert.equal(controls.resolvePopupEscape([{ id: "a", parentId: null, state: "open" }, { id: "b", parentId: "a", state: "open" }]), "b");
 assert.equal(controls.syncDateFocusToMonth("2026-01-31", 2026, 2), "2026-02-28");
+assert.deepEqual(controls.classifyPickerDraft("2026-13", { value: "", valid: () => false }), { text: "2026-13", valid: false, dirty: true });
+await assert.rejects(import("${TILING}"), { code: "ERR_MODULE_NOT_FOUND" });
+const { createElement } = await import("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { EnvBadge } = await import("${NAME}/chrome");
+assert.equal(
+  renderToStaticMarkup(createElement(EnvBadge, { tone: "live" })),
+  '<span class="lu-env-badge" data-tone="live">LIVE</span>',
+);
+const blocks = await import("${NAME}/blocks");
+assert.deepEqual(blocks.chooseColumns(200, { a: 50, b: 60 }, ["b"], ["a"], 100).shown, ["a"]);
+const tables = blocks.createTableStore();
+tables.commitWidth("t", "a", 200);
+assert.equal(tables.getSnapshot("t").widths.a, 200);
+assert.match(renderToStaticMarkup(createElement(blocks.ResetColumnsButton, { store: tables, tableId: "t" })), /lu-tbl-reset-slot/);
 const { readFileSync } = await import("node:fs");
 const { fileURLToPath } = await import("node:url");
 for (const sheet of ${JSON.stringify(STYLESHEETS)}) {
@@ -113,6 +159,24 @@ export const options: readonly SelectOption<"a" | "b">[] = [{ value: "a", label:
 export const props: SelectProps<"a" | "b"> = { value: "a", options, onChange: () => {} };
 export const select: typeof Select = Select;
 export const placed: PopupPlacement = placePopupRect({ x: 0, y: 0, width: 10, height: 10 }, { width: 5, height: 5 }, { width: 100, height: 100 });
+import type { DateInputProps, PickerDraftState } from "${NAME}/controls";
+export const onDraftChange: DateInputProps["onDraftChange"] = (draft: PickerDraftState) => void draft.valid;
+import { EnvBadge, type EnvBadgeProps, type EnvBadgeTone } from "${NAME}/chrome";
+export const tone: EnvBadgeTone = "preview";
+export const badge: EnvBadgeProps = { tone, title: "Sample data" };
+export const Badge: typeof EnvBadge = EnvBadge;
+// @ts-expect-error a tone that does not exist
+export const noTone: EnvBadgeTone = "staging";
+import { createTableStore, resolveTableFit, type TableSort, type TableStore, useTableControls, useTableFit } from "${NAME}/blocks";
+export const tables: TableStore = createTableStore({ storagePrefix: "smoke:" });
+export const sort: TableSort<"a" | "b"> | null = tables.getSnapshot<"a" | "b">("t").sort;
+export const minWidth: number = resolveTableFit<"a" | "b">({ width: 300, naturalNeeds: { a: 50 }, order: ["b"], neverDrop: ["a"] }).minWidthPx;
+export const useTable = () => {
+  const controls = useTableControls<"a" | "b">("t", { store: tables });
+  return useTableFit<"a" | "b">({ order: ["b"], neverDrop: ["a"], userWidths: controls.widths, activeResizeCol: controls.activeResizeCol });
+};
+// @ts-expect-error a column the table does not have
+export const wrong = () => useTableFit<"a">({ order: ["z"], neverDrop: [] });
 `;
 
 const tmp = mkdtempSync(join(tmpdir(), "ledger-ui-pack-smoke-"));
@@ -134,6 +198,11 @@ try {
     "the published manifest has a workspace: range",
   );
   check(!("." in manifest.exports), 'the published manifest exports a root "."');
+  check(!text.includes(TILING), `the published manifest names ${TILING}`);
+  for (const file of readdirSync(join(files, "dist"), { recursive: true })) {
+    if (!/\.(js|ts|css)$/.test(file)) continue;
+    check(!readFileSync(join(files, "dist", file), "utf8").includes(TILING), `dist/${file} names ${TILING}`);
+  }
   const subpaths = Object.keys(manifest.exports).filter((subpath) => subpath !== "./package.json");
   const layers = subpaths.filter((subpath) => !subpath.endsWith(".css"));
   const sheets = subpaths.filter((subpath) => subpath.endsWith(".css"));
