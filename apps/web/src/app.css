@@ -1302,6 +1302,17 @@ a.lab-card-title:hover {
   }
 }
 
+/* A phone: the nav button stands in for the brand mark, so the four controls fit with room to spare. */
+@media (max-width: 420px) {
+  .lab-brand {
+    display: none;
+  }
+
+  .lab-top {
+    gap: 5px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lab-page {
     animation: none;

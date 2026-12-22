@@ -185,7 +185,7 @@ const START: TilingLayoutNode = {
 
 /** What each pane would like, title bar included; the KPI strip keeps its height, the rest share the room. */
 const NATURAL: Readonly<Record<string, { width: number; height: number }>> = {
-  kpis: { width: 0, height: 96 },
+  kpis: { width: 0, height: 124 },
   curves: { width: 560, height: 300 },
   pools: { width: 420, height: 250 },
   ledger: { width: 460, height: 300 },
@@ -193,15 +193,18 @@ const NATURAL: Readonly<Record<string, { width: number; height: number }>> = {
 };
 
 const MIN_BOX: Readonly<Record<string, { widthPx?: number; heightPx?: number }>> = {
-  kpis: { heightPx: 86 },
+  kpis: { heightPx: 108 },
   curves: { widthPx: 280, heightPx: 170 },
   pools: { widthPx: 260, heightPx: 150 },
   ledger: { widthPx: 280, heightPx: 150 },
 };
 
-function fitted(size: { width: number; height: number }, config: TilingLayoutConfig): TilingLayoutNode {
+/** On a phone the KPIs wrap to two rows: their strip asks for that much. */
+const PHONE_KPIS = { width: 0, height: 196 };
+
+function fitted(size: { width: number; height: number }, config: TilingLayoutConfig, phone: boolean): TilingLayoutNode {
   return fitLayoutToContent(START, size, config, {
-    natural: (tileId) => NATURAL[tileId] ?? { width: 0, height: 0 },
+    natural: (tileId) => (phone && tileId === "kpis" ? PHONE_KPIS : (NATURAL[tileId] ?? { width: 0, height: 0 })),
     grows: (tileId, dimension) => !(tileId === "kpis" && dimension === "height"),
   }).layout;
 }
@@ -486,10 +489,10 @@ export function TilingDashboard(): ReactElement {
   // The start layout: fitted to the frame the first time it has a size.
   useLayoutEffect(() => {
     if (start || size.width === 0 || size.height === 0) return;
-    const next = fitted(size, config);
+    const next = fitted(size, config, phone);
     setStart(next);
     setLayout(next);
-  }, [start, size, config]);
+  }, [start, size, config, phone]);
 
   const end = indexOf(asOf && asOf >= EARLIEST_AS_OF && asOf <= AS_OF ? asOf : AS_OF);
   const filters: Filters = {
@@ -500,11 +503,40 @@ export function TilingDashboard(): ReactElement {
   };
 
   const tiles: TilingTile[] = [
-    { id: "kpis", title: "KPIs", content: <Kpis filters={filters} />, minBBoxPx: MIN_BOX.kpis },
-    { id: "curves", title: "Cap curves", content: <Curves filters={filters} />, minBBoxPx: MIN_BOX.curves },
-    { id: "pools", title: "Pools & 30d", content: <PoolsPane filters={filters} />, minBBoxPx: MIN_BOX.pools },
-    { id: "ledger", title: "Ledger", content: <Ledger filters={filters} />, minBBoxPx: MIN_BOX.ledger },
-    { id: "activity", title: "Activity", content: <Activity filters={filters} /> },
+    {
+      id: "kpis",
+      title: "KPIs",
+      description: "Month to date, pace and headroom",
+      content: <Kpis filters={filters} />,
+      minBBoxPx: MIN_BOX.kpis,
+    },
+    {
+      id: "curves",
+      title: "Cap curves",
+      description: "Rolling 30-day spend, % of cap",
+      content: <Curves filters={filters} />,
+      minBBoxPx: MIN_BOX.curves,
+    },
+    {
+      id: "pools",
+      title: "Pools & 30d",
+      description: "This month and the last 30 days",
+      content: <PoolsPane filters={filters} />,
+      minBBoxPx: MIN_BOX.pools,
+    },
+    {
+      id: "ledger",
+      title: "Ledger",
+      description: "Newest first; sort by any column",
+      content: <Ledger filters={filters} />,
+      minBBoxPx: MIN_BOX.ledger,
+    },
+    {
+      id: "activity",
+      title: "Activity",
+      description: "Threshold crossings and postings",
+      content: <Activity filters={filters} />,
+    },
   ];
 
   const least = {
@@ -556,7 +588,7 @@ export function TilingDashboard(): ReactElement {
             data-variant="ghost"
             disabled={!diverged}
             onClick={() => {
-              const next = fitted(size, config);
+              const next = fitted(size, config, phone);
               setStart(next);
               setLayout(next);
               setMaximized(null);
@@ -576,9 +608,11 @@ export function TilingDashboard(): ReactElement {
               maximizedLeafId={maximized}
               onMaximizedLeafChange={setMaximized}
               interaction={{
-                paneTitleBarControls: { collapse: true },
+                // Collapse and maximize in each title bar; the pin and grow-toward controls stay off here.
+                paneTitleBarControls: { sizing: false, acquireSpace: false, collapse: true },
                 grouping: { enable: !phone, groupTabStrip: { theme: STRIP } },
-                paneSwitching: { tabStrip: { theme: STRIP } },
+                // The pane tabs show only while one pane is maximized, to switch between them.
+                paneSwitching: { showTabStrip: "maximized", tabStrip: { theme: STRIP } },
               }}
             />
           ) : null}

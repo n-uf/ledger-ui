@@ -9,6 +9,7 @@ import {
   type ReactNode,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -73,6 +74,7 @@ export function LibrarySearch(): ReactElement {
   const palette = useRef<HTMLDivElement | null>(null);
   const input = useRef<HTMLInputElement | null>(null);
   const returnTo = useRef<HTMLElement | null>(null);
+  const wantFocus = useRef(false);
   const listId = useId();
   const optionId = (index: number): string => `${listId}-o${index}`;
   const mac = useMemo(isMac, []);
@@ -92,6 +94,7 @@ export function LibrarySearch(): ReactElement {
     returnTo.current = current instanceof HTMLElement && current !== document.body ? current : trigger.current;
     setQuery("");
     setActive(0);
+    wantFocus.current = true;
     setOpen(true);
   };
 
@@ -121,10 +124,15 @@ export function LibrarySearch(): ReactElement {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  // The field takes focus as the palette opens.
-  useEffect(() => {
-    if (open) input.current?.focus({ preventScroll: true });
-  }, [open]);
+  // The field takes focus as the palette opens: once the palette is placed and shown (a hidden field takes no focus),
+  // and only once, so typing elsewhere later is left alone.
+  useLayoutEffect(() => {
+    const el = input.current;
+    const pop = palette.current;
+    if (!open || !wantFocus.current || !el || !pop || pop.style.visibility === "hidden") return;
+    el.focus({ preventScroll: true });
+    if (document.activeElement === el) wantFocus.current = false;
+  });
 
   // Keep the highlighted result in view.
   useEffect(() => {

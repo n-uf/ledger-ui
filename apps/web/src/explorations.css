@@ -565,7 +565,13 @@
 }
 
 .lab-tl-sub {
+  overflow: hidden;
   color: var(--mute);
+  font: 400 var(--fs-xs) / 1.3 var(--sans);
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  text-transform: none;
+  white-space: nowrap;
 }
 
 .lab-tl-accent {
@@ -775,8 +781,9 @@
 
 /* Ledger */
 
-.lab-ledger-wrap {
-  margin: -10px -12px;
+/* The ledger runs edge to edge: its pane body drops its padding, so the sticky header sits flush at the top. */
+.lab-tl-body:has(> .lab-ledger-wrap) {
+  padding: 0;
 }
 
 .lab-ledger {

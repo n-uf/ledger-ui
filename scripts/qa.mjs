@@ -356,7 +356,9 @@ async function checkTopBarStability(page, viewportLabel) {
     const now = await page.evaluate((s) => window.__qa.rects(s), sel);
     check(worstDelta(base, now) <= SHIFT_LIMIT, `top bar stable after clicking ${name} ${viewportLabel}`);
   }
-  // The theme toggle: one click each way, its name and pressed state following.
+  // The theme toggle: one click each way from Light, its name and pressed state following.
+  await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
+  await page.waitForTimeout(260);
   const toggle = page.locator(".lab-top .lab-theme-btn");
   for (const expected of ["dark", "light"]) {
     await toggle.click();
@@ -439,6 +441,15 @@ async function checkSearch(page, label) {
       (await page.evaluate(() => document.activeElement?.classList.contains("lab-search-btn"))),
     `search Escape closes and returns focus ${label}`,
   );
+  // A click on the trigger opens it with focus in the field too.
+  await page.locator(".lab-top .lab-search-btn").click();
+  await page.waitForTimeout(220);
+  check(
+    await page.evaluate(() => document.activeElement?.classList.contains("lab-search-input")),
+    `search opened by a click focuses the field ${label}`,
+  );
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(220);
   // The new explorations are found by name.
   for (const [query, title] of [
     ["charts", "Charts"],
