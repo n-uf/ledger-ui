@@ -1242,6 +1242,26 @@
   overflow: hidden;
 }
 
+.lab-tl-body:has(> .lab-breakdown) {
+  container: lab-breakdown / inline-size;
+}
+
+/* A narrow pane keeps Workload, Share and Amount; Lines and Avg step aside. */
+@container lab-breakdown (max-width: 460px) {
+  .lab-breakdown .lab-ledger th:nth-child(2),
+  .lab-breakdown .lab-ledger td:nth-child(2),
+  .lab-breakdown .lab-ledger th:nth-child(5),
+  .lab-breakdown .lab-ledger td:nth-child(5) {
+    display: none;
+  }
+}
+
+@container lab-daily (max-width: 440px) {
+  .lab-daily-tiles .lab-muted {
+    display: none;
+  }
+}
+
 .lab-breakdown {
   display: flex;
   flex-direction: column;
