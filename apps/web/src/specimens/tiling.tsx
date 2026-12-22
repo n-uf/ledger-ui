@@ -8,16 +8,16 @@ import {
   layoutsEquivalent,
   measureLayoutLeastExtent,
   resolveTilingTheme,
+  TilingDragHandle,
   type TilingGroupTabStripTheme,
   type TilingLayoutConfig,
   type TilingLayoutNode,
-  TilingDragHandle,
   TilingPaneAction,
   TilingPaneBody,
   TilingPaneRoot,
   TilingPaneTitleBarContent,
-  type TilingRenderTileProps,
   TilingRenderer,
+  type TilingRenderTileProps,
   type TilingTheme,
   type TilingTile,
   tilingStyleVariables,
@@ -28,8 +28,8 @@ import {
   createContext,
   type ReactElement,
   type RefObject,
-  useLayoutEffect,
   useContext,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -559,7 +559,15 @@ const PaneMeta = createContext<Readonly<Record<string, string>>>({});
 
 function Glyph(props: { d: string }): ReactElement {
   return (
-    <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
+    <svg
+      viewBox="0 0 12 12"
+      width="12"
+      height="12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      aria-hidden="true"
+    >
       <path d={props.d} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
