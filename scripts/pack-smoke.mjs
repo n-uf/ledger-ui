@@ -1,5 +1,8 @@
-// Packs @n-uf/ledger-ui, installs the tarball in an empty project outside this repository, and imports and type-checks
+// Packs @n-uf/ledger-ui, installs the tarball in two empty projects outside this repository, and imports and type-checks
 // it there. Linked checkouts run the TypeScript source; this is the check that the published files work without it.
+//
+//   A  without @n-uf/hypr-tiling: every layer and stylesheet but the tiling ones, for an app that has no panes
+//   B  with it: the same again, and ./chrome/tiling with ./tiling.css
 //
 // Usage: node scripts/pack-smoke.mjs
 
@@ -88,6 +91,27 @@ const EXPECTED = {
   ],
 };
 
+/** What needs the optional peer, on top of EXPECTED: imported in fixture B only. */
+const EXPECTED_TILING = {
+  "./chrome/tiling": [
+    "PaneActionIcon",
+    "PaneButtons",
+    "PaneGrip",
+    "PickPaneIcon",
+    "TILING_STRIP",
+    "clearMultiSelection",
+    "collapseControl",
+    "computeTilingConfig",
+    "createTilingStripTheme",
+    "createTilingTheme",
+    "groupActionControl",
+    "runGroupMultiSelection",
+    "tilingConfigFor",
+    "tilingInteraction",
+    "tilingVars",
+  ],
+};
+
 /** The stylesheets, each exported flat and shipped from dist/styles. */
 const STYLESHEETS = [
   "./tokens.css",
@@ -97,7 +121,8 @@ const STYLESHEETS = [
   "./chrome.css",
   "./blocks.css",
 ];
-/** Never in the tarball, and never installed beside it: no layer packed here may need it. */
+const TILING_STYLESHEET = "./tiling.css";
+/** The optional peer. Only dist/chrome/tiling may name it, and fixture A does not have it. */
 const TILING = "@n-uf/hypr-tiling";
 const LAYER_LINE =
   "@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks;";
@@ -121,7 +146,6 @@ const controls = await import("${NAME}/controls");
 assert.equal(controls.resolvePopupEscape([{ id: "a", parentId: null, state: "open" }, { id: "b", parentId: "a", state: "open" }]), "b");
 assert.equal(controls.syncDateFocusToMonth("2026-01-31", 2026, 2), "2026-02-28");
 assert.deepEqual(controls.classifyPickerDraft("2026-13", { value: "", valid: () => false }), { text: "2026-13", valid: false, dirty: true });
-await assert.rejects(import("${TILING}"), { code: "ERR_MODULE_NOT_FOUND" });
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { EnvBadge } = await import("${NAME}/chrome");
@@ -142,6 +166,29 @@ for (const sheet of ${JSON.stringify(STYLESHEETS)}) {
   assert.match(file, /dist\\/styles\\/[a-z]+\\.css$/, sheet);
   assert.equal(readFileSync(file, "utf8").split("\\n")[0], ${JSON.stringify(LAYER_LINE)}, sheet);
 }
+`;
+
+/** Fixture A: the tiling package really is missing, and only ./chrome/tiling minds. */
+const CONSUMER_A_MJS = `${CONSUMER_MJS}
+await assert.rejects(import("${TILING}"), { code: "ERR_MODULE_NOT_FOUND" });
+await assert.rejects(import("${NAME}/chrome/tiling"), { code: "ERR_MODULE_NOT_FOUND" });
+`;
+
+const CONSUMER_B_MJS = `${CONSUMER_MJS}
+const tiling = await import("${NAME}/chrome/tiling");
+assert.deepEqual(Object.keys(tiling).sort(), ${JSON.stringify(EXPECTED_TILING["./chrome/tiling"])}.sort());
+assert.equal(tiling.createTilingTheme({ prefix: "app-t" }).dragChrome.liftedPane, "lu-t-lifted app-t-lifted");
+assert.equal(tiling.computeTilingConfig({ bw: 1, ph: 26, gap: 8 }, { phone: false }).collapsedExtentPx, 28);
+const noop = () => {};
+assert.match(
+  renderToStaticMarkup(
+    createElement(tiling.PaneButtons, { title: "Ledger", collapsed: true, maximized: false, onToggleCollapse: noop, onToggleMaximize: noop }),
+  ),
+  /class="lu-t-btns".*aria-expanded="false".*aria-label="Show Ledger"/,
+);
+const tilingSheet = readFileSync(fileURLToPath(import.meta.resolve("${NAME}/tiling.css")), "utf8");
+assert.equal(tilingSheet.split("\\n")[0], ${JSON.stringify(LAYER_LINE)});
+assert.match(tilingSheet, /\\.lu-t-lifted \\{\\s*filter: drop-shadow\\(/);
 `;
 
 const CONSUMER_TS = `
@@ -179,6 +226,18 @@ export const useTable = () => {
 export const wrong = () => useTableFit<"a">({ order: ["z"], neverDrop: [] });
 `;
 
+const CONSUMER_B_TS = `${CONSUMER_TS}
+import type { MultiSelectionAction, TilingLayoutConfig, TilingTheme } from "${TILING}";
+import { createTilingTheme, groupActionControl, type PaneButtonsProps, tilingConfigFor } from "${NAME}/chrome/tiling";
+export const theme: TilingTheme = createTilingTheme({ prefix: "app-t" });
+export const config: TilingLayoutConfig = tilingConfigFor(null, { phone: true, phoneMinPaneHeightPx: 220 });
+export const action: MultiSelectionAction = { kind: "group" };
+export const groupTitle: string | undefined = groupActionControl(action, "Ctrl+G")?.title;
+export const hook: PaneButtonsProps["collapseButtonProps"] = { "data-app-toggle": "" };
+// @ts-expect-error not a kind the renderer has
+groupActionControl({ kind: "merge" });
+`;
+
 const tmp = mkdtempSync(join(tmpdir(), "ledger-ui-pack-smoke-"));
 try {
   run("pnpm", ["--dir", "packages/ledger-ui", "pack", "--pack-destination", tmp], root);
@@ -198,16 +257,23 @@ try {
     "the published manifest has a workspace: range",
   );
   check(!("." in manifest.exports), 'the published manifest exports a root "."');
-  check(!text.includes(TILING), `the published manifest names ${TILING}`);
+  check(
+    manifest.peerDependencies?.[TILING]?.startsWith(">=") && manifest.peerDependenciesMeta?.[TILING]?.optional === true,
+    `${TILING} is not an optional peer with a >= range`,
+  );
+  check(
+    !manifest.dependencies?.[TILING] && !manifest.optionalDependencies?.[TILING],
+    `${TILING} is a dependency, so every app would install it`,
+  );
   for (const file of readdirSync(join(files, "dist"), { recursive: true })) {
-    if (!/\.(js|ts|css)$/.test(file)) continue;
+    if (!/\.(js|ts|css)$/.test(file) || /^(chrome\/tiling\/|styles\/tiling\.css$)/.test(file)) continue;
     check(!readFileSync(join(files, "dist", file), "utf8").includes(TILING), `dist/${file} names ${TILING}`);
   }
   const subpaths = Object.keys(manifest.exports).filter((subpath) => subpath !== "./package.json");
   const layers = subpaths.filter((subpath) => !subpath.endsWith(".css"));
   const sheets = subpaths.filter((subpath) => subpath.endsWith(".css"));
-  check(same(layers, Object.keys(EXPECTED)), `unexpected subpaths: ${layers.join(", ")}`);
-  check(same(sheets, STYLESHEETS), `unexpected stylesheets: ${sheets.join(", ")}`);
+  check(same(layers, Object.keys({ ...EXPECTED, ...EXPECTED_TILING })), `unexpected subpaths: ${layers.join(", ")}`);
+  check(same(sheets, [...STYLESHEETS, TILING_STYLESHEET]), `unexpected stylesheets: ${sheets.join(", ")}`);
   for (const sheet of sheets) {
     const target = manifest.exports[sheet].default;
     check(target === `./dist/styles${sheet.slice(1)}`, `${sheet} points at ${target}`);
@@ -230,10 +296,22 @@ try {
   const versions = Object.fromEntries(
     ["react", "react-dom", "@types/react", "@n-uf/placement"].map((name) => [name, installedVersion(name)]),
   );
-  const cold = join(tmp, "consumer");
+  const size = readdirSync(files, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).length;
+  console.log(`pack-smoke: packed ${manifest.name}@${manifest.version}, ${size} files`);
+  const tiling = { [TILING]: installedVersion(TILING) };
+  consume("A", `without ${TILING}`, tarball, versions, CONSUMER_A_MJS, CONSUMER_TS);
+  consume("B", `with ${TILING}@${tiling[TILING]}`, tarball, { ...versions, ...tiling }, CONSUMER_B_MJS, CONSUMER_B_TS);
+  console.log("pack-smoke: PASS");
+} finally {
+  rmSync(tmp, { recursive: true, force: true });
+}
+
+/** Installs the tarball beside `versions` in a new project, runs `mjs` there and type-checks `ts`. */
+function consume(id, what, tarball, versions, mjs, ts) {
+  const cold = join(tmp, `consumer-${id.toLowerCase()}`);
   mkdirSync(cold);
   write(cold, "package.json", {
-    name: "cold-consumer",
+    name: `cold-consumer-${id.toLowerCase()}`,
     private: true,
     type: "module",
     dependencies: { [NAME]: `file:${tarball}`, ...versions },
@@ -242,8 +320,8 @@ try {
     compilerOptions: { module: "NodeNext", strict: true, noEmit: true, types: [], lib: ["ES2023", "DOM"] },
     include: ["consumer.ts"],
   });
-  writeFileSync(join(cold, "consumer.mjs"), CONSUMER_MJS);
-  writeFileSync(join(cold, "consumer.ts"), CONSUMER_TS);
+  writeFileSync(join(cold, "consumer.mjs"), mjs);
+  writeFileSync(join(cold, "consumer.ts"), ts);
   writeFileSync(join(cold, ".npmrc"), readFileSync(join(root, ".npmrc")));
   run(
     "pnpm",
@@ -253,13 +331,7 @@ try {
   run(process.execPath, ["consumer.mjs"], cold);
   // Without skipLibCheck, so an error inside the published .d.ts files counts.
   run(process.execPath, [join(root, "node_modules/typescript/bin/tsc"), "-p", "tsconfig.json"], cold);
-
-  const size = readdirSync(files, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).length;
-  console.log(
-    `pack-smoke: PASS ${manifest.name}@${manifest.version}: ${size} files, ${layers.join(" and ")} import cold`,
-  );
-} finally {
-  rmSync(tmp, { recursive: true, force: true });
+  console.log(`pack-smoke: fixture ${id}, ${what}: imports and types pass`);
 }
 
 function run(command, args, cwd) {
