@@ -434,9 +434,9 @@ async function checkStability(page, label) {
   await page.waitForTimeout(40);
   check((await maxShift(page, before, di)) <= SHIFT_LIMIT, `date input stable ${label}`);
 
-  // Toolbar: every control, then the page's own readout.
+  // Toolbar: every control, then the page's own readout, once the meter has taken its first measurement.
   await go(page, "/library/explorations/toolbar-stability");
-  await page.waitForTimeout(120);
+  await page.locator('[data-toolbar][data-settled="true"]').waitFor({ timeout: 3000 });
   const bar = page.locator("[data-toolbar]");
   await bar.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Failed" }).click();
@@ -450,6 +450,56 @@ async function checkStability(page, label) {
   await page.waitForTimeout(250);
   const shift = Number(await page.locator("[data-shift-max]").getAttribute("data-shift-max"));
   check(shift <= SHIFT_LIMIT, `toolbar stable ${label}`, `${shift}px`);
+}
+
+// The first open of a date or month field moves focus into its calendar (not the frame before it is placed and shown).
+async function checkFirstOpenFocus(page, label) {
+  for (const field of [
+    { path: "/library/controls/date-input", button: "Choose date" },
+    { path: "/library/controls/month-input", button: "Choose month" },
+  ]) {
+    await go(page, field.path);
+    await page.getByRole("button", { name: field.button }).first().click();
+    await page.waitForTimeout(120);
+    const focus = await page.evaluate(() => {
+      const dialog = document.querySelector('.lu-cal[role="dialog"]');
+      return {
+        inside: !!dialog && dialog.contains(document.activeElement),
+        iso: document.activeElement?.getAttribute("data-iso") ?? document.activeElement?.tagName,
+      };
+    });
+    check(focus.inside, `${field.button}: first open focuses the calendar ${label}`, JSON.stringify(focus));
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
+  }
+}
+
+// A checked checkbox's border against what it sits on: at least 3:1 (WCAG 1.4.11) in every dark look.
+async function checkDarkCheckbox(page) {
+  await go(page, "/library/controls/checkbox");
+  for (const look of LOOKS) {
+    await setState(page, { look, theme: "dark", profile: "compact" });
+    await page.waitForTimeout(160);
+    const result = await page.evaluate(() => {
+      const qa = window.__qa;
+      const box = document.querySelector('[data-specimen="checkbox"] .lu-cb[data-state="checked"] .lu-cb-box');
+      if (!box) return null;
+      let el = box.parentElement;
+      let bg = null;
+      while (el) {
+        const c = qa.parse(getComputedStyle(el).backgroundColor);
+        if (c && c[3] > 0.99) {
+          bg = c;
+          break;
+        }
+        el = el.parentElement;
+      }
+      const line = qa.parse(getComputedStyle(box).borderTopColor);
+      return bg && line ? qa.ratio(line, bg) : 0;
+    });
+    check(result !== null && result >= 3, `dark checked checkbox border ${look}`, String(result?.toFixed?.(2)));
+  }
+  await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
 }
 
 async function checkPopups(page, browser, base) {
@@ -678,6 +728,11 @@ try {
       await checkTopBarStability(narrow, `${viewport.width}x${viewport.height}`);
       await narrow.close();
     }
+    await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
+    await checkFirstOpenFocus(page, "light");
+    await setState(page, { look: "s2-air", theme: "dark", profile: "expressive" });
+    await checkFirstOpenFocus(page, "dark");
+    await checkDarkCheckbox(page);
     await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
     await checkPopups(page, browser, base);
 

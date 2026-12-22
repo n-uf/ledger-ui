@@ -90,8 +90,11 @@
     --lu-pop-bg: var(--panel);
     --lu-pop-line: var(--hair2);
     --lu-pop-shadow: 0 1px 2px color-mix(in srgb, var(--shadow) 45%, transparent), 0 12px 28px -10px var(--shadow);
-    /* The Segmented thumb's edge: invisible on a light ink thumb, a visible rim on a dark one. */
-    --lu-seg-thumb-line: var(--solid);
+    /*
+     * The edge of every solid fill (a checked checkbox, the Segmented thumb, a solid button): the fill itself in light,
+     * where ink on paper already reads; a visible rim in dark, where the dim fill alone sits under 3:1 (WCAG 1.4.11).
+     */
+    --lu-solid-line: var(--solid);
     --lu-opt-hover: var(--focus);
     --lu-opt-on: var(--active);
     --lu-lbl-case: uppercase;
@@ -284,7 +287,7 @@
     --shadow: rgba(0, 0, 0, 0.45);
     --log-bg: #1c1a16;
     --log-ink: #ebe5da;
-    --lu-seg-thumb-line: var(--mute2);
+    --lu-solid-line: var(--mute2);
   }
 
   :root[data-theme="dark"][data-look="s2-cool"],

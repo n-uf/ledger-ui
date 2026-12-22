@@ -202,7 +202,9 @@ export function Select<T extends string = string>(props: SelectProps<T>): ReactE
         data-state={open ? "open" : "closed"}
         data-value={value}
         disabled={disabled}
-        onClick={() => (open ? setOpen(false) : openAt(selectedIdx))}
+        onClick={() =>
+          open ? setOpen(false) : openAt(selectedIdx >= 0 && !options[selectedIdx]?.disabled ? selectedIdx : -1)
+        }
         onKeyDown={onKeyDown}
         onBlur={(event) => {
           if (open && !list.current?.contains(event.relatedTarget as Node | null)) setOpen(false);

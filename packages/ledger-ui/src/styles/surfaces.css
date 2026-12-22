@@ -140,7 +140,7 @@
 
   .lu-btn[data-variant="solid"] {
     background: var(--solid);
-    border-color: var(--solid);
+    border-color: var(--lu-solid-line);
     color: var(--solid-ink);
   }
 

@@ -60,6 +60,19 @@ export interface UsePopupResult {
 interface PopupEntry {
   readonly id: string;
   parentId: string | null;
+  /**
+   * "closing" from the moment Escape or an outside press asks it to close until React commits the answer: the tree
+   * skips it, so a second Escape in the same task reaches its parent. It stays registered (and in `hasOpenPopupFor`)
+   * until the popup's own effect cleanup removes it; an owner that declines the close puts it back to "open".
+   */
+  state: "open" | "closing";
+  /**
+   * Escape asked it to close: where focus goes when it does. Read when Escape is pressed, since a callback ref is
+   * briefly null during the commit that closes it.
+   */
+  returnFocusTo: HTMLElement | null;
+  /** The owner's `open` as last rendered. */
+  readonly isOpen: () => boolean;
   readonly anchor: () => HTMLElement | null;
   readonly popup: () => HTMLElement | null;
   readonly close: () => void;
@@ -72,7 +85,28 @@ const registry = new Map<string, PopupEntry>();
 let listening = false;
 
 function snapshots(): PopupNodeSnapshot[] {
-  return [...registry.values()].map((entry) => ({ id: entry.id, parentId: entry.parentId, state: "open" as const }));
+  return [...registry.values()].map((entry) => ({ id: entry.id, parentId: entry.parentId, state: entry.state }));
+}
+
+/**
+ * Asks each entry's owner to close. The entries leave the tree's view at once ("closing") but stay registered; after
+ * React has committed (a task later), one whose owner kept it open goes back to "open" and keeps answering Escape and
+ * outside presses.
+ */
+function requestClose(entries: readonly PopupEntry[], viaEscape: boolean): void {
+  for (const entry of entries) {
+    entry.state = "closing";
+    if (viaEscape) entry.returnFocusTo = entry.focusReturn();
+  }
+  for (const entry of entries) entry.close();
+  setTimeout(() => {
+    for (const entry of entries) {
+      if (registry.get(entry.id) === entry && entry.isOpen()) {
+        entry.state = "open";
+        entry.returnFocusTo = null;
+      }
+    }
+  }, 0);
 }
 
 function contains(el: Element | null, target: unknown): boolean {
@@ -99,11 +133,9 @@ function onKeyDown(event: KeyboardEvent): void {
     if (!entry) return;
     event.preventDefault();
     event.stopPropagation();
-    // Out of the tree now, before React renders the close: a second Escape in the same task reaches the parent.
-    registry.delete(entry.id);
-    entry.close();
-    entry.focusReturn()?.focus({ preventScroll: true });
-    syncListeners();
+    // "closing" now, before React renders the close: a second Escape in the same task reaches the parent. Focus goes
+    // back when the popup leaves (its effect cleanup), so an owner that declines keeps the focus where it is.
+    requestClose([entry], true);
     return;
   }
   if (event.key === "Tab") {
@@ -119,10 +151,10 @@ function onKeyDown(event: KeyboardEvent): void {
 
 function onPointerDown(event: PointerEvent): void {
   const close = resolvePopupOutsidePointer(snapshots(), popupHolding(event.target), anchorHolding(event.target));
-  const entries = close.map((id) => registry.get(id)).filter((entry) => entry !== undefined);
-  for (const entry of entries) registry.delete(entry.id);
-  for (const entry of entries) entry.close();
-  syncListeners();
+  requestClose(
+    close.map((id) => registry.get(id)).filter((entry) => entry !== undefined),
+    false,
+  );
 }
 
 function syncListeners(): void {
@@ -221,6 +253,7 @@ export function usePopup(options: UsePopupOptions): UsePopupResult {
   const [depth, setDepth] = useState(0);
   const latest = useRef(options);
   latest.current = options;
+  const pendingFocus = useRef<HTMLElement | null>(null);
 
   // Presence follows `open` during render, so the closing frame and the open tree never disagree.
   if (open && (phase === "closed" || phase === "closing")) setPhase("opening");
@@ -278,22 +311,36 @@ export function usePopup(options: UsePopupOptions): UsePopupResult {
         parentDepth = depthIn(entry.id);
       }
     }
-    registry.set(id, {
+    const entry: PopupEntry = {
       id,
       parentId,
+      state: "open",
+      returnFocusTo: null,
+      isOpen: () => latest.current.open,
       anchor: () => latest.current.anchorRef.current,
       popup: () => latest.current.popupRef.current,
       close: () => latest.current.onClose(),
       focusReturn: () => (latest.current.focusReturnRef ?? latest.current.anchorRef).current,
       closeOnTab: () => latest.current.closeOnTab === true,
-    });
+    };
+    registry.set(id, entry);
     setDepth(parentDepth + 1);
     syncListeners();
     return () => {
-      registry.delete(id);
+      if (registry.get(id) === entry) registry.delete(id);
       syncListeners();
+      // Escape asked for this close and it happened: focus goes back in this commit's layout phase (below). Not here:
+      // this cleanup runs before React restores the focus it saw at the start of the commit, which would undo it.
+      if (entry.returnFocusTo) pendingFocus.current = entry.returnFocusTo;
     };
   }, [open, id, anchorRef]);
+
+  useIsoLayoutEffect(() => {
+    const el = pendingFocus.current;
+    if (!el) return;
+    pendingFocus.current = null;
+    el.focus({ preventScroll: true });
+  });
 
   // Opening: place it, let the browser take the "opening" style, then go to "open" so it transitions in.
   useIsoLayoutEffect(() => {

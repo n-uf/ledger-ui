@@ -189,6 +189,24 @@ describe("Segmented", () => {
     expect(onChange).not.toHaveBeenCalled();
     expect($(".lu-seg")?.hasAttribute("data-disabled")).toBe(true);
   });
+
+  it("Tab enters at the first enabled option when the chosen one is disabled", () => {
+    render(
+      <Segmented
+        aria-label="Pick"
+        value="c"
+        onChange={() => {}}
+        options={[
+          { value: "a", label: "Alpha", disabled: true },
+          { value: "b", label: "Beta" },
+          { value: "c", label: "Gamma", disabled: true },
+        ]}
+      />,
+    );
+    const radios = $$('[role="radio"]');
+    expect(radios.map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "false", "true"]);
+    expect(radios.map((r) => r.getAttribute("tabindex"))).toEqual(["-1", "0", "-1"]);
+  });
 });
 
 describe("Select", () => {
@@ -301,6 +319,13 @@ describe("Select", () => {
     expect(host.querySelector('[role="listbox"]')).not.toBeNull();
     expect($(".lu-sel-text")?.hasAttribute("data-placeholder")).toBe(true);
   });
+
+  it("a click opens on the first enabled option when the chosen one is disabled", () => {
+    render(<Select aria-label="Vendor" value="aws" options={OPTIONS} onChange={() => {}} />);
+    const trigger = $('[role="combobox"]')!;
+    click(trigger);
+    expect(trigger.getAttribute("aria-activedescendant")).toBe($$('[role="option"]')[0]?.id);
+  });
 });
 
 describe("DateInput and MonthInput", () => {
@@ -399,6 +424,9 @@ describe("DateInput and MonthInput", () => {
     click($('[aria-label="Choose month"]'));
     expect($$(".lu-cal-cell")).toHaveLength(12);
     expect($(".lu-cal-title")?.textContent).toBe("2026");
+    // The first open puts focus inside the dialog, on the chosen month, once the dialog is placed and shown.
+    expect($('[role="dialog"]')?.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.getAttribute("data-iso")).toBe("2026-12");
     click($('[aria-label="Next year"]'));
     click($('[data-iso="2027-03"]'));
     expect(onChange).toHaveBeenLastCalledWith("2027-03");
@@ -458,6 +486,69 @@ describe("LookMenu", () => {
     );
     expect($(".lu-look-btn")?.textContent).toContain("Air");
     expect($(".lu-look-btn")?.getAttribute("aria-label")).toBe("Look: Air, Dim");
+  });
+
+  it("two Escapes in one task close the child, then the menu, and focus lands on the menu button", () => {
+    const store = createLookStore({ syncDocument: false, storage: null });
+    render(<LookMenu store={store} />);
+    const button = $(".lu-look-btn")!;
+    click(button);
+    click($('[role="dialog"] [role="combobox"]'));
+    expect($('[role="listbox"]')).not.toBeNull();
+    act(() => {
+      for (let i = 0; i < 2; i++)
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    expect($('[role="listbox"]')).toBeNull();
+    expect($('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("a controlled menu that declines to close stays in the tree, answers again and keeps the focus", async () => {
+    const onOpenChange = vi.fn();
+    const store = createLookStore({ syncDocument: false, storage: null });
+    render(<LookMenu store={store} open onOpenChange={onOpenChange} />);
+    const button = $(".lu-look-btn")!;
+    const dialog = $('[role="dialog"]')!;
+    const radio = dialog.querySelector<HTMLElement>('[role="radio"]')!;
+    radio.focus();
+    const settle = () => act(async () => await new Promise((resolve) => setTimeout(resolve, 0)));
+
+    key(radio, "Escape");
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+    expect($('[role="dialog"]')).toBe(dialog);
+    expect(document.activeElement).toBe(radio);
+    expect(hasOpenPopupFor(button)).toBe(true);
+    expect(isInsidePopupFor(button, radio)).toBe(true);
+    await settle();
+
+    // Still the tree's leaf: Escape and an outside press reach it again.
+    key(radio, "Escape");
+    expect(onOpenChange).toHaveBeenCalledTimes(2);
+    await settle();
+    press(document.body.appendChild(document.createElement("p")));
+    expect(onOpenChange).toHaveBeenCalledTimes(3);
+    await settle();
+    expect($('[role="dialog"]')).toBe(dialog);
+    expect(document.activeElement).toBe(radio);
+    expect(hasOpenPopupFor(button)).toBe(true);
+    expect(isInsidePopupFor(button, radio)).toBe(true);
+
+    // Once the owner lets it close, it leaves and Escape gives the focus back.
+    render(<LookMenu store={store} open={false} onOpenChange={onOpenChange} />);
+    expect(hasOpenPopupFor(button)).toBe(false);
+  });
+
+  it("names itself only one way: aria-labelledby drops the default aria-label", () => {
+    render(
+      <>
+        <span id="look-label">Look</span>
+        <LookMenu aria-labelledby="look-label" look="s2-paper" theme="light" setLook={() => {}} setTheme={() => {}} />
+      </>,
+    );
+    const button = $(".lu-look-btn")!;
+    expect(button.getAttribute("aria-labelledby")).toBe("look-label");
+    expect(button.hasAttribute("aria-label")).toBe(false);
   });
 
   it("an outside press closes the menu and its open child together", () => {

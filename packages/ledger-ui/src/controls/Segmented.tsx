@@ -120,7 +120,8 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
     };
   }, [measure]);
 
-  const focusIndex = selected >= 0 ? selected : nextSegmentedIndex(options, -1, "Home");
+  // The tab stop: the chosen option, unless it is disabled (a disabled button takes no focus), then the first enabled.
+  const focusIndex = selected >= 0 && !options[selected]?.disabled ? selected : nextSegmentedIndex(options, -1, "Home");
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (disabled) return;

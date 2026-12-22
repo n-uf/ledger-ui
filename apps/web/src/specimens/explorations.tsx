@@ -131,14 +131,22 @@ const PROJECT = [
   { value: "hypr-tiling", label: "hypr-tiling" },
 ];
 
-const SETTLE_MS = 400;
+/** The page's enter transition (--lu-dur-med, 180ms at most) plus a frame or two. */
+const SETTLE_MS = 220;
 
-/** The largest change of any tracked box since the first measurement, in px. */
-function useShiftMeter(root: RefObject<HTMLElement | null>, epoch: string): { max: number; reset: () => void } {
+/**
+ * The largest change of any tracked box since the first measurement, in px. `settled` turns true once that first
+ * measurement is taken (the page shows it as `data-settled`), so a check knows when moves start to count.
+ */
+function useShiftMeter(
+  root: RefObject<HTMLElement | null>,
+  epoch: string,
+): { max: number; settled: boolean; reset: () => void } {
   const base = useRef<Map<Element, DOMRect>>(new Map());
   // The page slides in over --lu-dur-med; take the first measurement after that.
   const settleAt = useRef(0);
   const [max, setMax] = useState(0);
+  const [settled, setSettled] = useState(false);
   const measure = useCallback(() => {
     const el = root.current;
     if (!el || performance.now() < settleAt.current) return;
@@ -159,13 +167,16 @@ function useShiftMeter(root: RefObject<HTMLElement | null>, epoch: string): { ma
       );
     }
     setMax((m) => Math.max(m, worst));
+    setSettled(base.current.size > 0);
   }, [root]);
-  // A new look, theme or profile changes fonts and radii on purpose: measure from there.
+  // A new look or profile changes fonts and radii on purpose: measure from there. Light and Dim change only colors,
+  // so they keep the meter running.
   // biome-ignore lint/correctness/useExhaustiveDependencies: epoch is the trigger
   useLayoutEffect(() => {
     base.current.clear();
     settleAt.current = performance.now() + SETTLE_MS;
     setMax(0);
+    setSettled(false);
   }, [epoch]);
   useEffect(() => {
     let frame = 0;
@@ -178,6 +189,7 @@ function useShiftMeter(root: RefObject<HTMLElement | null>, epoch: string): { ma
     const onResize = (): void => {
       base.current.clear();
       setMax(0);
+      setSettled(false);
     };
     window.addEventListener("resize", onResize);
     return () => {
@@ -187,6 +199,7 @@ function useShiftMeter(root: RefObject<HTMLElement | null>, epoch: string): { ma
   }, [measure]);
   return {
     max,
+    settled,
     reset: () => {
       base.current.clear();
       setMax(0);
@@ -197,7 +210,7 @@ function useShiftMeter(root: RefObject<HTMLElement | null>, epoch: string): { ma
 export function ToolbarStability(): ReactElement {
   const bar = useRef<HTMLDivElement | null>(null);
   const page = useLook(lookStore);
-  const meter = useShiftMeter(bar, `${page.look}/${page.theme}/${page.profile}`);
+  const meter = useShiftMeter(bar, `${page.look}/${page.profile}`);
   const [status, setStatus] = useState("any");
   const [project, setProject] = useState("all");
   const [period, setPeriod] = useState("month");
@@ -220,7 +233,7 @@ export function ToolbarStability(): ReactElement {
         </>
       }
     >
-      <div ref={bar} className="lab-toolbar lu-panel" data-toolbar="">
+      <div ref={bar} className="lab-toolbar lu-panel" data-toolbar="" data-settled={meter.settled ? "true" : "false"}>
         <span className="lu-lbl" data-track="">
           Filters
         </span>
@@ -261,7 +274,8 @@ export function ToolbarStability(): ReactElement {
       </div>
       <p className="lab-note">
         Change anything in the bar (values, popups opening and closing, Light and Dim): the readout stays at 0.00px when
-        no control moves. A new look, profile or window size changes metrics on purpose and restarts it.
+        no control moves. A new look, profile or window size changes metrics on purpose and restarts it; Light and Dim
+        do not.
       </p>
     </Specimen>
   );

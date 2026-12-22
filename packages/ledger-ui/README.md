@@ -49,8 +49,6 @@ A look store holds three settings and mirrors them to attributes on `<html>` for
 | Theme | `data-theme` | `light`, `dark` | under `themeKey` |
 | Profile | `data-look-profile` | `compact`, `expressive` | no, the app sets it |
 
-This version ships no stylesheet: it sets the attributes, and your CSS reads them.
-
 ```tsx
 import { createLookStore, LookProvider, useLook } from "@n-uf/ledger-ui/foundations";
 

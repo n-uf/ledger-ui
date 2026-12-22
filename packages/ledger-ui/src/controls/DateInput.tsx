@@ -193,14 +193,16 @@ function Picker(props: PickerProps & { kind: Kind; mark: string }): ReactElement
     input.current?.focus({ preventScroll: true });
   };
 
-  // After a keyboard move or opening, focus follows the focused cell.
+  // After a keyboard move or opening, focus follows the focused cell. On the first open the dialog is still hidden
+  // until it has been placed, and a hidden cell takes no focus: wait for the render that shows it, and count the move
+  // as done only once the cell really holds the focus.
   useLayoutEffect(() => {
-    if (!popup.mounted || !moveFocus.current || !dialog.current) return;
-    const cell = dialog.current.querySelector<HTMLElement>(`[data-iso="${focus}"]`);
-    if (cell) {
-      cell.focus({ preventScroll: true });
-      moveFocus.current = false;
-    }
+    const el = dialog.current;
+    if (!popup.mounted || !moveFocus.current || !el || el.style.visibility === "hidden") return;
+    const cell = el.querySelector<HTMLElement>(`[data-iso="${focus}"]`);
+    if (!cell) return;
+    cell.focus({ preventScroll: true });
+    if (document.activeElement === cell) moveFocus.current = false;
   });
 
   const step = (next: string): void => {
@@ -399,7 +401,7 @@ function dateKey(focus: string, key: string, shift: boolean): string | null {
       case "Home":
       case "End": {
         const weekday = (monthGrid(parts.year, parts.month).findIndex((cell) => cell.iso === focus) + 7) % 7;
-        return shiftIsoDate(focus, key === "Home" ? -weekday : 6 - weekday);
+        return within(shiftIsoDate(focus, key === "Home" ? -weekday : 6 - weekday));
       }
       case "PageUp":
       case "PageDown": {

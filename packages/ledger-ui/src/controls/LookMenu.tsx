@@ -91,7 +91,10 @@ export function LookMenu(props: LookMenuProps): ReactElement {
         data-state={open ? "open" : "closed"}
         onClick={() => setOpen(!open)}
         {...ariaOf(props)}
-        aria-label={props["aria-label"] ?? `Look: ${lookLabel(look)}, ${themeLabel(theme)}`}
+        aria-label={
+          props["aria-label"] ??
+          (props["aria-labelledby"] ? undefined : `Look: ${lookLabel(look)}, ${themeLabel(theme)}`)
+        }
       >
         <span className="lu-look-swatch" aria-hidden="true" />
         <span className="lu-look-name">
@@ -130,6 +133,7 @@ export function LookMenu(props: LookMenuProps): ReactElement {
             options={LOOK_IDS.map((value) => ({ value, label: lookLabel(value) }))}
             onChange={(value) => setLook?.(value)}
             disabled={!setLook}
+            portalContainer={portalContainer}
           />
           <span className="lu-lbl" id={`${id}-theme`}>
             Theme
