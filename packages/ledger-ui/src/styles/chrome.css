@@ -1,0 +1,40 @@
+@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks;
+
+/* @n-uf/ledger-ui chrome: what frames an app rather than fills it. Opt-in: styles.css does not include it. */
+
+@layer ledger.chrome {
+  /* ---------- EnvBadge ---------- */
+
+  .lu-env-badge {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    height: 20px;
+    padding: 0 7px;
+    border: 0;
+    border-radius: var(--r-chip);
+    font: 700 var(--fs-xs) / 1 var(--sans);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    user-select: none;
+    transition:
+      background-color var(--lu-dur-med) var(--lu-ease),
+      color var(--lu-dur-med) var(--lu-ease);
+  }
+
+  .lu-env-badge[data-tone="proto"] {
+    background: var(--lu-env-proto-bg);
+    color: var(--lu-env-proto-fg);
+  }
+
+  .lu-env-badge[data-tone="preview"] {
+    background: var(--lu-env-preview-bg);
+    color: var(--lu-env-preview-fg);
+  }
+
+  .lu-env-badge[data-tone="live"] {
+    background: var(--lu-env-live-bg);
+    color: var(--lu-env-live-fg);
+  }
+}
