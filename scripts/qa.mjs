@@ -1668,8 +1668,74 @@ async function checkHostileHost(page, label) {
     `reduced motion: measuring again never narrows a column ${label}`,
     JSON.stringify({ clean: clean.cols, still: still.cols }),
   );
+  // What an app puts in a cell keeps its transitions, so it still hears `transitionend` under the same host rule.
+  const ended = await page.evaluate(async (root) => {
+    const cell = [...document.querySelectorAll(`${root} tbody td`)].find((td) => td.getBoundingClientRect().width > 0);
+    const probe = document.createElement("span");
+    probe.style.cssText = "display: inline-block; opacity: 1; transition: opacity 20ms linear";
+    cell.append(probe);
+    void probe.offsetWidth;
+    const heard = new Promise((resolve) => {
+      probe.addEventListener("transitionend", () => resolve(true), { once: true });
+      setTimeout(() => resolve(false), 1000);
+    });
+    probe.style.opacity = "0.5";
+    const result = await heard;
+    probe.remove();
+    return result;
+  }, TABLE);
+  check(ended, `reduced motion: a transition in a cell still ends ${label}`);
   await page.emulateMedia({ reducedMotion: null });
   await reduced.evaluate((el) => el.remove());
+
+  // Measures again as a late font would, with the app's own inline transition on the table and, if asked, a scroll.
+  const remeasure = (property, value, scroll) =>
+    page.evaluate(
+      ({ root, property, value, scroll }) => {
+        const table = document.querySelector(`${root} table`);
+        const wrap = table.parentElement;
+        wrap.scrollLeft = scroll;
+        table.style.setProperty(property, value);
+        void table.offsetWidth;
+        const classes = new MutationObserver(() => {});
+        classes.observe(table, { attributeFilter: ["class"], attributeOldValue: true });
+        document.fonts.dispatchEvent(new Event("loadingdone"));
+        const measured = classes.takeRecords().some((record) => record.oldValue?.includes("lu-tbl-fit-measure"));
+        classes.disconnect();
+        const kept = table.style.getPropertyValue(property);
+        const range = wrap.scrollWidth - wrap.clientWidth;
+        const left = wrap.scrollLeft;
+        const room = wrap.clientWidth;
+        const spend = table.querySelector('th[data-lu-col="spend"]').getBoundingClientRect().width;
+        table.style.removeProperty(property);
+        return { measured, kept, range, left, room, spend };
+      },
+      { root: TABLE, property, value, scroll },
+    );
+  const longhand = await remeasure("transition-duration", "150ms", 0);
+  check(
+    longhand.measured && longhand.kept === "150ms",
+    `a measurement keeps the table's own transition longhands ${label}`,
+    JSON.stringify(longhand),
+  );
+  // A column that fits the narrowest pane by itself and not beside the name's floor: only the table's least width makes
+  // it scroll. (A wider column would hold a fixed layout wide on its own, and the check would pass whatever happened.)
+  const spendHead = page.locator(`${TABLE} th[data-lu-col="spend"]`);
+  const by = 270 - (await spendHead.boundingBox()).width;
+  const grip = await spendHead.locator(".lu-grip").boundingBox();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2 + by, grip.y + grip.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await page.evaluate(() => window.__LEDGER_LAB__.setKnobs("data-table", { width: 280 }));
+  await page.waitForTimeout(220);
+  const scrolled = await remeasure("transition", "min-width 200ms", 80);
+  check(
+    scrolled.measured && scrolled.spend < scrolled.room && scrolled.range > 80 && Math.abs(scrolled.left - 80) <= 1,
+    `a measurement keeps the scroll position under an app's min-width transition ${label}`,
+    JSON.stringify(scrolled),
+  );
+  await openTable(page);
 }
 
 // The first open of a date or month field moves focus into its calendar (not the frame before it is placed and shown).
