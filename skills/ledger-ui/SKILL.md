@@ -1,6 +1,6 @@
 ---
 name: ledger-ui
-description: Use @n-uf/ledger-ui, the shared look, theme and control kit for dense ledger and console apps in React. Trigger when an app installs, imports, themes or upgrades @n-uf/ledger-ui (subpaths ./dates, ./foundations, ./controls, ./tokens.css, ./surfaces.css, ./controls.css, ./styles.css), when it needs the look store (createLookStore, LookProvider, useLook, applyInitialLook, getLookBootScript), the five Looks, Light and Dim, the compact or expressive profile, [data-ledger-scope] previews, popups, Select, Segmented, Checkbox, DateInput, MonthInput or LookMenu; when designing or extending the kit (tokens, .lu-* classes, layers, invariant control geometry, nuf-ui or Spendboard parity); or when developing, testing, verifying and releasing a new kit element (qa.mjs, the /library showcase, CalVer releases).
+description: Use @n-uf/ledger-ui, the shared look, theme and control kit for dense ledger and console apps in React. Trigger when an app installs, imports, themes or upgrades @n-uf/ledger-ui (subpaths ./dates, ./foundations, ./controls, ./chrome, ./blocks, ./tokens.css, ./surfaces.css, ./controls.css, ./styles.css, ./chrome.css, ./blocks.css), when it needs the look store (createLookStore, LookProvider, useLook, applyInitialLook, getLookBootScript), the five Looks, Light and Dim, the compact or expressive profile, [data-ledger-scope] previews, popups, Select, Segmented, Checkbox, DateInput, MonthInput, LookMenu or EnvBadge, or a data table that fits, sorts or resizes its columns (useTableFit, useTableControls, createTableStore); when designing or extending the kit (tokens, .lu-* classes, layers, invariant control geometry, nuf-ui or Spendboard parity); or when developing, testing, verifying and releasing a new kit element (qa.mjs, the /library showcase, CalVer releases).
 ---
 
 # @n-uf/ledger-ui
@@ -28,9 +28,12 @@ pnpm add @n-uf/ledger-ui @n-uf/placement react react-dom   # pin the exact versi
 | `@n-uf/ledger-ui/dates` | Pure ISO day and month math (`isValidIsoDate`, `shiftIsoDate`, `shiftMonth`, `monthGrid`) | nothing |
 | `@n-uf/ledger-ui/foundations` | Look store, `LookProvider`, `useLook`, `applyInitialLook`, `getLookBootScript` | React 19 |
 | `@n-uf/ledger-ui/controls` | `usePopup`, `Checkbox`, `Segmented`, `Select`, `DateInput`, `MonthInput`, `LookMenu` | React 19, `@n-uf/placement` |
+| `@n-uf/ledger-ui/chrome` | `EnvBadge` (`tone`: `proto`, `preview`, `live`) | React 19 |
+| `@n-uf/ledger-ui/blocks` | Data tables: `useTableFit`, `createTableStore`, `useTableControls`, `ResizeGrip`, `SortGlyph`, `ResetColumnsButton`, `measureGridColLeast` | React 19 |
 | `@n-uf/ledger-ui/{tokens,surfaces,controls,styles}.css` | Flat stylesheets; `styles.css` is all three | nothing |
+| `@n-uf/ledger-ui/{chrome,blocks}.css` | Opt-in: import each beside its layer; `styles.css` never includes them | `tokens.css` |
 
-Layers import one way: `dates ← foundations ← controls`, so an app that uses an earlier layer never pulls in a later one.
+Layers import one way: `dates ← foundations ← controls ← chrome ← blocks`, so an app that uses an earlier layer never pulls in a later one.
 The package ships no brand, vendor or logo marks: an app draws its own (the showcase keeps its sample pool marks in
 `apps/web`), and the kit and its showcase name only n-uf things and generic ones, which a boundaries test holds.
 
@@ -71,6 +74,21 @@ const store = createLookStore({ lookKey: "myapp-look", themeKey: "myapp-theme" }
 **Scoped previews.** Put `data-look`, `data-theme` and `data-look-profile` on any element with `data-ledger-scope` to
 show another look inside the page. Popups opened from inside a scope mirror its attributes.
 
+**Live drafts.** `DateInput` and `MonthInput` call `onDraftChange({ text, valid, dirty })` while someone types: disable
+Submit while `!valid`. Enter settles a changed field without submitting the form around it, and submits an unchanged one.
+
+**Data tables.** `useTableControls(id)` holds the sort and the user's widths (in a `createTableStore`, shared through
+`TableStoreProvider`), and `useTableFit` takes those widths and gives the table its classes, style and column widths.
+
+- Mark each header cell `data-lu-col="<col>"`; put `fit.colClass(col)` on every cell and `<col>` of the column. One kit
+  rule hides dropped columns: write no per-column hiding CSS. A row that spans the table uses `colSpan={fit.shown.size}`.
+- Pass `activeResizeCol`: it holds the columns still during a drag. Take a grip's `minWidth` from `fit.naturalNeeds[col]`
+  (`fit.nameMin` for the name column) and pass the same as `commitWidth(col, width, { minWidth })`.
+- `measureKey` stands for the cells' content (a row count, a signature): without it new content is not measured.
+- Moving an app's own table over: `classPrefix` keeps its `<prefix>-x-<col>` and `<prefix>-unfit` classes, `storagePrefix`
+  or a per-table `storageKey` keeps what people saved. `<prefix>-unfit` is on whenever the table scrolls sideways, not only
+  before the first measurement (`lu-tbl-unmeasured` says that).
+
 **Live source while developing the kit.** `LOCAL_LIB_REPOS=/path/to/ledger-ui pnpm dev` links the app to the package's
 TypeScript source (the `@n-uf/source` export condition) for hot reload, without touching `package.json` or the lockfile.
 `node scripts/consumers-check.mjs --help` type-checks consuming apps against a checkout.
@@ -82,14 +100,15 @@ the changelog before upgrading, and in a range on another calendar-versioned pac
 ## 2. Design & extend
 
 **Where code lives.** The kit has five layers, in order: **Foundations → Controls → Chrome → Blocks → Patterns**
-(Chrome, Blocks and Patterns are later phases). Lower tiers own the concepts and the kit keeps only wiring:
+(Patterns is a later phase). Lower tiers own the concepts and the kit keeps only wiring:
 `@n-uf/motion` (how things move), `@n-uf/placement` (where things fit), `@n-uf/hypr-tiling` (tiling panes). Nothing in
 `packages/ledger-ui` imports `@n-uf/hypr-tiling`; only the private showcase does, pinned to an exact version. Search the
 lower tiers before writing placement, motion or tiling code here.
 
 **Tokens.** 59 shared semantic tokens (`--paper`, `--panel`, `--tint`, `--hair`, `--hair2`, `--ink`, `--ink2`, `--mute`,
 `--panel-line`, `--r-panel`, `--r-ctl`, `--ph-h`, …) across 5 Looks × 2 Themes × 2 Profiles, plus `--lu-*` control,
-focus, popup and motion tokens (`--lu-focus-ring`, `--lu-dur-fast`, `--lu-ease`, `--lu-z-popup: 200`). `compact` is the
+focus, popup and motion tokens (`--lu-focus-ring`, `--lu-dur-fast`, `--lu-ease`, `--lu-z-popup: 200`), `--lu-grip` and the
+`--lu-env-*` badge colors. Every token added since the 59 is `--lu-*`. `compact` is the
 base (one set of metrics for every look); `expressive` is additive (fonts, radii and borders follow the look). Add a
 token to every Look × Theme, never one. No `.s2-*` classes and no `--spent-col`.
 

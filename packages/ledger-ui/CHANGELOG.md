@@ -6,6 +6,22 @@ This package uses calendar-aligned versioning (`YY.M.R`), which cannot signal a 
 active development, and any release may include breaking changes. Read the per-release notes below before upgrading: the
 version number alone does not flag them.
 
+## Unreleased
+
+- **`@n-uf/ledger-ui/chrome`** and `./chrome.css` (new, opt-in): `EnvBadge`, the solid pill that names an environment, in
+  three tones (`proto`, `preview`, `live`).
+- **`@n-uf/ledger-ui/blocks`** and `./blocks.css` (new, opt-in): the parts of a dense data table. `useTableFit` drops
+  optional columns in order until the rest fits; `createTableStore` and `useTableControls` keep each table's sort and
+  column widths in step across the page and its tabs; `ResizeGrip`, `SortGlyph` and `ResetColumnsButton`;
+  `measureGridColLeast` for tables built from CSS Grid rows.
+- **`DateInput` and `MonthInput`**: `onDraftChange` reports `{ text, valid, dirty }` while someone types
+  (`stepPickerDraft` and `classifyPickerDraft` are its rules). A text that could not be committed gets a red border and
+  `aria-invalid`.
+- **Changed**: Enter in an unchanged date or month field now submits an enclosing form; it used to do nothing. In a
+  changed field it still commits or reverts first, without submitting. Escape reverts a changed field. A value the owner
+  refuses no longer stays in the field. Spaces around a date are dropped as it is typed or pasted.
+- **Tokens**: `--lu-grip` and `--lu-env-{proto,preview,live}-{bg,fg}`.
+
 ## 26.12.1 — 2026-12-22
 
 Validation release for npm OIDC trusted publishing and SLSA v1 provenance. No runtime or stylesheet changes from
