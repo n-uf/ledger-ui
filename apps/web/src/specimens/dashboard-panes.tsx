@@ -930,7 +930,7 @@ export function Breakdown(props: { filters: Filters }): ReactElement {
                 <td className="lu-num">
                   <span className="lab-wl-share">
                     <span className="lab-wl-bar" aria-hidden="true">
-                      <span style={{ width: `${Math.min(100, row.pct)}%` }} />
+                      <span style={{ width: `${list[0] && list[0].pct > 0 ? (row.pct / list[0].pct) * 100 : 0}%` }} />
                     </span>
                     {percent0(row.pct)}
                   </span>
