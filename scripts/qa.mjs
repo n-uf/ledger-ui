@@ -774,6 +774,21 @@ async function checkCharts(page, label) {
   await page.waitForTimeout(40);
   check((await spark.getAttribute("aria-valuenow")) === "0", `sparkbars follow the pointer ${label}`);
   check((await page.locator(".lab-meter").count()) === 6, `cap meters drawn ${label}`);
+  // The pace caret clears the head (name, figures, status chip) above it and ends at the track's top edge.
+  const meters = await page.evaluate(() =>
+    [...document.querySelectorAll(".lab-meter")].map((meter) => {
+      const head = meter.querySelector(".lab-meter-head").getBoundingClientRect();
+      const pace = meter.querySelector(".lab-meter-pace")?.getBoundingClientRect();
+      const track = meter.querySelector(".lab-meter-track").getBoundingClientRect();
+      return pace ? { clear: pace.top - head.bottom, overTrack: pace.bottom - track.top } : null;
+    }),
+  );
+  const paced = meters.filter(Boolean);
+  check(paced.length >= 1, `cap meters show a pace caret ${label}`, String(paced.length));
+  const minClear = Math.min(...paced.map((m) => m.clear));
+  const maxOver = Math.max(...paced.map((m) => m.overTrack));
+  check(minClear >= 4, `pace caret clears the status chip by >= 4px ${label}`, `${minClear.toFixed(2)}px`);
+  check(maxOver <= 0.5, `pace caret ends at the track's top ${label}`, `${maxOver.toFixed(2)}px`);
 }
 
 // The tiling dashboard: the renderer and its five panes, the least size, and a reset that is off until the layout
