@@ -251,6 +251,106 @@ async function checkContrastAndScopes(page, state) {
   check(result.cells.length === 10 && worstCell >= 1, `matrix cells pass ${label}`, `${result.cells.length} cells`);
 }
 
+// The widest move of any box between two readings of the same selectors: x, y, width, height.
+function worstDelta(a, b) {
+  if (a.length !== b.length || a.length === 0) return Number.POSITIVE_INFINITY;
+  let worst = 0;
+  for (let i = 0; i < a.length; i++)
+    worst = Math.max(
+      worst,
+      Math.abs(a[i].x - b[i].x),
+      Math.abs(a[i].y - b[i].y),
+      Math.abs(a[i].w - b[i].w),
+      Math.abs(a[i].h - b[i].h),
+    );
+  return worst;
+}
+
+// Every Segmented toggle keeps its outer width and its thumb's width while the choice moves, and the thumb sits under
+// the choice to the subpixel.
+async function checkToggleWidths(page, label) {
+  const toggles = [
+    { name: "profile switch", path: "/library/controls/select", strip: ".lab-top .lab-profile-switch" },
+    { name: "segmented specimen", path: "/library/controls/segmented", strip: '[data-specimen="segmented"] .lu-seg' },
+  ];
+  for (const toggle of toggles) {
+    await go(page, toggle.path);
+    const strip = page.locator(toggle.strip).first();
+    const options = strip.getByRole("radio");
+    const count = await options.count();
+    const readStrip = () =>
+      page.evaluate((s) => {
+        const el = document.querySelector(s);
+        const thumb = el.querySelector(".lu-seg-thumb").getBoundingClientRect();
+        const on = el.querySelector('.lu-seg-opt[data-state="on"]').getBoundingClientRect();
+        const outer = el.getBoundingClientRect();
+        return {
+          outer: outer.width,
+          thumb: thumb.width,
+          under: Math.max(Math.abs(thumb.x - on.x), Math.abs(thumb.width - on.width)),
+        };
+      }, toggle.strip);
+    const initial = await readStrip();
+    // End on the option it started on, so the state under test is left as found.
+    const startIndex = await options.evaluateAll((els) =>
+      els.findIndex((el) => el.getAttribute("aria-checked") === "true"),
+    );
+    let worstOuter = 0;
+    let worstThumb = 0;
+    let worstUnder = initial.under;
+    for (const index of [...Array(count).keys(), Math.max(0, startIndex)]) {
+      await options.nth(index).click();
+      await page.waitForTimeout(260);
+      const read = await readStrip();
+      worstOuter = Math.max(worstOuter, Math.abs(read.outer - initial.outer));
+      worstThumb = Math.max(worstThumb, Math.abs(read.thumb - initial.thumb));
+      worstUnder = Math.max(worstUnder, read.under);
+    }
+    check(count >= 2, `${toggle.name} has options ${label}`, String(count));
+    check(worstOuter <= SHIFT_LIMIT, `${toggle.name} outer width constant ${label}`, `${worstOuter.toFixed(2)}px`);
+    check(worstThumb <= SHIFT_LIMIT, `${toggle.name} thumb width constant ${label}`, `${worstThumb.toFixed(2)}px`);
+    check(worstUnder <= SHIFT_LIMIT, `${toggle.name} thumb under the choice ${label}`, `${worstUnder.toFixed(2)}px`);
+  }
+}
+
+// The showcase's top bar: across all 5 looks × 2 profiles (and both themes) its toggle and look button never move or
+// resize, and clicking Compact | Expressive does not either.
+async function checkTopBarStability(page, viewportLabel) {
+  const sel = ".lab-top .lab-profile-switch, .lab-top .lu-look-btn";
+  await go(page, "/library/controls/segmented");
+  await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
+  await page.waitForTimeout(260);
+  const base = await page.evaluate((s) => window.__qa.rects(s), sel);
+  check(base.length === 2, `top bar toggles present ${viewportLabel}`, String(base.length));
+  let worst = 0;
+  let worstAt = "";
+  for (const theme of THEMES)
+    for (const look of LOOKS)
+      for (const profile of ["expressive", "compact"]) {
+        await setState(page, { look, theme, profile });
+        await page.waitForTimeout(260);
+        const now = await page.evaluate((s) => window.__qa.rects(s), sel);
+        const delta = worstDelta(base, now);
+        if (delta > worst) {
+          worst = delta;
+          worstAt = `${look}/${theme}/${profile}`;
+        }
+      }
+  check(
+    worst <= SHIFT_LIMIT,
+    `top bar stable across looks × profiles ${viewportLabel}`,
+    `${worst.toFixed(2)}px at ${worstAt}`,
+  );
+  // Clicking the profile switch itself.
+  const switchEl = page.locator(".lab-top .lab-profile-switch");
+  for (const name of ["Expressive", "Compact", "Expressive", "Compact"]) {
+    await switchEl.getByRole("radio", { name, exact: true }).click();
+    await page.waitForTimeout(260);
+    const now = await page.evaluate((s) => window.__qa.rects(s), sel);
+    check(worstDelta(base, now) <= SHIFT_LIMIT, `top bar stable after clicking ${name} ${viewportLabel}`);
+  }
+}
+
 async function checkStability(page, label) {
   // Select: value change, open and close, dirty and invalid.
   await go(page, "/library/controls/select");
@@ -276,6 +376,8 @@ async function checkStability(page, label) {
     (await page.locator('[data-specimen="select"] .lu-sel').first().getAttribute("data-value")) === "ice",
     `select picks and skips disabled ${label}`,
   );
+
+  await checkToggleWidths(page, label);
 
   // Segmented: every option.
   await go(page, "/library/controls/segmented");
@@ -562,6 +664,19 @@ try {
     for (const state of stabilityStates) {
       await setState(page, state);
       await checkStability(page, `${state.look}/${state.theme}/${state.profile}`);
+    }
+    await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
+    await checkTopBarStability(page, "1440x900");
+    for (const viewport of [
+      { width: 1024, height: 768 },
+      { width: 390, height: 844 },
+    ]) {
+      const narrow = await browser.newPage({ viewport });
+      watch(narrow, errors);
+      await narrow.addInitScript(PAGE_HELPERS);
+      await narrow.goto(`${base}/library/controls/segmented`);
+      await checkTopBarStability(narrow, `${viewport.width}x${viewport.height}`);
+      await narrow.close();
     }
     await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
     await checkPopups(page, browser, base);

@@ -152,7 +152,9 @@
   /* ---------- Segmented ---------- */
 
   .lu-seg {
-    display: inline-flex;
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     align-items: stretch;
     gap: 2px;
     height: var(--lu-ctl-h);
@@ -736,6 +738,23 @@
   .lu-look-btn:focus-visible {
     outline: 2px solid var(--lu-focus-ring);
     outline-offset: 2px;
+  }
+
+  /* Every look's name stacked in one grid cell: the button is as wide as the widest, whichever look is shown. */
+  .lu-look-name {
+    display: inline-grid;
+    justify-items: start;
+  }
+
+  .lu-look-name > * {
+    grid-area: 1 / 1;
+    white-space: nowrap;
+  }
+
+  .lu-look-reserve {
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
   }
 
   .lu-look-swatch {

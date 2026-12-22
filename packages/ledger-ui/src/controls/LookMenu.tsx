@@ -94,7 +94,14 @@ export function LookMenu(props: LookMenuProps): ReactElement {
         aria-label={props["aria-label"] ?? `Look: ${lookLabel(look)}, ${themeLabel(theme)}`}
       >
         <span className="lu-look-swatch" aria-hidden="true" />
-        <span className="lu-look-name">{lookLabel(look)}</span>
+        <span className="lu-look-name">
+          <span className="lu-look-text">{lookLabel(look)}</span>
+          {LOOK_IDS.map((id) => (
+            <span key={id} className="lu-look-reserve" aria-hidden="true">
+              {lookLabel(id)}
+            </span>
+          ))}
+        </span>
         <span className="lu-look-chev" aria-hidden="true">
           <ChevronIcon />
         </span>

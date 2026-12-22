@@ -81,8 +81,18 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
       setThumb(null);
       return;
     }
-    const next = { x: button.offsetLeft, width: button.offsetWidth };
-    setThumb((prev) => (prev && prev.x === next.x && prev.width === next.width ? prev : next));
+    const rootEl = root.current;
+    if (!rootEl) return;
+    // Subpixel geometry from the rects, relative to the root's padding box: offsetLeft/offsetWidth round to integers.
+    const rootRect = rootEl.getBoundingClientRect();
+    const rect = button.getBoundingClientRect();
+    const border = Number.parseFloat(getComputedStyle(rootEl).borderLeftWidth) || rootEl.clientLeft || 0;
+    // An ancestor's transform (a popup scaling in) scales both rects the same: divide it out.
+    const scale = rootEl.offsetWidth > 0 && rootRect.width > 0 ? rootRect.width / rootEl.offsetWidth : 1;
+    const next = { x: (rect.left - rootRect.left) / scale - border, width: rect.width / scale };
+    setThumb((prev) =>
+      prev && Math.abs(prev.x - next.x) < 0.01 && Math.abs(prev.width - next.width) < 0.01 ? prev : next,
+    );
   }, [selected]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: new options or a new size move the buttons; re-measure
@@ -96,6 +106,7 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
     const el = root.current;
     const observer = typeof ResizeObserver === "function" && el ? new ResizeObserver(() => measure()) : null;
     if (el) observer?.observe(el);
+    for (const button of buttons.current) if (button) observer?.observe(button);
     let alive = true;
     if (typeof document !== "undefined" && document.fonts) {
       void document.fonts.ready.then(() => {

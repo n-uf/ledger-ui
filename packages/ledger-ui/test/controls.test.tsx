@@ -155,6 +155,33 @@ describe("Segmented", () => {
     expect(onChange).toHaveBeenLastCalledWith("b");
   });
 
+  it("places the thumb from subpixel rects and re-measures when the choice changes", () => {
+    // Four equal columns of 40.5px in a strip at x = 100 (border 1px, gap 2px): offsetLeft would round these.
+    const rects = new Map<Element, DOMRect>();
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return rects.get(this) ?? new DOMRect(0, 0, 0, 0);
+    });
+    render(<Harness />);
+    const strip = $(".lu-seg")!;
+    const radios = $$('[role="radio"]');
+    rects.set(strip, new DOMRect(100, 0, 180.5, 26));
+    radios.forEach((radio, i) => {
+      rects.set(radio, new DOMRect(103 + i * 42.5, 3, 40.5, 20));
+    });
+    render(<Harness />);
+    const thumb = $<HTMLElement>(".lu-seg-thumb")!;
+    // Re-measure through a click on Delta, then on Alpha.
+    const border = Number.parseFloat(getComputedStyle(strip).borderLeftWidth) || 0;
+    const thumbX = (): number =>
+      Number.parseFloat(/translate3d\(([-\d.]+)px/.exec(thumb.style.transform)?.[1] ?? "NaN");
+    click(radios[3]!);
+    expect(thumb.style.width).toBe("40.5px");
+    expect(thumbX()).toBeCloseTo(3 + 3 * 42.5 - border, 5);
+    click(radios[0]!);
+    expect(thumb.style.width).toBe("40.5px");
+    expect(thumbX()).toBeCloseTo(3 - border, 5);
+  });
+
   it("ignores keys while disabled", () => {
     const onChange = vi.fn();
     render(<Harness onChange={onChange} disabled />);
@@ -404,6 +431,24 @@ describe("LookMenu", () => {
     key(document.activeElement ?? document.body, "Escape");
     expect($('[role="dialog"]')).toBeNull();
     expect(document.activeElement).toBe(button);
+  });
+
+  it("reserves the width of every look's name, so the button never resizes with the look", () => {
+    const labels = {
+      "s2-paper": "Warm paper",
+      "s2-cool": "Cool hairline",
+      "s2-ink": "Black ink",
+      "s2-air": "Soft air",
+      "s2-ice": "Ice",
+    };
+    render(<LookMenu look="s2-ice" theme="light" setLook={() => {}} setTheme={() => {}} />);
+    const reserves = $$(".lu-look-reserve");
+    expect(reserves.map((r) => r.textContent)).toEqual(Object.values(labels));
+    expect(reserves.every((r) => r.getAttribute("aria-hidden") === "true")).toBe(true);
+    expect($(".lu-look-text")?.textContent).toBe("Ice");
+    render(<LookMenu look="s2-cool" theme="light" setLook={() => {}} setTheme={() => {}} />);
+    expect($(".lu-look-text")?.textContent).toBe("Cool hairline");
+    expect($$(".lu-look-reserve").map((r) => r.textContent)).toEqual(Object.values(labels));
   });
 
   it("works from props without a store and honours labels", () => {
