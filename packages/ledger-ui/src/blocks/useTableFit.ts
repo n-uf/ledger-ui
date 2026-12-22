@@ -238,6 +238,6 @@ function headerOf(table: HTMLTableElement, col: string, prefix: string): Element
   const head = table.tHead;
   if (!head) return null;
   for (const el of head.querySelectorAll("[data-lu-col]")) if (el.getAttribute("data-lu-col") === col) return el;
-  const last = head.rows[head.rows.length - 1];
-  return [...(last?.cells ?? [])].find((cell) => cell.classList.contains(`${prefix}-h-${col}`)) ?? null;
+  const cells = head.querySelectorAll("tr:last-child > *");
+  return [...cells].find((cell) => cell.classList.contains(`${prefix}-h-${col}`)) ?? null;
 }

@@ -39,7 +39,9 @@ export class FakeTab {
   readonly window: EventTarget & Record<string, unknown>;
   readonly html: Record<string, string> = {};
   readonly document: { documentElement: { setAttribute(name: string, value: string): void } };
-  readonly storage: Pick<Storage, "getItem" | "setItem">;
+  readonly storage: Pick<Storage, "getItem" | "setItem" | "removeItem">;
+  /** Writes and removals this tab asked for, whether they went through or not. */
+  writes = 0;
   getThrows = false;
   setThrows = false;
   accessThrows = false;
@@ -56,10 +58,18 @@ export class FakeTab {
         return browser.data.get(String(key)) ?? null;
       },
       setItem(key, value) {
+        tab.writes++;
         if (tab.setThrows) throw new Error("QuotaExceededError");
         const name = String(key);
         if (browser.data.get(name) === value) return;
         browser.data.set(name, value);
+        for (const other of browser.tabs) if (other !== tab) other.fireStorage(name);
+      },
+      removeItem(key) {
+        tab.writes++;
+        if (tab.setThrows) throw new Error("SecurityError");
+        const name = String(key);
+        if (!browser.data.delete(name)) return;
         for (const other of browser.tabs) if (other !== tab) other.fireStorage(name);
       },
     };

@@ -36,10 +36,14 @@ describe("local-lib-links", () => {
       "@n-uf/ledger-ui/dates": join(src, "dates/index.ts"),
       "@n-uf/ledger-ui/foundations": join(src, "foundations/index.ts"),
       "@n-uf/ledger-ui/controls": join(src, "controls/index.ts"),
+      "@n-uf/ledger-ui/chrome": join(src, "chrome/index.ts"),
+      "@n-uf/ledger-ui/blocks": join(src, "blocks/index.ts"),
       "@n-uf/ledger-ui/tokens.css": join(src, "styles/tokens.css"),
       "@n-uf/ledger-ui/surfaces.css": join(src, "styles/surfaces.css"),
       "@n-uf/ledger-ui/controls.css": join(src, "styles/controls.css"),
       "@n-uf/ledger-ui/styles.css": join(src, "styles/styles.css"),
+      "@n-uf/ledger-ui/chrome.css": join(src, "styles/chrome.css"),
+      "@n-uf/ledger-ui/blocks.css": join(src, "styles/blocks.css"),
     });
     expect(links.packages).toEqual(["@n-uf/ledger-ui"]);
     expect(links.dedupe).toEqual(["react", "react-dom", "@n-uf/placement"]);

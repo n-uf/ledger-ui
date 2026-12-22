@@ -18,7 +18,10 @@ const datesCode = layerCode("dates");
 const styles = files("packages/ledger-ui/src/styles/*.css");
 const LAYER_LINE =
   "@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks;";
-const CSS_FILES = ["controls.css", "styles.css", "surfaces.css", "tokens.css"];
+const CSS_FILES = ["blocks.css", "chrome.css", "controls.css", "styles.css", "surfaces.css", "tokens.css"];
+/** The layers in order: each may import the ones before it. */
+const LAYERS = ["dates", "foundations", "controls", "chrome", "blocks"] as const;
+const dist = join(pkgDir, "dist");
 
 /** Every module a file names: static and dynamic imports, re-exports and bare imports. */
 const importsOf = (file: string) =>
@@ -52,10 +55,8 @@ describe("package manifest", () => {
     expect(JSON.stringify(manifest.publishConfig)).not.toContain("@n-uf/source");
   });
 
-  it("exports the three layers and the four flat stylesheets, nothing else", () => {
-    expect(Object.keys(layers).sort()).toEqual(
-      ["./controls", "./dates", "./foundations", ...CSS_FILES.map((file) => `./${file}`)].sort(),
-    );
+  it("exports the five layers and the six flat stylesheets, nothing else", () => {
+    expect(Object.keys(layers).sort()).toEqual([...LAYERS, ...CSS_FILES].map((file) => `./${file}`).sort());
     expect(manifest.scripts.build).toContain("cp src/styles/*.css dist/styles/");
   });
 
@@ -109,7 +110,9 @@ describe("source", () => {
       for (const specifier of importsOf(file)) expect(specifier, name(file)).not.toMatch(/\.css(\?|$)/);
     }
     // The app imports stylesheets itself: that is the contract, not an exception.
-    expect(importsOf(join(repo, "apps/web/src/main.tsx"))).toContain("@n-uf/ledger-ui/styles.css");
+    expect(importsOf(join(repo, "apps/web/src/main.tsx"))).toEqual(
+      expect.arrayContaining(["styles", "chrome", "blocks"].map((sheet) => `@n-uf/ledger-ui/${sheet}.css`)),
+    );
     // @n-uf/ledger-ui never depends on the tiling package: not in its code, tests or manifest, nor at the root.
     const packageFiles = files("packages/ledger-ui/{src,test}/**/*.{ts,tsx}").filter(
       (file) => !file.endsWith("boundaries.test.ts"),
@@ -140,23 +143,54 @@ describe("source", () => {
     }
   });
 
-  it("layers depend one way: dates ← foundations ← controls", () => {
-    const allowed: Record<string, RegExp> = {
+  it("layers depend one way: dates ← foundations ← controls ← chrome ← blocks", () => {
+    // From controls, chrome and blocks take only its small shared parts: anything else there brings react-dom and
+    // @n-uf/placement along, and those two layers promise to need React alone.
+    const allowed: Record<(typeof LAYERS)[number], RegExp> = {
       dates: /^\.\/[^/]+$/,
       foundations: /^(react|\.\/[^/]+)$/,
       controls: /^(react|react-dom|@n-uf\/placement\/popup|\.\/[^/]+|\.\.\/(dates|foundations)\/[^/]+)$/,
+      chrome: /^(react|\.\/[^/]+|\.\.\/(dates|foundations)\/[^/]+|\.\.\/controls\/parts\.tsx)$/,
+      blocks: /^(react|\.\/[^/]+|\.\.\/(dates|foundations|chrome)\/[^/]+|\.\.\/controls\/parts\.tsx)$/,
     };
-    for (const [layer, pattern] of Object.entries(allowed)) {
+    for (const layer of LAYERS) {
       const layerFiles = layerCode(layer);
       expect(layerFiles.length, layer).toBeGreaterThan(0);
       for (const file of layerFiles) {
-        for (const specifier of importsOf(file)) expect(specifier, name(file)).toMatch(pattern);
+        for (const specifier of importsOf(file)) expect(specifier, name(file)).toMatch(allowed[layer]);
       }
     }
-    // Every file of the package belongs to one of the three layers.
-    expect(libCode.length).toBe(
-      layerCode("dates").length + layerCode("foundations").length + layerCode("controls").length,
-    );
+    expect(importsOf(join(pkgDir, "src/controls/parts.tsx"))).toEqual(["react"]);
+    // Every file of the package belongs to one of the five layers.
+    expect(libCode.length).toBe(LAYERS.reduce((sum, layer) => sum + layerCode(layer).length, 0));
+  });
+
+  it("no entry re-exports another layer's", () => {
+    for (const layer of LAYERS) {
+      const text = readFileSync(join(pkgDir, "src", layer, "index.ts"), "utf8");
+      expect(text, layer).not.toMatch(/from\s*["']\.\.\//);
+      expect(text, layer).not.toMatch(/export\s*\*/);
+    }
+  });
+
+  // The types count too: an `import type` left in a .d.ts breaks an app that does not have the package. CI always builds
+  // before it tests; without a build here there is nothing to read.
+  it.skipIf(!existsSync(dist) && !process.env.CI)("the built files never name the tiling package either", () => {
+    for (const layer of LAYERS) {
+      const built = globSync(`${layer}/**/*.{js,d.ts}`, { cwd: dist });
+      expect(built, layer).toContain(join(layer, "index.js"));
+      expect(built, layer).toContain(join(layer, "index.d.ts"));
+      for (const file of built) {
+        expect(readFileSync(join(dist, file), "utf8"), `dist/${file}`).not.toContain("@n-uf/hypr-tiling");
+      }
+    }
+  });
+
+  it("injects no stylesheet at run time", () => {
+    for (const file of libCode) {
+      const text = withoutComments(readFileSync(file, "utf8"));
+      expect(text, name(file)).not.toMatch(/createElement\(\s*["']style["']|<style[\s>]|adoptedStyleSheets|insertRule/);
+    }
   });
 
   it("keeps ./dates free of React, the DOM and the other layers", () => {
@@ -194,7 +228,7 @@ function topLevel(css: string): { prelude: string; block: boolean }[] {
 }
 
 describe("stylesheets", () => {
-  it("are the four flat files", () => {
+  it("are the six flat files", () => {
     expect(styles.map((file) => file.split("/").pop()).sort()).toEqual(CSS_FILES);
   });
 
@@ -212,7 +246,16 @@ describe("stylesheets", () => {
     }
   });
 
-  it("styles.css imports the other three, in cascade order", () => {
+  it("keep chrome and blocks in their own layers, and move only by the motion tokens", () => {
+    for (const layer of ["chrome", "blocks"]) {
+      const css = readFileSync(join(pkgDir, `src/styles/${layer}.css`), "utf8");
+      expect(topLevel(css).slice(1), layer).toEqual([{ prelude: `@layer ledger.${layer}`, block: true }]);
+      // Reduced motion sets the --lu-dur-* tokens to 0: a duration written out would escape it.
+      expect(css.replace(/\/\*[\s\S]*?\*\//g, ""), layer).not.toMatch(/\b\d*\.?\d+m?s\b/);
+    }
+  });
+
+  it("styles.css imports tokens, surfaces and controls, in cascade order, and leaves the opt-in two out", () => {
     const css = readFileSync(join(pkgDir, "src/styles/styles.css"), "utf8");
     expect([...css.matchAll(/@import "\.\/([a-z]+)\.css"/g)].map((m) => m[1])).toEqual([
       "tokens",
@@ -276,14 +319,21 @@ describe("stylesheets", () => {
     const shared = names.filter((n) => !n.startsWith("--lu-"));
     expect(shared).toHaveLength(59);
     expect(new Set(names).size).toBe(names.length);
+    const env = ["proto", "preview", "live"].flatMap((tone) => [`--lu-env-${tone}-bg`, `--lu-env-${tone}-fg`]);
     for (const token of ["--lu-ctl-bw", "--lu-ctl-line", "--lu-focus-ring", "--lu-z-popup", "--lu-dur-fast"]) {
       expect(names).toContain(token);
     }
+    expect(names).toEqual(expect.arrayContaining(["--lu-grip", ...env]));
     expect(base).toMatch(/--lu-z-popup: 200;/);
     expect(base).toMatch(/--lu-ease: cubic-bezier\(0\.2, 0, 0, 1\);/);
     const dark = /\[data-ledger-scope\]\[data-theme="dark"\]\s*\{([\s\S]*?)\}/.exec(css)?.[1] ?? "";
     expect(dark).toMatch(/--red: #f39a95;/);
     expect(dark).toMatch(/--red-bg: #48282a;/);
+    // The badge colors belong to the theme, never to a look.
+    for (const token of env) {
+      expect(dark, token).toContain(`${token}: #`);
+      expect(css.match(new RegExp(`${token}:`, "g")), token).toHaveLength(2);
+    }
     // No later rule overrides the dark red.
     expect(css.match(/--red:/g)).toHaveLength(2);
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*--lu-dur-med: 0ms/);
