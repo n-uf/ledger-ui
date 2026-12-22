@@ -20,6 +20,7 @@ import {
   runways,
   type Share,
   STATUS_HUE,
+  STATUS_ORDER,
   STATUS_SHORT,
   type Summary,
   shares,
@@ -767,6 +768,16 @@ export function PostingMix(props: { filters: Filters }): ReactElement {
   const mix = statusMix(rows);
   const basis = spendBasis(rows);
   const total = rows.reduce((sum, row) => sum + row.amount, 0);
+  // Lines per pool and status, the biggest pool first.
+  const byPool = [...new Set(rows.map((row) => row.pool ?? "local"))]
+    .map((key) => {
+      const of = rows.filter((row) => (row.pool ?? "local") === key);
+      const counts = Object.fromEntries(
+        STATUS_ORDER.map((status) => [status, of.filter((row) => row.status === status).length]),
+      ) as Record<LedgerStatus, number>;
+      return { key, label: of[0] ? poolLabel(of[0]) : key, counts, total: of.length };
+    })
+    .sort((a, b) => b.total - a.total);
   return (
     <div className="lab-posting">
       <Bar
@@ -801,6 +812,35 @@ export function PostingMix(props: { filters: Filters }): ReactElement {
               <td className="lu-num">{percent0(m.pct)}</td>
               <td className="lu-num">{money(m.amount, 0)}</td>
               <td className="lu-num">{m.count ? money(m.amount / m.count) : "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table className="lab-ledger lab-posting-table" data-posting-by-pool="">
+        <thead>
+          <tr>
+            <th>By pool</th>
+            {STATUS_ORDER.map((status) => (
+              <th key={status} data-align="end">
+                {STATUS_SHORT[status]}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {byPool.map((entry) => (
+            <tr key={entry.key}>
+              <td>
+                <span className="lab-poolcell">
+                  <Dot hue={POOL_HUE[entry.key] ?? "mute"} />
+                  {entry.label}
+                </span>
+              </td>
+              {STATUS_ORDER.map((status) => (
+                <td key={status} className="lu-num">
+                  {entry.counts[status]}
+                </td>
+              ))}
             </tr>
           ))}
         </tbody>

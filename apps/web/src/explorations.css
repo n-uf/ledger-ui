@@ -533,7 +533,7 @@
   flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: 6px 8px;
   min-width: 0;
 }
 
@@ -1010,7 +1010,7 @@
   gap: 6px;
 }
 
-@container lab-kpis (max-width: 779px) {
+@container lab-kpis (max-width: 699px) {
   .lab-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1586,8 +1586,9 @@
 
 .lab-curves-tile {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
   min-width: 0;
   padding: 4px 8px;
   border: 1px solid var(--hair);
@@ -1725,10 +1726,21 @@
   white-space: nowrap;
 }
 
+/* Three cards across when there is room for them, otherwise stacked: never a lone card on a second row. */
+.lab-tl-body:has(> .lab-runways) {
+  container: lab-runways / inline-size;
+}
+
 .lab-runways {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
+}
+
+@container lab-runways (min-width: 760px) {
+  .lab-runways {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .lab-runway {
@@ -2151,8 +2163,17 @@
   white-space: nowrap;
 }
 
-@media (max-width: 1180px) {
-  .lab-tl-hypr-note {
+/* Below 1500px the toolbar needs the room for its controls: the "Window" caption and the "Tiling by" note step aside. */
+@media (max-width: 1499px) {
+  .lab-tl-hypr-note,
+  .lab-tl-field > .lu-lbl {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .lab-ws-count,
+  .lab-ws-sep {
     display: none;
   }
 }

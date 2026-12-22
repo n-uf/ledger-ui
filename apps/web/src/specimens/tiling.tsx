@@ -259,8 +259,8 @@ const NATURAL: Readonly<Record<string, { width: number; height: number }>> = {
   pools: { width: 420, height: 320 },
   ledger: { width: 460, height: 440 },
   activity: { width: 360, height: 208 },
-  rollups: { width: 560, height: 190 },
-  shares: { width: 460, height: 230 },
+  rollups: { width: 560, height: 262 },
+  shares: { width: 460, height: 262 },
   daily: { width: 960, height: 250 },
   headroom: { width: 640, height: 320 },
   posting: { width: 460, height: 320 },
@@ -268,8 +268,8 @@ const NATURAL: Readonly<Record<string, { width: number; height: number }>> = {
 
 const MIN_BOX: Readonly<Record<string, { widthPx?: number; heightPx?: number }>> = {
   kpis: { heightPx: 132 },
-  curves: { widthPx: 280, heightPx: 140 },
-  pools: { widthPx: 260, heightPx: 112 },
+  curves: { widthPx: 280, heightPx: 136 },
+  pools: { widthPx: 260, heightPx: 104 },
   ledger: { widthPx: 280, heightPx: 150 },
   rollups: { widthPx: 300, heightPx: 120 },
   shares: { widthPx: 240, heightPx: 120 },
@@ -289,7 +289,8 @@ function fittedLayout(
 ): TilingLayoutNode {
   return fitLayoutToContent(layout, size, config, {
     natural: (tileId) => (phone && tileId === "kpis" ? PHONE_KPIS : (NATURAL[tileId] ?? { width: 0, height: 0 })),
-    grows: (tileId, dimension) => !(tileId === "kpis" && dimension === "height"),
+    // The KPI strip and the rollup tables keep their height; the panes under them take what is left.
+    grows: (tileId, dimension) => !(["kpis", "rollups", "shares"].includes(tileId) && dimension === "height"),
   }).layout;
 }
 

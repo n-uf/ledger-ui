@@ -1290,6 +1290,18 @@ async function screenshots(browser, base, errors) {
     { name: "toolbar", path: "/library/explorations/toolbar-stability" },
     { name: "charts", path: "/library/explorations/charts" },
     { name: "tiling-dashboard", path: "/library/explorations/tiling-dashboard", ready: ".lab-tl-root" },
+    {
+      name: "tiling-rollups",
+      path: "/library/explorations/tiling-dashboard",
+      ready: ".lab-tl-root",
+      click: '[data-lab-ws-tab="rollups"]',
+    },
+    {
+      name: "tiling-fleet",
+      path: "/library/explorations/tiling-dashboard",
+      ready: ".lab-tl-root",
+      click: '[data-lab-ws-tab="fleet"]',
+    },
     { name: "skill", path: "/library/skill", ready: ".lab-skill-stage" },
   ];
   for (const vp of VIEWPORTS) {
@@ -1303,6 +1315,11 @@ async function screenshots(browser, base, errors) {
         await page.evaluate(() => window.__LEDGER_LAB__.resetKnobs());
         await setState(page, { look: "s2-paper", profile: "compact", ...spec.state, theme });
         if (spec.ready) await page.locator(spec.ready).waitFor({ timeout: 5000 });
+        if (spec.click) {
+          await page.waitForTimeout(300);
+          await page.locator(spec.click).click();
+          await page.waitForTimeout(700);
+        }
         await page.waitForTimeout(spec.ready ? 320 : 120);
         await checkZeroScroll(page, `${vp.name} ${spec.name} ${theme}`);
         if (spec.name === "tiling-dashboard") await checkTilingFills(page, `${vp.name} ${theme}`);
