@@ -56,8 +56,12 @@ export interface UseTableControlsResult<K extends string = string> {
   readonly activeResizeCol: K | null;
   readonly isCustomized: boolean;
   readonly toggleSort: (col: K, kind?: SortKind) => void;
-  readonly previewWidth: (col: K, width: number) => void;
-  readonly commitWidth: (col: K, width: number) => void;
+  /**
+   * `spec` stands in for `specs[col]` in one call. Use it when the limits come from `useTableFit`, which itself needs
+   * this hook's widths: `commitWidth(col, width, { minWidth: fit.naturalNeeds[col] })`.
+   */
+  readonly previewWidth: (col: K, width: number, spec?: ColumnWidthSpec) => void;
+  readonly commitWidth: (col: K, width: number, spec?: ColumnWidthSpec) => void;
   readonly cancelPreview: () => void;
   readonly clearWidth: (col: K) => void;
   readonly resetColumns: () => void;
@@ -86,8 +90,10 @@ export function useTableControls<K extends string = string>(
   const actions = useMemo(
     () => ({
       toggleSort: (col: K, kind?: SortKind) => store.toggleSort(tableId, col, kind, storageKey),
-      previewWidth: (col: K, width: number) => store.previewWidth(tableId, col, width, limits.current?.[col]),
-      commitWidth: (col: K, width: number) => store.commitWidth(tableId, col, width, limits.current?.[col], storageKey),
+      previewWidth: (col: K, width: number, spec?: ColumnWidthSpec) =>
+        store.previewWidth(tableId, col, width, spec ?? limits.current?.[col]),
+      commitWidth: (col: K, width: number, spec?: ColumnWidthSpec) =>
+        store.commitWidth(tableId, col, width, spec ?? limits.current?.[col], storageKey),
       cancelPreview: () => store.cancelPreview(tableId),
       clearWidth: (col: K) => store.clearWidth(tableId, col, storageKey),
       resetColumns: () => store.resetColumns(tableId, storageKey),
