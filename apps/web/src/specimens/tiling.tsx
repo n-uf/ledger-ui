@@ -182,7 +182,7 @@ const START: TilingLayoutNode = {
       kind: "split",
       id: "left",
       axis: "vertical",
-      ratio: 0.56,
+      ratio: 0.48,
       first: { kind: "leaf", id: "curves", tileId: "curves" },
       second: { kind: "leaf", id: "pools", tileId: "pools" },
     },
@@ -200,22 +200,22 @@ const START: TilingLayoutNode = {
 
 /** What each pane would like, title bar included; the KPI strip keeps its height, the rest share the room. */
 const NATURAL: Readonly<Record<string, { width: number; height: number }>> = {
-  kpis: { width: 0, height: 112 },
+  kpis: { width: 0, height: 122 },
   curves: { width: 560, height: 300 },
-  pools: { width: 420, height: 250 },
+  pools: { width: 420, height: 290 },
   ledger: { width: 460, height: 440 },
   activity: { width: 360, height: 208 },
 };
 
 const MIN_BOX: Readonly<Record<string, { widthPx?: number; heightPx?: number }>> = {
-  kpis: { heightPx: 96 },
-  curves: { widthPx: 280, heightPx: 170 },
-  pools: { widthPx: 260, heightPx: 150 },
+  kpis: { heightPx: 108 },
+  curves: { widthPx: 280, heightPx: 150 },
+  pools: { widthPx: 260, heightPx: 126 },
   ledger: { widthPx: 280, heightPx: 150 },
 };
 
 /** On a phone the KPIs wrap to two rows: their strip asks for that much. */
-const PHONE_KPIS = { width: 0, height: 190 };
+const PHONE_KPIS = { width: 0, height: 232 };
 
 function fitted(size: { width: number; height: number }, config: TilingLayoutConfig, phone: boolean): TilingLayoutNode {
   return fitLayoutToContent(START, size, config, {
@@ -363,7 +363,7 @@ function Curves(props: { filters: Filters }): ReactElement {
         days={props.filters.days}
         visible={props.filters.pools}
         end={props.filters.end}
-        height={Math.max(96, height - 38)}
+        height={Math.max(72, height - 38)}
         label="Cap utilization by day"
       />
     </div>
