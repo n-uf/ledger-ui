@@ -14,7 +14,7 @@
     "types": "tsc -p tsconfig.json && pnpm -r types",
     "lint": "biome check --error-on-warnings .",
     "format": "biome check --write .",
-    "test": "vitest run",
+    "test": "vitest run && node --test scripts/render-diff.test.mjs",
     "pack-smoke": "node scripts/pack-smoke.mjs",
     "consumers-check": "node scripts/consumers-check.mjs",
     "check": "pnpm build && pnpm types && pnpm lint && pnpm test && pnpm pack-smoke",
