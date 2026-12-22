@@ -807,6 +807,116 @@ a.lab-card-title:hover {
   gap: 6px;
 }
 
+/* ---------- tiling chrome ---------- */
+
+.lab-tc {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.lab-tc-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lab-tc-numbers {
+  display: inline-flex;
+  gap: 16px;
+  margin-left: auto;
+}
+
+/* The board sits on the paper, as an app's page does. A phone's width folds panes into spines. */
+.lab-tc-board {
+  box-sizing: border-box;
+  width: 100%;
+  height: 420px;
+  padding: 10px;
+  border: 1px solid var(--hair2);
+  border-radius: var(--r-panel);
+  background: var(--paper);
+  transition: width var(--lu-dur-med) var(--lu-ease);
+}
+
+.lab-tc-board[data-phone] {
+  width: min(100%, 380px);
+}
+
+.lab-tc-head {
+  flex-wrap: nowrap;
+  padding: 0 10px;
+}
+
+.lab-tc-head > .lu-lbl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lab-tc-body {
+  padding: 8px 10px;
+  color: var(--ink2);
+}
+
+.lab-tc-rows {
+  margin: 0;
+}
+
+.lab-tc-rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--hair);
+}
+
+.lab-tc-rows > div:last-child {
+  border-bottom-color: transparent;
+}
+
+.lab-tc-rows dd {
+  margin: 0;
+  color: var(--ink);
+}
+
+.lab-tc-total {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lab-tc-total strong {
+  color: var(--ink);
+  font: var(--w-strong) var(--fs-big) / 1.1 var(--disp);
+  text-align: left;
+}
+
+.lab-tc-states {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+/* Heads alone, as collapsed panes are. Their buttons always show: in a board they wait for the pointer or the keyboard. */
+.lab-tc-card .lu-t-head {
+  cursor: default;
+}
+
+.lab-tc-card .lu-t-btns {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.lab-tc-grip {
+  display: inline-flex;
+  padding: 1px;
+  border: 1px solid var(--hair2);
+  border-radius: var(--r-ctl);
+  background: var(--panel);
+}
+
 /* ---------- data table ---------- */
 
 .lab-dt-width input {

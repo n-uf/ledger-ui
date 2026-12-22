@@ -643,108 +643,26 @@
   }
 }
 
-.lab-tl-root {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-  max-height: 100%;
-  overflow: hidden;
-  outline: none;
-}
-
-.lab-tl-viewport {
-  position: relative;
-  isolation: isolate;
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-}
-
+/* The panes themselves are the kit's: @n-uf/ledger-ui/tiling.css draws the surface, the title bar and its buttons, the pick
+   ring, the group, the spines, the dividers and the lift. Below is only what this page adds or does its own way. */
 .lab-tl-pane {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  box-sizing: border-box;
-  border: var(--bw) solid var(--panel-line);
-  border-radius: var(--r-panel);
-  background: var(--panel);
-  box-shadow: var(--panel-shadow);
   color: var(--ink);
-  outline: none;
   transition:
     border-color var(--lu-dur-fast) var(--lu-ease),
     box-shadow var(--lu-dur-fast) var(--lu-ease),
     opacity var(--lu-dur-fast) var(--lu-ease);
 }
 
-/* A mouse click keeps the pane's calm panel line; only keyboard focus draws a ring, inside the edge. */
-.lab-tl-pane:focus-visible {
-  outline: 2px solid var(--lu-focus-ring);
-  outline-offset: -2px;
-}
-
-/* A grouped pane sits inside the group's frame and tab strip: no card of its own, no title. */
-.lab-tl-grouped {
-  border-color: transparent;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
+/* The tab above a grouped pane says which one it is. */
 .lab-tl-grouped .lab-tl-title,
 .lab-tl-grouped .lab-tl-head-meta {
   display: none;
 }
 
-/* Picked for grouping: a dashed inner edge, quiet but unmistakable. */
-.lab-tl-picked::after {
-  content: "";
-  position: absolute;
-  inset: 3px;
-  z-index: 3;
-  border: 1px dashed var(--ink2);
-  border-radius: max(2px, calc(var(--r-panel) - 3px));
-  pointer-events: none;
-}
-
-.lab-tl-held {
-  cursor: grabbing;
-}
-
-/* One compact 26px row: the title on the left, a quiet summary on the right, the actions fading in over its end. */
+/* One compact row: the title on the left, a quiet summary on the right, the actions fading in over its end. */
 .lab-tl-head {
-  position: relative;
-  flex: none;
   flex-wrap: nowrap;
-  min-width: 0;
   padding: 0 10px;
-  border-bottom: 1px solid var(--hair);
-  background: var(--panel);
-  cursor: grab;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.lab-tl-held .lab-tl-head {
-  cursor: grabbing;
-}
-
-.lab-tl-collapsed .lab-tl-head {
-  height: var(--ph-h);
-  border-bottom-color: transparent;
-}
-
-.lab-tl-picked .lab-tl-head {
-  background: var(--tint);
 }
 
 .lab-tl-slot {
@@ -778,162 +696,13 @@
   white-space: nowrap;
 }
 
-/* The actions: 20px icon buttons over the right end of the bar, shown on hover, focus, collapse, maximize or pick. */
-.lab-tl-btns {
-  position: absolute;
-  top: 0;
-  right: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: 100%;
-  padding: 0 5px 0 12px;
-  border-radius: 0 var(--r-panel) 0 0;
-  background: linear-gradient(to right, transparent, var(--panel) 10px);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--lu-dur-fast) var(--lu-ease);
-}
-
-.lab-tl-picked .lab-tl-btns {
-  background: linear-gradient(to right, transparent, var(--tint) 10px);
-}
-
-.lab-tl-pane:hover .lab-tl-btns,
-.lab-tl-pane:focus-within .lab-tl-btns,
-.lab-tl-collapsed .lab-tl-btns,
-.lab-tl-maximized .lab-tl-btns,
-.lab-tl-picked .lab-tl-btns {
+/* A collapsed pane always shows the way back. */
+.lab-tl-collapsed .lab-tl-btns {
   opacity: 1;
   pointer-events: auto;
 }
 
-.lab-tl-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--r-ctl);
-  background: transparent;
-  color: var(--mute);
-  cursor: pointer;
-  transition:
-    background-color var(--lu-dur-fast) var(--lu-ease),
-    border-color var(--lu-dur-fast) var(--lu-ease),
-    color var(--lu-dur-fast) var(--lu-ease);
-}
-
-.lab-tl-btn:hover {
-  border-color: var(--hair2);
-  background: var(--tint);
-  color: var(--ink);
-}
-
-.lab-tl-btn:focus-visible {
-  outline: 2px solid var(--lu-focus-ring);
-  outline-offset: 1px;
-}
-
-.lab-tl-btn[aria-pressed="true"] {
-  border-color: var(--hair2);
-  background: var(--active);
-  color: var(--ink);
-}
-
-.lab-tl-btn[aria-disabled="true"],
-.lab-tl-btn[aria-disabled="true"]:hover {
-  border-color: transparent;
-  background: transparent;
-  color: var(--mute);
-  opacity: 0.45;
-  cursor: default;
-}
-
-.lab-tl-btn-group {
-  border-color: var(--hair2);
-  background: var(--tint);
-  color: var(--ink2);
-}
-
-.lab-tl-sub {
-  overflow: hidden;
-  color: var(--mute);
-  font: 400 var(--fs-xs) / 1.3 var(--sans);
-  letter-spacing: 0;
-  text-overflow: ellipsis;
-  text-transform: none;
-  white-space: nowrap;
-}
-
-.lab-tl-accent {
-  color: var(--ink2);
-}
-
-.lab-tl-ctl {
-  display: inline-grid;
-  place-items: center;
-  min-width: 22px;
-  height: 22px;
-  border: 1px solid transparent;
-  border-radius: max(3px, calc(var(--r-ctl) - 1px));
-  background: transparent;
-  color: var(--mute);
-  transition:
-    background-color var(--lu-dur-fast) var(--lu-ease),
-    color var(--lu-dur-fast) var(--lu-ease),
-    border-color var(--lu-dur-fast) var(--lu-ease);
-}
-
-.lab-tl-ctl svg {
-  width: 13px;
-  height: 13px;
-}
-
-.lab-tl-ctl-live {
-  cursor: pointer;
-}
-
-.lab-tl-ctl-live:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
-
-.lab-tl-ctl-focus:focus-visible {
-  outline: 2px solid var(--lu-focus-ring);
-  outline-offset: 1px;
-}
-
-.lab-tl-ctl-on {
-  border-color: var(--hair2);
-  background: var(--active);
-  color: var(--ink);
-}
-
-.lab-tl-ctl-off {
-  cursor: not-allowed;
-}
-
-.lab-tl-selected {
-  outline: 1px dashed var(--ink2);
-  outline-offset: -3px;
-}
-
-.lab-tl-badge {
-  border: 1px solid var(--hair2);
-  background: var(--active);
-  color: var(--ink);
-}
-
-.lab-tl-invalid {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--red) 55%, transparent);
-}
-
 .lab-tl-body {
-  flex: 1 1 auto;
-  min-height: 0;
   padding: 8px 10px;
   overflow-x: hidden;
   overflow-y: auto;
@@ -943,69 +712,11 @@
   line-height: 1.45;
 }
 
-.lab-tl-div {
-  box-sizing: border-box;
-  flex: none;
-  border-radius: 3px;
-  background-clip: content-box;
-  outline: none;
-  transition: background-color var(--lu-dur-fast) var(--lu-ease);
-}
-
-.lab-tl-div:focus-visible {
-  box-shadow: 0 0 0 2px var(--lu-focus-ring);
-}
-
-.lab-tl-div-live:hover {
-  background-color: var(--hair2);
-}
-
-.lab-tl-div-static {
-  cursor: default;
-}
-
-.lab-tl-div-hidden {
-  background: transparent;
-}
-
-/* hypr-tiling folds a lifted pane to its title bar with a clip-path on the pane, inside this wrapper: a box-shadow here
-   would hang a full-size empty rectangle under the bar. A drop-shadow filter follows the clipped shape instead. */
-.lab-tl-lifted {
-  filter: drop-shadow(0 6px 14px var(--shadow));
-}
-
+/* The drop preview in blue, like the swap mark; the kit's own are neutral. */
 .lab-tl-drop {
   border: 2px solid var(--blue);
-  border-radius: var(--r-panel);
   background: color-mix(in srgb, var(--blue) 12%, transparent);
-}
-
-.lab-tl-source {
-  opacity: 0.5;
-}
-
-.lab-tl-group {
-  border-radius: var(--r-panel);
-}
-
-.lab-tl-spine {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--panel-line);
-  border-radius: var(--r-ctl);
-  background: var(--panel);
-  color: var(--ink2);
-  font: var(--w-strong) var(--fs-xs) / 1 var(--sans);
-}
-
-.lab-tl-spine-live {
-  cursor: pointer;
-}
-
-.lab-tl-spine-live:hover {
-  background: var(--hover);
-  color: var(--ink);
+  opacity: 1;
 }
 
 .lab-tl-fill {

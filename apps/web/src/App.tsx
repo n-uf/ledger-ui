@@ -321,7 +321,11 @@ function PartPage(props: { layer: LibraryLayer; part: LibraryPart }): ReactEleme
         <p className="lab-lede">{part.lede}</p>
         {part.code ? <code className="lab-code lu-mono">{part.code}</code> : null}
       </header>
-      {Live ? <Live /> : null}
+      {Live ? (
+        <Suspense fallback={<div className="lab-specimen lu-panel lab-loading" aria-busy="true" />}>
+          <Live />
+        </Suspense>
+      ) : null}
       {part.props ? (
         <section className="lab-section">
           <h2>Props</h2>

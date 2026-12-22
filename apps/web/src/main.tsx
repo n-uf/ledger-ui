@@ -1,5 +1,6 @@
 import "@n-uf/ledger-ui/styles.css";
 import "@n-uf/ledger-ui/chrome.css";
+import "@n-uf/ledger-ui/tiling.css";
 import "@n-uf/ledger-ui/blocks.css";
 import "./app.css";
 import "./explorations.css";
