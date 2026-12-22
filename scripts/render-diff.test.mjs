@@ -292,6 +292,36 @@ describe("two folders of shots", () => {
     }
   });
 
+  it("a box that is no number on one side is a difference no delta allows", () => {
+    const entry = { shot: "*", kind: "rect", key: "*", field: "x", delta: 0, reason: "nothing moved" };
+    const cases = [
+      [0, null],
+      [null, 0],
+      [0, undefined],
+      [null, null],
+      [0, "0"],
+    ];
+    for (const [was, is] of cases) {
+      shot("a", { before: { json: snapshot({ rect: { x: was } }) }, after: { json: snapshot({ rect: { x: is } }) } });
+      const { shots, totals, unusedLedger } = compare({ ledger: readLedger([entry]), out: at("out") });
+      assert.deepEqual(shots[0].findings, [
+        { kind: "rect", key: "pane[pools]", field: "x", before: was, after: is ?? null, delta: null, allowed: null },
+      ]);
+      assert.deepEqual([totals.changed, unusedLedger.length], [1, 1]);
+      const report = readFileSync(at("out", "summary.md"), "utf8");
+      assert.match(report, /\| 1 \(no number\) \|/);
+      assert.doesNotMatch(report, /nullpx/);
+    }
+    // No box at all on one side.
+    const boxless = snapshot();
+    delete boxless.elements["pane[pools]"].rect;
+    shot("a", { before: { json: snapshot() }, after: { json: boxless } });
+    assert.deepEqual(
+      compare().shots[0].findings.map((f) => [f.field, f.after, f.delta]),
+      ["x", "y", "w", "h"].map((field) => [field, null, null]),
+    );
+  });
+
   it("the ledger takes no name that is null, empty or not text", () => {
     const unpaired = { kind: "unpaired", shot: "*", key: "image", reason: "a new shot" };
     const rect = { kind: "rect", shot: "*", key: "pane[pools]", field: "h", delta: 1, reason: "taller" };

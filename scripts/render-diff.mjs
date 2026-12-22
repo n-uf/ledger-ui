@@ -19,7 +19,8 @@
 //
 // The ledger is an array of entries. Each names a shot and a key (both may use `*` and `?`) and says why:
 //   { "shot": "*fleet*", "kind": "rect", "key": "pane[caps]", "field": "h", "delta": -4, "reason": "…" }
-//       a signed delta, after minus before, met within --rect-tolerance: -4 never allows +4
+//       a signed delta, after minus before, met within --rect-tolerance: -4 never allows +4, and none allows a box
+//       that is no number on one side
 //   { "shot": "…", "kind": "style", "key": "…", "field": "color", "before": "…", "after": "…", "reason": "…" }
 //   { "shot": "…", "kind": "columns" | "overflow", "key": "…", "before": …, "after": …, "reason": "…" }
 //   { "shot": "…", "kind": "pixels", "maxChangedPct": 1.5, "reason": "…" }
@@ -288,10 +289,13 @@ export function diffSnapshots(before, after, rectTolerance = 0.5) {
   const found = [...elements.unpaired, ...tables.unpaired, ...overflow.unpaired];
   for (const [key, a, b] of elements.both) {
     for (const field of SIDES) {
-      const delta = b.rect[field] - a.rect[field];
-      // A box that is no number on one side must not pass as unchanged.
-      if (!(Math.abs(delta) <= rectTolerance)) {
-        found.push({ kind: "rect", key, field, before: a.rect[field], after: b.rect[field], delta: round(delta) });
+      const [was, is] = [a.rect?.[field], b.rect?.[field]];
+      // Checked before subtracting, which reads null as 0: a side that is no number must not pass as unchanged.
+      const delta = Number.isFinite(was) && Number.isFinite(is) ? is - was : null;
+      if (delta === null) {
+        found.push({ kind: "rect", key, field, before: was ?? null, after: is ?? null, delta });
+      } else if (Math.abs(delta) > rectTolerance) {
+        found.push({ kind: "rect", key, field, before: was, after: is, delta: round(delta) });
       }
     }
     for (const field of new Set([...Object.keys(a.style), ...Object.keys(b.style)])) {
@@ -358,7 +362,9 @@ function allows({ entry, shot, key }, name, found, rectTolerance) {
   if (!key.test(found.key)) return false;
   if (found.kind === "unpaired") return true;
   if (Object.hasOwn(entry, "field") && entry.field !== found.field) return false;
-  if (found.kind === "rect") return Math.abs(found.delta - entry.delta) <= rectTolerance;
+  if (found.kind === "rect") {
+    return Number.isFinite(found.delta) && Math.abs(found.delta - entry.delta) <= rectTolerance;
+  }
   return isDeepStrictEqual(entry.before, found.before) && isDeepStrictEqual(entry.after, found.after);
 }
 
@@ -507,6 +513,8 @@ function cells(shot) {
     if (shot.geometry === "unpaired") return "not compared";
     const list = of(kind);
     if (kind !== "rect" || list.length === 0) return String(list.length);
+    // A side without a number has no distance, and is worse than any.
+    if (list.some((finding) => finding.delta === null)) return `${list.length} (no number)`;
     const worst = list.reduce((a, b) => (Math.abs(b.delta) > Math.abs(a.delta) ? b : a));
     return `${list.length} (${signed(worst.delta)}px)`;
   };
@@ -541,7 +549,7 @@ function describe(finding) {
     return `- pixels: ${finding.changedPixels} changed, by at most ${finding.maxChannelDelta} of 255${why}`;
   }
   const what = finding.field === undefined ? show(finding.key) : `${show(finding.key)} ${finding.field}`;
-  const delta = finding.delta === undefined ? "" : `, ${signed(finding.delta)}px`;
+  const delta = Number.isFinite(finding.delta) ? `, ${signed(finding.delta)}px` : "";
   return `- ${finding.kind}: ${what} ${show(finding.before)} → ${show(finding.after)}${delta}${why}`;
 }
 
