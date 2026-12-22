@@ -314,4 +314,49 @@ describe("DateInput and MonthInput drafts", () => {
     expect(log).toHaveBeenLastCalledWith({ text: "2026-11", valid: true, dirty: true });
     expect(wrap().hasAttribute("data-invalid-draft")).toBe(false);
   });
+
+  for (const [name, Field, next, half] of [
+    ["DateInput", DateInput, "2026-01-02", "2026-01-0"],
+    ["MonthInput", MonthInput, "2026-01", "2026-0"],
+  ] as const) {
+    describe(`${name}: the value and the rule for blanks from outside`, () => {
+      const field = (log: (draft: PickerDraftState) => void, value: string, allowClear: boolean): ReactElement => (
+        <Field aria-label="When" value={value} allowClear={allowClear} onChange={() => {}} onDraftChange={log} />
+      );
+
+      it("both at once: the new value is the last word, from a clean field and from a changed one", () => {
+        for (const typed of [null, half]) {
+          const log = vi.fn();
+          render(field(log, "", true));
+          if (typed !== null) type(typed);
+          log.mockClear();
+          render(field(log, next, false));
+          expect(input().value).toBe(next);
+          // One report: nothing about the text from before the value, neither first nor afterwards.
+          expect(log.mock.calls).toEqual([[settled(next)]]);
+          act(() => root?.unmount());
+          root = undefined;
+        }
+      });
+
+      it("the rule alone: a changed field is classified again, an unchanged one says nothing", () => {
+        const log = vi.fn();
+        render(field(log, "", true));
+        render(field(log, "", false));
+        render(field(log, next, false));
+        log.mockClear();
+        render(field(log, next, true));
+        render(field(log, next, false));
+        expect(log).not.toHaveBeenCalled();
+        type("");
+        expect(log.mock.calls).toEqual([[{ text: "", valid: false, dirty: true }]]);
+        render(field(log, next, true));
+        expect(log).toHaveBeenLastCalledWith({ text: "", valid: true, dirty: true });
+        render(field(log, next, false));
+        expect(log).toHaveBeenLastCalledWith({ text: "", valid: false, dirty: true });
+        expect(log).toHaveBeenCalledTimes(3);
+        expect(input().value).toBe("");
+      });
+    });
+  }
 });
