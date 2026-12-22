@@ -4,7 +4,7 @@ The monorepo of [`@n-uf/ledger-ui`](packages/ledger-ui): shared foundations for 
 
 | Folder | What it is |
 |---|---|
-| `packages/ledger-ui` | The published library. Subpaths only: `./dates`, `./foundations`, `./controls` and four stylesheets. |
+| `packages/ledger-ui` | The published library. Subpaths only: `./dates`, `./foundations`, `./controls`, `./chrome`, `./blocks` and six stylesheets. |
 | `packages/typescript-config` | Internal TypeScript presets. |
 | `apps/web` | The showcase: the live `/library` (`pnpm --filter web dev`). |
 | `scripts` | Versioning, packaging, consumer and showcase checks, and live linking. |

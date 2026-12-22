@@ -16,7 +16,10 @@ The package is ESM only and has no root entry. Import the part you need:
 | `@n-uf/ledger-ui/dates` | ISO day and month math | nothing |
 | `@n-uf/ledger-ui/foundations` | The look and theme store | React 19 |
 | `@n-uf/ledger-ui/controls` | Popup engine, Checkbox, Segmented, Select, DateInput, MonthInput, LookMenu | React 19, `@n-uf/placement` |
+| `@n-uf/ledger-ui/chrome` | EnvBadge | React 19 |
+| `@n-uf/ledger-ui/blocks` | Data tables: column fitting, sort and width store, resize grip | React 19 |
 | `@n-uf/ledger-ui/styles.css` | Tokens, surfaces and controls (or `tokens.css`, `surfaces.css`, `controls.css` alone) | nothing |
+| `@n-uf/ledger-ui/chrome.css`, `blocks.css` | The styles of those two layers, not in `styles.css` | `tokens.css` |
 
 JavaScript never imports CSS: import the stylesheets yourself, once, at the app's entry. Every rule sits in a
 `ledger.*` cascade layer, so your own unlayered CSS always wins. Set `data-look`, `data-theme` and `data-look-profile`
@@ -80,6 +83,36 @@ import { getLookBootScript } from "@n-uf/ledger-ui/foundations";
 
 const script = getLookBootScript({ lookKey: "myapp-look", themeKey: "myapp-theme" });
 ```
+
+## Data tables
+
+`useTableFit` drops optional columns, in the order you give, until the rest fits its container; `useTableControls` keeps
+the sort and the widths someone dragged. Import `@n-uf/ledger-ui/blocks.css` too.
+
+```tsx
+import { createTableStore, ResizeGrip, useTableControls, useTableFit } from "@n-uf/ledger-ui/blocks";
+
+const tables = createTableStore({ storagePrefix: "myapp-tbl:" });
+
+function Costs({ rows }) {
+  const t = useTableControls("costs", { store: tables });
+  const fit = useTableFit({
+    order: ["change", "note"], // note drops first
+    neverDrop: ["spend"],
+    nameCol: "name", // takes the room that is left
+    userWidths: t.widths,
+    activeResizeCol: t.activeResizeCol,
+    measureKey: rows.length,
+  });
+  // <div ref={fit.wrapRef}><table ref={fit.tableRef} className={fit.cls} style={fit.style}> …
+  // <th data-lu-col="spend" className={fit.colClass("spend")}>, and the same colClass on every cell and <col>
+}
+```
+
+- Every column in `order` and `neverDrop` needs a header cell with `data-lu-col`. The container has no padding.
+- A grip's limits come from the fit: `t.commitWidth(col, width, { minWidth: fit.naturalNeeds[col] })`, and
+  `fit.nameMin` for the name column. A width at or below the limit goes back to automatic.
+- Name the same table in `<ResetColumnsButton tableId="costs" />` anywhere on the page to reset it from there.
 
 ## License
 
