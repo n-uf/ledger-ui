@@ -2,7 +2,16 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, it } from "node:test";
@@ -263,6 +272,48 @@ describe("two folders of shots", () => {
     ]) {
       assert.throws(() => readLedger([entry]), /ledger entry 1/);
     }
+  });
+
+  it("never writes into a folder it compares, by whatever name it is given", () => {
+    const out = at("out");
+    const folder = (path, image) => {
+      mkdirSync(path, { recursive: true });
+      writeFileSync(join(path, "a.png"), encodePng(image));
+      return path;
+    };
+    const was = folder(at("before"), picture());
+    const is = folder(at("after"), mutated(picture(), 5, 3));
+    const diff = folder(join(out, "diff"), mutated(picture(), 1, 1));
+    const strips = folder(join(out, "side-by-side"), mutated(picture(), 2, 2));
+    symlinkSync(diff, at("link-to-diff"));
+    symlinkSync(out, at("link-to-out"));
+    // An output folder that is itself a link to an input, and one whose pictures folder is.
+    symlinkSync(was, at("link-to-before"));
+    mkdirSync(at("linked"));
+    symlinkSync(was, at("linked", "diff"));
+    const files = () =>
+      readdirSync(root, { recursive: true, withFileTypes: true })
+        .filter((file) => file.isFile())
+        .map((file) => join(file.parentPath, file.name))
+        .sort()
+        .map((path) => [path, readFileSync(path, "hex")]);
+    const all = files();
+    for (const options of [
+      { before: diff, after: is, out },
+      { before: was, after: strips, out },
+      { before: at("link-to-diff"), after: is, out },
+      { before: was, after: at("link-to-diff"), out },
+      { before: diff, after: is, out: at("link-to-out") },
+      { before: was, after: is, out: at("link-to-before") },
+      { before: was, after: is, out: at("linked") },
+      { before: was, after: is, out: is },
+    ]) {
+      assert.throws(() => compareRenders(options), /--out writes to .+, which is the compared folder/);
+      assert.deepEqual(files(), all, JSON.stringify(options));
+    }
+    // A folder that is not there yet, inside an input: its own name, so nothing is lost.
+    assert.equal(compareRenders({ before: was, after: is, out: join(was, "new", "out") }).totals.changed, 1);
+    assert.deepEqual(readFileSync(join(was, "a.png")), encodePng(picture()));
   });
 
   it("says what it could not compare", () => {
