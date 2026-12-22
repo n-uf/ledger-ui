@@ -1,6 +1,6 @@
 {
   "name": "@n-uf/ledger-ui",
-  "version": "26.12.0",
+  "version": "26.12.1",
   "description": "Shared foundations and controls for dense ledger and console apps in React: layered look and theme tokens, a fault-tolerant look store, pure ISO calendar math, and stable popup, select, segmented, checkbox and date controls.",
   "keywords": [
     "react",

@@ -6,6 +6,18 @@ This package uses calendar-aligned versioning (`YY.M.R`), which cannot signal a 
 active development, and any release may include breaking changes. Read the per-release notes below before upgrading: the
 version number alone does not flag them.
 
+## 26.12.1 — 2026-12-22
+
+Validation release for npm OIDC trusted publishing and SLSA v1 provenance. No runtime or stylesheet changes from
+`26.12.0`.
+
+- **Agent skill (`skills/ledger-ui/SKILL.md`)**: fixed the CSS Cascade Level 5 host reset guard to
+  `:where(:not([class^="lu-"], [class*=" lu-"]))` (specificity `(0,1,1)` instead of `(0,2,1)`, caught during Spendboard
+  adoption) and added the "Build local → Add vs. Skip" governance rubric.
+- **Showcase (`apps/web`, unpublished)**: polished `Tiling dashboard` (`Demo` solid amber badge, calm light pool toggle
+  chips, legible `CapMeter` amber watch & 45° red hatched over-cap zones, height-filling `Pools & 30d` daily chart,
+  4-pane `Rollups` split with stacked `Daily spend` + `Workload breakdown`, balanced 3-pane `Fleet` workspace).
+
 ## 26.12.0 — 2026-12-21
 
 First version.
