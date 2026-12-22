@@ -1115,6 +1115,63 @@ a.lab-card-title:hover {
   color: var(--ink);
 }
 
+/* A phone: each prop is a block of four labelled lines, so nothing scrolls sideways. */
+@media (max-width: 640px) {
+  .lab-props {
+    min-width: 0;
+  }
+
+  .lab-props,
+  .lab-props tbody,
+  .lab-props tr {
+    display: block;
+  }
+
+  /* The labels beside the values say it instead; a screen reader still finds the head. */
+  .lab-props thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .lab-props tbody tr {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--hair2);
+  }
+
+  .lab-props tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .lab-props td,
+  .lab-props td:first-child {
+    display: grid;
+    grid-template-columns: 58px minmax(0, 1fr);
+    gap: 10px;
+    align-items: baseline;
+    min-width: 0;
+    padding: 2px 0;
+    border-bottom: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .lab-props td:first-child {
+    font-weight: var(--w-strong);
+  }
+
+  .lab-props td::before {
+    content: attr(data-label);
+    color: var(--mute);
+    font: var(--w-strong) var(--fs-xs) / 1.4 var(--sans);
+    letter-spacing: var(--lbl-ls);
+    text-transform: uppercase;
+  }
+}
+
 /* ---------- tokens matrix ---------- */
 
 .lab-matrix {
