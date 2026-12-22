@@ -14,7 +14,14 @@ The package is ESM only and has no root entry. Import the part you need:
 | Import | What it has | Needs |
 |---|---|---|
 | `@n-uf/ledger-ui/dates` | ISO day and month math | nothing |
-| `@n-uf/ledger-ui/foundations` | The look and theme store | React 19 |
+| `@n-uf/ledger-ui/foundations` | The look and theme store, vendor marks | React 19 |
+| `@n-uf/ledger-ui/controls` | Popup engine, Checkbox, Segmented, Select, DateInput, MonthInput, LookMenu | React 19, `@n-uf/placement` |
+| `@n-uf/ledger-ui/styles.css` | Tokens, surfaces and controls (or `tokens.css`, `surfaces.css`, `controls.css` alone) | nothing |
+
+JavaScript never imports CSS: import the stylesheets yourself, once, at the app's entry. Every rule sits in a
+`ledger.*` cascade layer, so your own unlayered CSS always wins. Set `data-look`, `data-theme` and `data-look-profile`
+(`compact` or `expressive`) on `<html>` (the look store does it), or on any element with `data-ledger-scope` to show
+another look inside the page; popups opened from inside a scope carry its attributes.
 
 ## Dates
 

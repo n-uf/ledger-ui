@@ -4,10 +4,14 @@ The monorepo of [`@n-uf/ledger-ui`](packages/ledger-ui): shared foundations for 
 
 | Folder | What it is |
 |---|---|
-| `packages/ledger-ui` | The published library. Subpaths only: `./dates`, `./foundations`. |
+| `packages/ledger-ui` | The published library. Subpaths only: `./dates`, `./foundations`, `./controls` and four stylesheets. |
 | `packages/typescript-config` | Internal TypeScript presets. |
-| `apps/web` | The showcase (a placeholder for now). |
-| `scripts` | Versioning, packaging and consumer checks, and live linking. |
+| `apps/web` | The showcase: the live `/library` (`pnpm --filter web dev`). |
+| `scripts` | Versioning, packaging, consumer and showcase checks, and live linking. |
+
+`node scripts/qa.mjs` checks the showcase in a headless browser on port 5446: contrast in all 20 look × theme × profile
+states, control stability, the popup tree and the zero-scroll shell, with screenshots in `/tmp/ledger-ui-qa/`. It needs
+`playwright-core` (installed here, or `PLAYWRIGHT_CORE_PATH`) and a Chromium (`CHROMIUM_PATH`, or the Playwright cache).
 
 ## Develop
 

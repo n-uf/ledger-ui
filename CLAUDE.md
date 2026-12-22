@@ -4,8 +4,11 @@ pnpm monorepo: the library `@n-uf/ledger-ui` (`packages/ledger-ui`) and its show
 
 `packages/ledger-ui/test/boundaries.test.ts` and `scripts/pack-smoke.mjs` hold these.
 
-- No root `"."` export. Every layer is its own subpath (`./dates`, `./foundations`), so a later layer's dependencies
-  never reach an app that uses an earlier one.
+- No root `"."` export. Every layer is its own subpath (`./dates`, `./foundations`, `./controls`), so a later layer's
+  dependencies never reach an app that uses an earlier one. Layers import one way: `dates ← foundations ← controls`.
+- Stylesheets are flat subpaths (`./tokens.css`, `./surfaces.css`, `./controls.css`, `./styles.css`). Each opens with
+  the `@layer ledger.*` order line and keeps every rule inside a `ledger.*` layer; classes are `.lu-*` only, with no
+  `.s2-*` and no `--spent-col`.
 - `"@n-uf/source"` comes first in each entry of the root `exports` (live linking reads it) and is absent from
   `publishConfig.exports`, which replaces `exports` in the tarball.
 - No `.ts` or `.tsx` file imports `.css`. Apps import stylesheets themselves, so cascade order never depends on a bundler.
