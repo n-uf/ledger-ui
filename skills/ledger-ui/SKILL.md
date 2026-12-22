@@ -92,6 +92,13 @@ contextual banners below controls.
 viewport clamps the box, scope attributes are mirrored into the portal, `--lu-z-popup: 200` stacks above the app, and
 `prefers-reduced-motion: reduce` zeroes the motion tokens. Every visible transition is animated with the motion tokens.
 
+**Tiling integration.** Tiling panes come from `@n-uf/hypr-tiling` (docs and demos: https://hypr-tiling.n-uf.com/), only
+in an app, never in the package. A custom `renderTile` has two gotchas: `dragChrome.liftedPane` must use
+`filter: drop-shadow(...)`, never `box-shadow` (hypr-tiling folds a lifted pane to its title bar with a `clip-path` on the
+pane, so a shadow on the unclipped wrapper draws an empty rectangle under the bar), and `renderTile` must not dim
+`args.isDragSource` itself (the library owns `dragChrome.sourcePane`; dimming it washes out the lifted bar). Give
+`dragChrome.dropTarget` an empty class so only the snap preview marks the target.
+
 **Look parity with nuf-ui and Spendboard.** Chrome sits bare on `--paper`; panes are `--panel` cards with a calm
 `--panel-line` border (never a black focus frame: keyboard focus draws only `outline: 2px solid var(--lu-focus-ring)`
 inside the edge); control rims use `--hair2`; a pane header is one 26px row (`--ph-h`) with an uppercase label left, a

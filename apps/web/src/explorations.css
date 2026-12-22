@@ -920,7 +920,7 @@
 }
 
 .lab-tl-lifted {
-  box-shadow: 0 14px 32px -12px var(--shadow);
+  filter: drop-shadow(0 6px 14px var(--shadow));
 }
 
 .lab-tl-drop {
@@ -933,10 +933,8 @@
   opacity: 0.5;
 }
 
-.lab-tl-target {
-  box-shadow: 0 0 0 2px var(--blue);
-}
-
+/* hypr-tiling folds a lifted pane to its title bar with a clip-path on the pane, inside this wrapper: a box-shadow here
+   would hang a full-size empty rectangle under the bar. A drop-shadow filter follows the clipped shape instead. */
 .lab-tl-group {
   border-radius: var(--r-panel);
 }

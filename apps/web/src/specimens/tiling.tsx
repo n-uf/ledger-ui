@@ -96,7 +96,8 @@ const LEDGER_THEME: TilingTheme = {
     liftedPane: "lab-tl-lifted",
     dropIndicator: "lab-tl-drop",
     sourcePane: "lab-tl-source",
-    dropTarget: "lab-tl-target",
+    // The snap preview (dropIndicator) is the only drop cue: no border lingers around the target pane.
+    dropTarget: "",
   },
   group: { frame: "lab-tl-group" },
   fold: { spine: "lab-tl-spine", spineEnabled: "lab-tl-spine-live" },
@@ -652,8 +653,8 @@ function Pane(props: { args: TilingRenderTileProps }): ReactElement {
   if (args.group) cls.push("lab-tl-grouped");
   if (args.isCollapsed) cls.push("lab-tl-collapsed");
   if (args.isMaximized) cls.push("lab-tl-maximized");
-  if (args.isDragSource) cls.push("lab-tl-source", "lab-tl-held");
-  if (args.isDropTarget) cls.push("lab-tl-target");
+  // hypr-tiling owns the source pane's look (dragChrome.sourcePane); dimming it here would wash out the lifted bar.
+  if (args.isDragSource) cls.push("lab-tl-held");
   if (args.isInvalidDrop) cls.push("lab-tl-invalid");
   if (args.isMultiSelected) cls.push("lab-tl-picked");
   return (
