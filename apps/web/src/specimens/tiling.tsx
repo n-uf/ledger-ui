@@ -8,9 +8,12 @@ import {
   layoutsEquivalent,
   measureLayoutLeastExtent,
   resolveTilingTheme,
+  TILING_WORKSPACES_MAX,
+  type TilingCommandHandle,
   TilingDragHandle,
   type TilingGroupTabStripTheme,
   type TilingLayoutConfig,
+  type TilingLayoutEquivalenceOptions,
   type TilingLayoutNode,
   TilingPaneAction,
   TilingPaneBody,
@@ -20,41 +23,61 @@ import {
   type TilingRenderTileProps,
   type TilingTheme,
   type TilingTile,
+  type TilingWorkspace,
+  type TilingWorkspaceSet,
   tilingStyleVariables,
+  useTilingWorkspaceSetController,
+  useTilingWorkspaceTabs,
+  WORKSPACE_KEY_BINDINGS,
 } from "@n-uf/hypr-tiling";
-import { Checkbox, DateInput, Select } from "@n-uf/ledger-ui/controls";
+import { Checkbox, DateInput } from "@n-uf/ledger-ui/controls";
 import {
   createContext,
   type ReactElement,
-  type RefObject,
+  useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import { CapMeter, CapTrendChart, type Period, PeriodSwitch, SparkBars } from "./charts.tsx";
+import { type Period, PeriodSwitch } from "./charts.tsx";
+import {
+  activityEvents,
+  type Filters,
+  filteredRows,
+  rollups,
+  runways,
+  spendBasis,
+  summarize,
+} from "./dashboard-model.ts";
+import {
+  Activity,
+  Bar,
+  Curves,
+  Daily,
+  Headroom,
+  Kpis,
+  Ledger,
+  PoolRollups,
+  PoolsPane,
+  PostingMix,
+  ShareMix,
+  useSize,
+} from "./dashboard-panes.tsx";
 import {
   AS_OF,
-  dailySpend,
   dailyTotals,
   dateAt,
   EARLIEST_AS_OF,
   indexOf,
-  type LedgerRow,
-  type LedgerStatus,
-  ledgerRows,
   money,
   POOLS,
   type PoolId,
-  poolUsage,
-  STATUS_LABEL,
   shortDate,
-  stateOf,
-  WARN_PCT,
 } from "./ledger-data.ts";
-import { POOL_MARK_PATHS, type PoolMarkId } from "./pool-marks.ts";
 
 // ---------- the look: hypr-tiling's theme channels, filled with lab classes over kit tokens ----------
 
@@ -168,6 +191,36 @@ function useIsPhone(): boolean {
   );
 }
 
+const leaf = (id: string): TilingLayoutNode => ({ kind: "leaf", id, tileId: id });
+
+/** The Rollups workspace: the rollup table and the share tables on top, the daily bars across the bottom. */
+const ROLLUPS_START: TilingLayoutNode = {
+  kind: "split",
+  id: "rollups-root",
+  axis: "vertical",
+  ratio: 0.58,
+  first: {
+    kind: "split",
+    id: "rollups-top",
+    axis: "horizontal",
+    ratio: 0.54,
+    first: leaf("rollups"),
+    second: leaf("shares"),
+  },
+  second: leaf("daily"),
+};
+
+/** The Fleet workspace: the runway per pool beside the posting mix. */
+const FLEET_START: TilingLayoutNode = {
+  kind: "split",
+  id: "fleet-root",
+  axis: "horizontal",
+  ratio: 0.58,
+  first: leaf("headroom"),
+  second: leaf("posting"),
+};
+
+/** The Overview workspace. */
 const START: TilingLayoutNode = {
   kind: "split",
   id: "root",
@@ -201,356 +254,92 @@ const START: TilingLayoutNode = {
 
 /** What each pane would like, title bar included; the KPI strip keeps its height, the rest share the room. */
 const NATURAL: Readonly<Record<string, { width: number; height: number }>> = {
-  kpis: { width: 0, height: 122 },
+  kpis: { width: 0, height: 138 },
   curves: { width: 560, height: 300 },
-  pools: { width: 420, height: 290 },
+  pools: { width: 420, height: 320 },
   ledger: { width: 460, height: 440 },
   activity: { width: 360, height: 208 },
+  rollups: { width: 560, height: 190 },
+  shares: { width: 460, height: 230 },
+  daily: { width: 960, height: 250 },
+  headroom: { width: 640, height: 320 },
+  posting: { width: 460, height: 320 },
 };
 
 const MIN_BOX: Readonly<Record<string, { widthPx?: number; heightPx?: number }>> = {
-  kpis: { heightPx: 108 },
-  curves: { widthPx: 280, heightPx: 150 },
-  pools: { widthPx: 260, heightPx: 126 },
+  kpis: { heightPx: 132 },
+  curves: { widthPx: 280, heightPx: 140 },
+  pools: { widthPx: 260, heightPx: 112 },
   ledger: { widthPx: 280, heightPx: 150 },
+  rollups: { widthPx: 300, heightPx: 120 },
+  shares: { widthPx: 240, heightPx: 120 },
+  daily: { widthPx: 280, heightPx: 140 },
+  headroom: { widthPx: 260, heightPx: 140 },
+  posting: { widthPx: 260, heightPx: 140 },
 };
 
-/** On a phone the KPIs wrap to two rows: their strip asks for that much. */
+/** On a phone the KPI cards stack in one column and the pane scrolls: its strip asks for a short height. */
 const PHONE_KPIS = { width: 0, height: 232 };
 
-function fitted(size: { width: number; height: number }, config: TilingLayoutConfig, phone: boolean): TilingLayoutNode {
-  return fitLayoutToContent(START, size, config, {
+function fittedLayout(
+  layout: TilingLayoutNode,
+  size: { width: number; height: number },
+  config: TilingLayoutConfig,
+  phone: boolean,
+): TilingLayoutNode {
+  return fitLayoutToContent(layout, size, config, {
     natural: (tileId) => (phone && tileId === "kpis" ? PHONE_KPIS : (NATURAL[tileId] ?? { width: 0, height: 0 })),
     grows: (tileId, dimension) => !(tileId === "kpis" && dimension === "height"),
   }).layout;
 }
 
-/** The element's box, kept current. */
-function useSize(ref: RefObject<HTMLElement | null>): { width: number; height: number } {
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const read = (): void => {
-      const width = Math.round(el.clientWidth);
-      const height = Math.round(el.clientHeight);
-      setSize((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
-    };
-    read();
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(read) : null;
-    observer?.observe(el);
-    return () => observer?.disconnect();
-  }, [ref]);
-  return size;
-}
+const WORKSPACE_NAMES = { overview: "Overview", rollups: "Rollups", fleet: "Fleet" } as const;
 
-// ---------- panes ----------
-
-interface Filters {
-  readonly pools: readonly PoolId[];
-  readonly days: number;
-  readonly end: number;
-  readonly estimates: boolean;
-}
-
-function PoolMark(props: { mark: PoolMarkId; size?: number }): ReactElement {
-  const size = props.size ?? 14;
-  return (
-    <svg className="lab-vmark" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
-      <path d={POOL_MARK_PATHS[props.mark]} fill="currentColor" />
-    </svg>
-  );
-}
-
-/** The figures the KPI cards and every pane's header summary read, from the live filters. */
-function summarize(filters: Filters) {
-  const { pools, days, end, estimates } = filters;
-  const chosen = POOLS.filter((p) => pools.includes(p.id));
-  const usages = chosen.map((pool) => poolUsage(pool, end));
-  // Without estimates, today's figure (an estimate until it posts) stays out of the totals.
-  const today = estimates ? 0 : chosen.reduce((sum, p) => sum + dailySpend(p.id, end), 0);
-  const spent = usages.reduce((sum, u) => sum + u.spent, 0) - today;
-  const projected = usages.reduce((sum, u) => sum + u.projected, 0);
-  const cap = chosen.reduce((sum, p) => sum + p.cap, 0);
-  const window = dailyTotals(pools, days, end);
-  const avg = window.reduce((sum, d) => sum + d.total, 0) / Math.max(1, window.length);
-  const pace = cap > 0 ? (projected / cap) * 100 : 0;
+/** The three curated workspaces, each fitted to the frame. */
+function buildDefaults(
+  size: { width: number; height: number },
+  config: TilingLayoutConfig,
+  phone: boolean,
+): TilingWorkspaceSet {
   return {
-    chosen,
-    spent,
-    projected,
-    cap,
-    headroom: cap - projected,
-    avg,
-    pace,
-    status: stateOf(pace),
-    over: usages.filter((u) => u.state === "over").length,
-    hot: usages.filter((u) => u.projectedPct >= WARN_PCT).length,
+    activeId: "overview",
+    workspaces: [
+      { id: "overview", name: WORKSPACE_NAMES.overview, layout: fittedLayout(START, size, config, phone) },
+      { id: "rollups", name: WORKSPACE_NAMES.rollups, layout: fittedLayout(ROLLUPS_START, size, config, phone) },
+      { id: "fleet", name: WORKSPACE_NAMES.fleet, layout: fittedLayout(FLEET_START, size, config, phone) },
+    ],
   };
 }
 
-type Summary = ReturnType<typeof summarize>;
-
-function Kpis(props: { filters: Filters; summary: Summary }): ReactElement {
-  const { days, end, estimates } = props.filters;
-  const s = props.summary;
-  const items = [
-    {
-      id: "spent",
-      label: "Spend MTD",
-      value: money(s.spent, 0),
-      rows: [
-        ["As of", shortDate(dateAt(end))],
-        ["Pools", `${s.chosen.length} / ${POOLS.length}`],
-      ],
-    },
-    {
-      id: "projected",
-      label: "Projected",
-      value: estimates ? money(s.projected, 0) : "—",
-      rows: [
-        ["Monthly cap", money(s.cap, 0)],
-        ["Cap pace", estimates ? `${s.pace.toFixed(1)}%` : "off"],
-      ],
-    },
-    {
-      id: "headroom",
-      label: "Headroom",
-      value: estimates ? money(s.headroom, 0) : "—",
-      tone: estimates && s.headroom < 0 ? "red" : undefined,
-      rows: [
-        ["Over cap", String(s.over)],
-        ["Status", estimates ? { calm: "Calm", watch: "Watch", over: "Over" }[s.status] : "off"],
-      ],
-    },
-    {
-      id: "avg",
-      label: "Avg a day",
-      value: money(s.avg),
-      rows: [
-        ["Window", `${days}d`],
-        ["≥ 80%", `${s.hot} of ${s.chosen.length}`],
-      ],
-    },
-  ];
-  return (
-    <div className="lab-kpis">
-      {items.map((item) => (
-        <div key={item.id} className="lab-kpi" data-kpi={item.id} data-tone={item.tone}>
-          <div className="lab-kpi-top">
-            <span className="lu-lbl">{item.label}</span>
-            <span className="lab-kpi-value lu-num">{item.value}</span>
-          </div>
-          <dl className="lab-kpi-rows">
-            {item.rows.map(([key, value]) => (
-              <div key={key}>
-                <dt>{key}</dt>
-                <dd className="lu-num">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Curves(props: { filters: Filters }): ReactElement {
-  const box = useRef<HTMLDivElement | null>(null);
-  const { height } = useSize(box);
-  return (
-    <div ref={box} className="lab-tl-fill lab-chart-box">
-      <CapTrendChart
-        days={props.filters.days}
-        visible={props.filters.pools}
-        end={props.filters.end}
-        height={Math.max(72, height - 38)}
-        label="Cap utilization by day"
-      />
-    </div>
-  );
-}
-
-function PoolsPane(props: { filters: Filters }): ReactElement {
-  const { pools, end } = props.filters;
-  const chosen = POOLS.filter((p) => pools.includes(p.id));
-  const totals = dailyTotals(pools, 30, end);
-  return (
-    <div className="lab-tl-pools">
-      <div className="lab-meters">
-        {chosen.map((pool) => (
-          <CapMeter key={pool.id} usage={poolUsage(pool, end)} />
-        ))}
-      </div>
-      <div className="lab-tl-spark">
-        <span className="lu-lbl">Last 30 days</span>
-        <SparkBars data={totals} label="Daily spend, last 30 days" height={48} />
-      </div>
-    </div>
-  );
-}
-
-type SortKey = "date" | "pool" | "amount" | "status";
-
-const STATUS_TONE: Readonly<Record<LedgerStatus, string | undefined>> = {
-  posted: undefined,
-  pending: "blue",
-  estimate: undefined,
-  over: "red",
+const EMPTY_SET: TilingWorkspaceSet = {
+  activeId: "overview",
+  workspaces: [{ id: "overview", name: "Overview", layout: null }],
 };
 
-/** The ledger's rows under the filters, newest first as the data comes. */
-function filteredRows(filters: Filters): readonly LedgerRow[] {
-  const { pools, end, estimates } = filters;
-  return ledgerRows(end).filter(
-    (row) => (row.pool === null || pools.includes(row.pool)) && (estimates || row.status !== "estimate"),
-  );
-}
-
-function Ledger(props: { filters: Filters }): ReactElement {
-  const { pools, end, estimates } = props.filters;
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "date", dir: -1 });
-  const rows = useMemo(() => {
-    const all = filteredRows({ pools, days: 0, end, estimates });
-    const value = (row: LedgerRow): string | number =>
-      sort.key === "amount"
-        ? row.amount
-        : sort.key === "pool"
-          ? row.mark
-          : sort.key === "status"
-            ? row.status
-            : row.date;
-    return [...all].sort((a, b) => {
-      const x = value(a);
-      const y = value(b);
-      return (x < y ? -1 : x > y ? 1 : a.id < b.id ? -1 : 1) * sort.dir;
-    });
-  }, [pools, end, estimates, sort]);
-  const header = (key: SortKey, label: string, align?: "end"): ReactElement => {
-    const on = sort.key === key;
-    return (
-      <th aria-sort={on ? (sort.dir === 1 ? "ascending" : "descending") : "none"} data-align={align}>
-        <button
-          type="button"
-          className="lab-th-btn"
-          onClick={() =>
-            setSort({ key, dir: on ? (sort.dir === 1 ? -1 : 1) : key === "amount" || key === "date" ? -1 : 1 })
-          }
-        >
-          {label}
-          <span className="lab-th-arrow" data-dir={on ? sort.dir : undefined} aria-hidden="true">
-            <svg viewBox="0 0 10 10" width="8" height="8" aria-hidden="true">
-              <path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
-            </svg>
-          </span>
-        </button>
-      </th>
-    );
-  };
-  return (
-    <div className="lab-ledger-wrap">
-      <table className="lab-ledger">
-        <thead>
-          <tr>
-            {header("date", "Date")}
-            {header("pool", "Pool")}
-            <th>Item</th>
-            {header("amount", "Amount", "end")}
-            {header("status", "Status")}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.id} data-status={row.status}>
-              <td className="lu-mono">{shortDate(row.date)}</td>
-              <td>
-                <span className="lab-poolcell">
-                  <PoolMark mark={row.mark} />
-                  {row.mark === "local" ? "Local" : (POOLS.find((p) => p.id === row.pool)?.label ?? row.mark)}
-                </span>
-              </td>
-              <td className="lab-ledger-item">{row.item}</td>
-              <td className="lu-num">
-                <span className={row.status === "estimate" ? "lu-est" : undefined}>{money(row.amount)}</span>
-              </td>
-              <td>
-                <span className="lu-chip" data-tone={STATUS_TONE[row.status]}>
-                  {STATUS_LABEL[row.status]}
-                </span>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-interface ActivityEvent {
-  readonly id: string;
-  readonly date: string;
-  readonly mark: PoolMarkId;
-  readonly text: string;
-  /** What the event is about: a posting's day, or the pool's projected month for a threshold crossing. */
-  readonly amount: number;
-  readonly tone?: string;
-}
-
-/** Threshold crossings and postings of the chosen pools over the last two weeks, newest first. */
-function activityEvents(pools: readonly PoolId[], end: number): readonly ActivityEvent[] {
-  const out: ActivityEvent[] = [];
-  for (let back = 0; back < 14 && out.length < 9; back++) {
-    const i = end - back;
-    for (const pool of POOLS.filter((p) => pools.includes(p.id))) {
-      const before = poolUsage(pool, i - 1).projectedPct;
-      const now = poolUsage(pool, i);
-      if (before < 100 && now.projectedPct >= 100)
-        out.push({
-          id: `${i}-${pool.id}-over`,
-          date: dateAt(i),
-          mark: pool.mark,
-          text: `${pool.label} pace crossed its cap`,
-          amount: now.projected,
-          tone: "red",
-        });
-      else if (before < WARN_PCT && now.projectedPct >= WARN_PCT)
-        out.push({
-          id: `${i}-${pool.id}-warn`,
-          date: dateAt(i),
-          mark: pool.mark,
-          text: `${pool.label} pace passed 80%`,
-          amount: now.projected,
-          tone: "orange",
-        });
-      else if (back % 4 === 0)
-        out.push({
-          id: `${i}-${pool.id}-post`,
-          date: dateAt(i),
-          mark: pool.mark,
-          text: `${pool.label} posted`,
-          amount: dailySpend(pool.id, i),
-        });
-    }
+/** Compares workspace membership, order, names and layout trees, ignoring which workspace is active. */
+function workspaceSetsEquivalent(
+  a: TilingWorkspaceSet,
+  b: TilingWorkspaceSet,
+  options?: TilingLayoutEquivalenceOptions,
+): boolean {
+  if (a.workspaces.length !== b.workspaces.length) return false;
+  for (let i = 0; i < a.workspaces.length; i += 1) {
+    const wa = a.workspaces[i]!;
+    const wb = b.workspaces[i]!;
+    if (wa.id !== wb.id || wa.name !== wb.name) return false;
+    if (wa.layout === null && wb.layout === null) continue;
+    if (wa.layout === null || wb.layout === null) return false;
+    if (!layoutsEquivalent(wa.layout, wb.layout, options)) return false;
   }
-  return out;
+  return true;
 }
 
-function Activity(props: { filters: Filters }): ReactElement {
-  const { pools, end } = props.filters;
-  const events = useMemo(() => activityEvents(pools, end), [pools, end]);
-  return (
-    <ol className="lab-activity">
-      {events.map((event) => (
-        <li key={event.id} data-tone={event.tone}>
-          <span className="lab-activity-dot" aria-hidden="true" />
-          <span className="lab-activity-date lu-mono">{shortDate(event.date)}</span>
-          <PoolMark mark={event.mark} size={12} />
-          <span className="lab-activity-text">{event.text}</span>
-          <span className="lab-activity-amount lu-num">{money(event.amount)}</span>
-        </li>
-      ))}
-    </ol>
-  );
+function countPanes(node: TilingLayoutNode | null): number {
+  if (!node) return 0;
+  if (node.kind === "leaf") return 1;
+  if (node.kind === "split") return countPanes(node.first) + countPanes(node.second);
+  if (node.kind === "group") return node.members.length;
+  return 0;
 }
 
 // ---------- pane chrome: one calm 26px title bar per pane, its actions shown on hover or focus ----------
@@ -682,49 +471,87 @@ const renderTile = (args: TilingRenderTileProps): ReactElement => <Pane args={ar
 
 // ---------- the exploration ----------
 
-const POOL_FILTER = [
-  { value: "all", label: "All pools" },
-  ...POOLS.map((pool) => ({ value: pool.id, label: pool.label })),
-] as const;
+const ALL_POOLS: readonly PoolId[] = POOLS.map((p) => p.id);
 
-type PoolFilter = (typeof POOL_FILTER)[number]["value"];
+/** The pools as a joined strip of toggles: any mix, and one click on the last one left brings every pool back. */
+function PoolToggles(props: { value: readonly PoolId[]; onChange: (next: readonly PoolId[]) => void }): ReactElement {
+  const { value, onChange } = props;
+  return (
+    <fieldset className="lab-pool-toggles" aria-label="Pools" data-pool-toggles="">
+      {POOLS.map((pool) => {
+        const on = value.includes(pool.id);
+        const short = pool.label.replace("n-uf ", "");
+        return (
+          <button
+            key={pool.id}
+            type="button"
+            className="lab-pool-toggle"
+            aria-pressed={on}
+            data-pool-toggle={pool.id}
+            data-slot={pool.slot}
+            title={`${pool.label}: ${on ? "shown" : "hidden"}`}
+            onClick={() => {
+              if (on && value.length === 1) onChange(ALL_POOLS);
+              else onChange(ALL_POOLS.filter((id) => (id === pool.id ? !on : value.includes(id))));
+            }}
+          >
+            <span className="lab-pool-dot" aria-hidden="true" />
+            {/* The label's bold width is reserved, so no toggle changes the strip's width. */}
+            <span className="lab-pool-text" data-text={short}>
+              {short}
+            </span>
+          </button>
+        );
+      })}
+    </fieldset>
+  );
+}
 
 export function TilingDashboard(): ReactElement {
   const phone = useIsPhone();
   const config = phone ? PHONE : DESKTOP;
-  const [poolFilter, setPoolFilter] = useState<PoolFilter>("all");
+  const [selected, setSelected] = useState<readonly PoolId[]>(ALL_POOLS);
   const [period, setPeriod] = useState<Period>("30");
   const [asOf, setAsOf] = useState(AS_OF);
   const [estimates, setEstimates] = useState(true);
   const frame = useRef<HTMLDivElement | null>(null);
   const size = useSize(frame);
-  const [start, setStart] = useState<TilingLayoutNode | null>(null);
-  const [layout, setLayout] = useState<TilingLayoutNode>(START);
+  const handleRef = useRef<TilingCommandHandle | null>(null);
+  const renameInputRef = useRef<HTMLInputElement | null>(null);
+  const [defaults, setDefaults] = useState<TilingWorkspaceSet | null>(null);
+  const [customSet, setCustomSet] = useState<TilingWorkspaceSet | null>(null);
+  const [activeId, setActiveId] = useState<string>("overview");
   const [maximized, setMaximized] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
 
-  // The start layout: fitted to the frame the first time it has a size.
+  // The curated workspaces: fitted to the frame the first time it has a size.
   useLayoutEffect(() => {
-    if (start || size.width === 0 || size.height === 0) return;
-    const next = fitted(size, config, phone);
-    setStart(next);
-    setLayout(next);
-  }, [start, size, config, phone]);
+    if (defaults || size.width === 0 || size.height === 0) return;
+    setDefaults(buildDefaults(size, config, phone));
+  }, [defaults, size, config, phone]);
 
   const end = indexOf(asOf && asOf >= EARLIEST_AS_OF && asOf <= AS_OF ? asOf : AS_OF);
-  const filters: Filters = {
-    pools: poolFilter === "all" ? POOLS.map((p) => p.id) : [poolFilter],
-    days: Number(period),
-    end,
-    estimates,
-  };
-
+  const filters: Filters = useMemo(
+    () => ({ pools: selected, days: Number(period), end, estimates }),
+    [selected, period, end, estimates],
+  );
   const summary = summarize(filters);
+  const rows = filteredRows(filters);
+  const basis = spendBasis(rows);
+  const windowTotal = dailyTotals(filters.pools, filters.days, end).reduce((sum, d) => sum + d.total, 0);
+  const headroomAt7d = runways(filters).reduce((sum, r) => sum + (r.pool.cap - r.proj7), 0);
   const meta: Record<string, string> = {
     kpis: `${money(summary.spent, 0)} MTD${estimates ? ` · ${money(summary.projected, 0)} proj` : ""}`,
     curves: `${filters.days}d · % of cap`,
     pools: `${money(summary.spent, 0)} / ${money(summary.cap, 0)}`,
-    ledger: `${filteredRows(filters).length} rows · sort`,
+    ledger: `${rows.length} rows · sort`,
     activity: `${activityEvents(filters.pools, end).length} events`,
+    rollups: `${rollups(filters).length} pools · MTD`,
+    shares: `${rows.length} lines`,
+    daily: `${filters.days}d · ${money(windowTotal, 0)}`,
+    headroom: `${money(headroomAt7d, 0)} at 7d pace`,
+    posting: `${rows.length} lines`,
   };
 
   const tiles: TilingTile[] = [
@@ -762,24 +589,197 @@ export function TilingDashboard(): ReactElement {
       description: "Threshold crossings and postings",
       content: <Activity filters={filters} />,
     },
+    {
+      id: "rollups",
+      title: "Pool rollups",
+      description: "Each pool against its cap",
+      content: <PoolRollups filters={filters} />,
+      minBBoxPx: MIN_BOX.rollups,
+    },
+    {
+      id: "shares",
+      title: "Share mix",
+      description: "Top pools, workloads, repos and statuses",
+      content: <ShareMix filters={filters} />,
+      minBBoxPx: MIN_BOX.shares,
+    },
+    {
+      id: "daily",
+      title: "Daily spend",
+      description: "Spend a day, in total and by pool",
+      content: <Daily filters={filters} />,
+      minBBoxPx: MIN_BOX.daily,
+    },
+    {
+      id: "headroom",
+      title: "Cap headroom",
+      description: "Runway and month-end spend at each pace",
+      content: <Headroom filters={filters} />,
+      minBBoxPx: MIN_BOX.headroom,
+    },
+    {
+      id: "posting",
+      title: "Posting mix",
+      description: "Status and estimate share of the ledger",
+      content: <PostingMix filters={filters} />,
+      minBBoxPx: MIN_BOX.posting,
+    },
   ];
 
-  const least = {
-    width: Math.round(measureLayoutLeastExtent(layout, "horizontal", config, { tiles })),
-    height: Math.round(measureLayoutLeastExtent(layout, "vertical", config, { tiles })),
+  const equivOptions: TilingLayoutEquivalenceOptions = {
+    config,
+    tiles,
+    ...(size.width > 1 && size.height > 1 ? { container: size } : {}),
   };
-  const diverged = start !== null && (maximized !== null || !layoutsEquivalent(layout, start));
+  const equivRef = useRef(equivOptions);
+  equivRef.current = equivOptions;
+  const defaultsRef = useRef(defaults);
+  defaultsRef.current = defaults;
+
+  const controllerValue = useMemo<TilingWorkspaceSet>(
+    () => customSet ?? (defaults ? { ...defaults, activeId } : EMPTY_SET),
+    [customSet, defaults, activeId],
+  );
+  const handleCommit = useCallback((next: TilingWorkspaceSet) => {
+    const base = defaultsRef.current;
+    setCustomSet(base && workspaceSetsEquivalent(next, base, equivRef.current) ? null : next);
+    setActiveId(next.activeId);
+  }, []);
+  const ctl = useTilingWorkspaceSetController({
+    value: controllerValue,
+    onCommit: handleCommit,
+    defaults: defaults ?? EMPTY_SET,
+    treeDebounceMs: 120,
+    nextWorkspaceName: (existing) => `Workspace ${existing.length + 1}`,
+  });
+
+  useEffect(() => {
+    if (renamingId) {
+      renameInputRef.current?.focus();
+      renameInputRef.current?.select();
+    }
+  }, [renamingId]);
+  const startRename = useCallback((ws: TilingWorkspace) => {
+    setRenamingId(ws.id);
+    setRenameDraft(ws.name);
+  }, []);
+  const commitRename = (): void => {
+    if (!renamingId) return;
+    const name = renameDraft.trim();
+    if (name.length > 0) ctl.rename(renamingId, name);
+    setRenamingId(null);
+  };
+  const tabs = useTilingWorkspaceTabs({
+    workspaces: ctl.set,
+    onWorkspacesChange: ctl.onWorkspacesChange,
+    idPrefix: "lab-ws",
+    onRenameRequest: startRename,
+    onCloseRequest: (ws) => {
+      if (ctl.set.workspaces.length > 1) ctl.remove(ws.id);
+    },
+  });
+  const { role: _role, className: _className, ...tablistRest } = tabs.tablistProps;
+  const canAdd = tabs.tabs.length < TILING_WORKSPACES_MAX;
+
+  const reset = (): void => {
+    handleRef.current?.dispatch({ kind: "clear-multi-selection" });
+    handleRef.current?.dispatch({ kind: "restore" });
+    setMaximized(null);
+    setRenamingId(null);
+    setDefaults(buildDefaults(size, config, phone));
+    setCustomSet(null);
+    setActiveId("overview");
+  };
+  // Switching tabs alone is no change; moving, resizing, adding, renaming or closing a workspace, or a maximized pane, is.
+  const diverged =
+    maximized !== null ||
+    (customSet !== null && (defaults === null || !workspaceSetsEquivalent(ctl.set, defaults, equivOptions)));
+
+  const activeLayout = ctl.set.workspaces.find((w) => w.id === ctl.set.activeId)?.layout ?? null;
+  const least = activeLayout
+    ? {
+        width: Math.round(measureLayoutLeastExtent(activeLayout, "horizontal", config, { tiles })),
+        height: Math.round(measureLayoutLeastExtent(activeLayout, "vertical", config, { tiles })),
+      }
+    : { width: 0, height: 0 };
 
   return (
     <div className="lab-specimen lab-tl" data-tiling-dashboard="">
       <div className="lab-tl-toolbar" data-tl-toolbar="">
-        <Select<PoolFilter>
-          aria-label="Pool"
-          size="sm"
-          value={poolFilter}
-          options={POOL_FILTER.map((o) => ({ value: o.value, label: o.label }))}
-          onChange={setPoolFilter}
-        />
+        <div className="lab-ws-strip" data-lab-ws-strip="">
+          <div {...tablistRest} role="tablist" className="lab-ws-tabs" aria-label="Workspaces">
+            {tabs.tabs.map((tab) => {
+              const count = countPanes(tab.workspace.layout);
+              const renaming = renamingId === tab.workspace.id;
+              return (
+                <div
+                  key={tab.workspace.id}
+                  className={`lab-ws-item${tab.isActive ? " is-active" : ""}${tab.isDropTarget ? " is-drop" : ""}`}
+                >
+                  {renaming ? (
+                    <input
+                      ref={renameInputRef}
+                      type="text"
+                      className="lab-ws-rename"
+                      data-lab-ws-rename={tab.workspace.id}
+                      aria-label={`Rename workspace ${tab.workspace.name}`}
+                      value={renameDraft}
+                      onChange={(e) => setRenameDraft(e.target.value)}
+                      onBlur={commitRename}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          commitRename();
+                        } else if (e.key === "Escape") {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setRenamingId(null);
+                        }
+                      }}
+                    />
+                  ) : (
+                    <button
+                      {...tab.tabProps}
+                      className={`lab-ws-tab${tab.isActive ? " is-active" : ""}`}
+                      data-lab-ws-tab={tab.workspace.id}
+                      title={`${tab.workspace.name} (${count} ${count === 1 ? "pane" : "panes"}) · Double-click or F2 to rename`}
+                      onDoubleClick={() => startRename(tab.workspace)}
+                    >
+                      <span className="lab-ws-name">{tab.workspace.name}</span>
+                      <span className="lab-ws-count lu-num">{count}</span>
+                    </button>
+                  )}
+                  {tabs.tabs.length > 1 && !renaming ? (
+                    <button
+                      type="button"
+                      className="lab-ws-close"
+                      data-lab-ws-close={tab.workspace.id}
+                      aria-label={`Close workspace ${tab.workspace.name}`}
+                      title={`Close ${tab.workspace.name}`}
+                      onClick={() => ctl.remove(tab.workspace.id)}
+                    >
+                      ×
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            className="lab-ws-add"
+            data-lab-ws-add=""
+            disabled={!canAdd}
+            aria-label="New workspace"
+            title={canAdd ? "Create a new workspace" : `Maximum ${TILING_WORKSPACES_MAX} workspaces`}
+            onClick={() => ctl.create()}
+          >
+            +
+          </button>
+        </div>
+        <span className="lab-ws-sep" aria-hidden="true" />
+        <PoolToggles value={selected} onChange={setSelected} />
         <span className="lab-tl-field">
           <span className="lu-lbl">Window</span>
           <PeriodSwitch value={period} onChange={setPeriod} />
@@ -794,49 +794,81 @@ export function TilingDashboard(): ReactElement {
         />
         <Checkbox label="Estimates" checked={estimates} onChange={setEstimates} />
         <span className="lab-tl-actions">
-          <a
-            href="https://hypr-tiling.n-uf.com/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="lu-btn lab-tl-hypr-link"
-            data-variant="ghost"
-            title="Tiling engine: @n-uf/hypr-tiling"
+          <span
+            className="lab-tl-hypr"
+            title="Panes, resize, grouping and workspaces are provided by @n-uf/hypr-tiling (separate from @n-uf/ledger-ui)"
           >
-            @n-uf/hypr-tiling <span aria-hidden="true">↗</span>
-          </a>
-          <button
-            type="button"
-            className="lu-btn lab-tl-reset"
-            disabled={!diverged}
-            onClick={() => {
-              const next = fitted(size, config, phone);
-              setStart(next);
-              setLayout(next);
-              setMaximized(null);
-            }}
-          >
+            <span className="lab-tl-hypr-note">Tiling by</span>
+            <a
+              href="https://hypr-tiling.n-uf.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="lu-btn lab-tl-hypr-link"
+              data-variant="ghost"
+            >
+              @n-uf/hypr-tiling <span aria-hidden="true">↗</span>
+            </a>
+          </span>
+          <button type="button" className="lu-btn lab-tl-reset" disabled={!diverged} onClick={reset}>
             Reset layout
           </button>
         </span>
       </div>
       <div ref={frame} className="lab-tl-frame" style={STYLE_VARIABLES}>
-        {start ? (
+        {defaults ? (
           <PaneMeta.Provider value={meta}>
             <TilingRenderer
-              layout={layout}
-              onLayoutChange={setLayout}
+              ref={handleRef}
+              workspaces={ctl.set}
+              onWorkspacesChange={ctl.onWorkspacesChange}
+              workspaceDefaults={defaults}
+              inactiveWorkspaces="keep-mounted"
+              orphanTiles="seat-in-active"
               tiles={tiles}
               config={config}
               theme={LEDGER_THEME}
               renderTile={renderTile}
               maximizedLeafId={maximized}
               onMaximizedLeafChange={setMaximized}
+              paneIdentity="stable"
+              chromeFocusOutline="native"
+              overlayPortalContainer={() => frame.current ?? document.body}
+              renderEmptyWorkspace={(ws) => (
+                <div className="lu-panel lab-tl-empty" data-tl-empty-ws={ws.id}>
+                  <span className="lu-lbl">{ws.name}</span>
+                  <p>Empty workspace — drag any pane onto this tab to move it here.</p>
+                </div>
+              )}
+              {...tabs.rendererProps}
               interaction={{
                 // Collapse and maximize in each title bar; the pin and grow-toward controls stay off here.
                 paneTitleBarControls: { sizing: false, acquireSpace: false, collapse: true },
-                grouping: { enable: !phone, groupTabStrip: { theme: STRIP } },
-                // The pane tabs show only while one pane is maximized, to switch between them.
-                paneSwitching: { showTabStrip: "maximized", tabStrip: { theme: STRIP } },
+                maximize: { enable: true, keepGroupTabStrip: true },
+                grouping: {
+                  enable: !phone,
+                  groupOnDrop: false,
+                  showGroupTabStrip: true,
+                  groupTabStrip: { height: 28, theme: STRIP },
+                },
+                paneSwitching: {
+                  showTabStrip: false,
+                  showSwitcherOverlay: false,
+                  showContentToggle: false,
+                  multiSelectGrouping: !phone,
+                },
+                keyBindings: { bindings: WORKSPACE_KEY_BINDINGS },
+                workspaces: {
+                  enable: true,
+                  followMovedLeaf: true,
+                  springLoad: { dwellMs: 420 },
+                  switch: {
+                    wheelSwipe: true,
+                    touchSwipe: true,
+                    transition: "slide",
+                    cues: { between: "label", ends: "wall" },
+                    endLabels: { first: WORKSPACE_NAMES.overview, last: WORKSPACE_NAMES.fleet },
+                  },
+                },
               }}
             />
           </PaneMeta.Provider>
@@ -844,12 +876,26 @@ export function TilingDashboard(): ReactElement {
       </div>
       <div className="lab-tl-status" data-tl-status="">
         <span className="lab-tl-status-left lu-mono">
-          As of {shortDate(dateAt(end))} · {summary.chosen.length} pool{summary.chosen.length === 1 ? "" : "s"} ·{" "}
+          As of {shortDate(dateAt(end))} · {summary.chosen.length} pool{summary.chosen.length === 1 ? "" : "s"} · Spend
+          basis{" "}
+          <Bar
+            label={`Spend basis: ${Math.round(basis.postedPct)}% posted, ${Math.round(basis.estimatePct)}% estimate`}
+            parts={[
+              { key: "posted", pct: basis.postedPct, hue: "mute", title: `${Math.round(basis.postedPct)}% posted` },
+              {
+                key: "estimate",
+                pct: basis.estimatePct,
+                hue: "orange",
+                title: `${Math.round(basis.estimatePct)}% estimate`,
+              },
+            ]}
+          />{" "}
+          ·{" "}
           <span data-least={`${least.width}x${least.height}`}>
             {least.width}×{least.height} min · {size.width}×{size.height}
           </span>
         </span>
-        <span className="lab-tl-status-right">Drag title to swap · Alt+G group · Esc restore</span>
+        <span className="lab-tl-status-right">Drag pane to tab · Alt+1–3 · Alt+G group · Esc restore</span>
       </div>
     </div>
   );

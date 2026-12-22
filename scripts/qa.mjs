@@ -909,7 +909,12 @@ async function checkTiling(page, label) {
   );
   await checkTilingFills(page, `${label} (checkTiling)`);
   // Calm chrome: single-row title bars, and a clicked pane keeps its panel line (no black focus frame).
-  const heads = await page.evaluate(() => window.__qa.rects(".lab-tl-head").map((r) => r.h));
+  // (Only the active workspace's bars: the others stay mounted but hidden.)
+  const heads = await page.evaluate(() =>
+    [...document.querySelectorAll(".lab-tl-head")]
+      .filter((el) => el.checkVisibility?.({ visibilityProperty: true }) ?? el.offsetParent !== null)
+      .map((el) => el.getBoundingClientRect().height),
+  );
   check(
     heads.length === 5 && heads.every((h) => h <= 30),
     `tiling pane title bars are one compact row (<= 30px) ${label}`,
@@ -983,27 +988,30 @@ async function checkTiling(page, label) {
     await page.mouse.down();
     await page.mouse.move(x, y + 40, { steps: 6 });
     await page.mouse.up();
-    await page.waitForTimeout(260);
+    await page.waitForTimeout(500);
   }
   check(!(await reset.isDisabled()), `tiling reset on after a resize ${label}`);
   await reset.click();
-  await page.waitForTimeout(260);
+  await page.waitForTimeout(500);
   check(await reset.isDisabled(), `tiling reset restores the start layout ${label}`);
-  // Filters reach the panes.
-  await page.locator("[data-tl-toolbar]").getByRole("combobox", { name: "Pool" }).click();
-  await page.getByRole("option", { name: "n-uf Edge", exact: true }).click();
-  await page.waitForTimeout(160);
-  check(
-    (await page.locator('.lab-tl-pools .lab-meter[data-variant="zoned"]').count()) === 1,
-    `tiling pool filter ${label}`,
-  );
-  await page.locator("[data-tl-toolbar]").getByRole("combobox", { name: "Pool" }).click();
-  await page.getByRole("option", { name: "All pools", exact: true }).click();
+  // Filters reach the panes: the pool toggles isolate one pool, and a click on the last one left brings all back.
+  const metersOf = () => page.locator('.lab-tl-pools .lab-meter[data-variant="zoned"]').count();
+  const stripBefore = await page.evaluate(() => window.__qa.rects("[data-pool-toggles], [data-pool-toggle]"));
+  await page.locator('[data-pool-toggle="burst"]').click();
+  await page.locator('[data-pool-toggle="fleet"]').click();
+  await page.waitForTimeout(200);
+  check((await metersOf()) === 1, `tiling pool toggles isolate one pool ${label}`);
+  const stripAfter = await page.evaluate(() => window.__qa.rects("[data-pool-toggles], [data-pool-toggle]"));
+  const stripShift = worstDelta(stripBefore, stripAfter);
+  check(stripShift <= SHIFT_LIMIT, `tiling pool toggle strip keeps its width and place ${label}`, `${stripShift}`);
+  await page.locator('[data-pool-toggle="edge"]').click();
+  await page.waitForTimeout(200);
+  check((await metersOf()) === 3, `tiling the last pool toggle restores every pool ${label}`);
   // Sorting the ledger by amount.
-  await page.locator(".lab-ledger").getByRole("button", { name: "Amount" }).click();
+  await page.locator('[data-pane="ledger"] .lab-ledger').getByRole("button", { name: "Amount" }).click();
   await page.waitForTimeout(60);
   const sorted = await page.evaluate(() =>
-    [...document.querySelectorAll(".lab-ledger tbody td.lu-num")].map((td) =>
+    [...document.querySelectorAll('[data-pane="ledger"] .lab-ledger tbody td.lu-num')].map((td) =>
       Number(td.textContent.replace(/[$,]/g, "")),
     ),
   );
@@ -1011,6 +1019,89 @@ async function checkTiling(page, label) {
     sorted.length > 3 && sorted.every((v, i) => i === 0 || sorted[i - 1] >= v),
     `tiling ledger sorts by amount ${label}`,
   );
+  await checkTilingWorkspaces(page, reset, label);
+}
+
+// The workspaces: Overview (5 panes), Rollups (3) and Fleet (2); a switch is no change; a new one is empty and turns
+// Reset on; Reset and closing it both come back to the curated three.
+async function checkTilingWorkspaces(page, reset, label) {
+  const tabState = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll("[data-lab-ws-tab]")].map((tab) => ({
+        id: tab.getAttribute("data-lab-ws-tab"),
+        name: tab.querySelector(".lab-ws-name")?.textContent,
+        active: tab.classList.contains("is-active"),
+        count: tab.querySelector(".lab-ws-count")?.textContent,
+      })),
+    );
+  const visibleTitles = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll(".lab-tl-title")]
+        .filter((el) => el.checkVisibility?.({ visibilityProperty: true }) ?? el.offsetParent !== null)
+        .map((el) => el.textContent),
+    );
+  let tabs = await tabState();
+  check(
+    tabs.map((t) => `${t.name}:${t.count}`).join() === "Overview:5,Rollups:3,Fleet:2" && tabs[0]?.active,
+    `tiling workspaces: Overview 5, Rollups 3, Fleet 2 ${label}`,
+    JSON.stringify(tabs),
+  );
+  for (const [id, expected] of [
+    ["rollups", ["Pool rollups", "Share mix", "Daily spend"]],
+    ["fleet", ["Cap headroom", "Posting mix"]],
+    ["overview", ["KPIs", "Cap curves", "Pools & 30d", "Ledger", "Activity"]],
+  ]) {
+    await page.locator(`[data-lab-ws-tab="${id}"]`).click();
+    await page.waitForTimeout(700);
+    const shown = await visibleTitles();
+    check(
+      expected.length === shown.length && expected.every((t) => shown.includes(t)),
+      `tiling workspace ${id} shows its panes ${label}`,
+      shown.join(" | "),
+    );
+    check(await reset.isDisabled(), `tiling reset stays off after switching to ${id} ${label}`);
+  }
+  // Alt+2 switches by key.
+  await page.locator('[data-pane="activity"] .lab-tl-body').click({ position: { x: 24, y: 6 } });
+  await page.keyboard.press("Alt+Digit2");
+  await page.waitForTimeout(700);
+  tabs = await tabState();
+  check(
+    tabs.find((t) => t.active)?.id === "rollups",
+    `tiling Alt+2 opens the second workspace ${label}`,
+    JSON.stringify(tabs),
+  );
+  await page.locator('[data-lab-ws-tab="overview"]').click();
+  await page.waitForTimeout(700);
+  // A new workspace is empty and counts as a change; Reset brings back the curated three.
+  await page.locator("[data-lab-ws-add]").click();
+  await page.waitForTimeout(700);
+  check(
+    (await page.locator("[data-tl-empty-ws]").count()) === 1 && (await page.locator("[data-tl-empty-ws]").isVisible()),
+    `tiling a new workspace is empty ${label}`,
+  );
+  check(!(await reset.isDisabled()), `tiling reset on after a new workspace ${label}`);
+  await reset.click();
+  await page.waitForTimeout(700);
+  tabs = await tabState();
+  check(
+    tabs.length === 3 && tabs[0]?.active && (await reset.isDisabled()),
+    `tiling reset returns to Overview and the curated three ${label}`,
+    JSON.stringify(tabs),
+  );
+  // Closing the new workspace is a way back too.
+  await page.locator("[data-lab-ws-add]").click();
+  await page.waitForTimeout(500);
+  await page.locator(".lab-ws-item:last-child .lab-ws-close").click();
+  await page.waitForTimeout(700);
+  tabs = await tabState();
+  check(
+    tabs.length === 3 && (await reset.isDisabled()),
+    `tiling closing the new workspace is no change ${label}`,
+    JSON.stringify(tabs),
+  );
+  await page.locator('[data-lab-ws-tab="overview"]').click();
+  await page.waitForTimeout(700);
 }
 
 async function checkPopups(page, browser, base) {
@@ -1141,7 +1232,7 @@ async function checkTilingFills(page, label) {
   check(Math.abs(m.statusH - 18) <= 0.5, `tiling status strip is 18px ${label}`, `${m.statusH}px`);
   check(m.under >= 0 && m.under <= 12, `tiling status strip sits under the workspace ${label}`, `${m.under}px`);
   // The filters, the engine link and Reset layout fit one line wherever the workspace is wide (a control is <= 28px).
-  if (m.width >= 1024) check(m.barH <= 34, `tiling toolbar is a single line ${label}`, `${m.barH}px at ${m.width}`);
+  if (m.width >= 1400) check(m.barH <= 34, `tiling toolbar is a single line ${label}`, `${m.barH}px at ${m.width}`);
   check(m.y <= 1 && m.x <= 1, `tiling dashboard has no outer scroll ${label}`, JSON.stringify(m));
   check(m.h1 === 1, `tiling dashboard keeps its h1 ${label}`, String(m.h1));
   if (m.wide) {

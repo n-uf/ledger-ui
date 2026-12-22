@@ -999,10 +999,27 @@
 
 /* KPIs */
 
+/* The grid follows the pane's own width: five cards across, two, or one. */
+.lab-kpis-host {
+  container: lab-kpis / inline-size;
+}
+
 .lab-kpis {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
+}
+
+@container lab-kpis (max-width: 779px) {
+  .lab-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container lab-kpis (max-width: 399px) {
+  .lab-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Four dense inner cards: label and bold figure on one line, two key/value rows under them. */
@@ -1077,9 +1094,73 @@
 /* Pools pane */
 
 .lab-tl-pools {
+  container: lab-pools / inline-size;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
+}
+
+/* The pool meters pack to the pane's width: three compact mini-cards across, two, or one. */
+.lab-tl-pools .lab-meters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.lab-tl-pools .lab-meters:has(> :only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.lab-tl-pools .lab-meters:has(> :nth-child(2):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@container lab-pools (max-width: 519px) {
+  .lab-tl-pools .lab-meters:not(:has(> :only-child)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container lab-pools (max-width: 339px) {
+  .lab-tl-pools .lab-meters:not(:has(> :only-child)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.lab-tl-pools .lab-meter {
+  gap: 3px;
+  padding: 6px 8px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+}
+
+.lab-tl-pools .lab-meter-head {
+  flex-wrap: wrap;
+  row-gap: 1px;
+}
+
+.lab-tl-pools .lab-meter-figs {
+  flex: 1 0 100%;
+  order: 3;
+  color: var(--ink2);
+  font-size: var(--fs-xs);
+  text-align: left;
+}
+
+.lab-tl-pools .lab-meter-chip {
+  min-width: 5.4em;
+  padding: 0 5px;
+  font-size: 9.5px;
+}
+
+.lab-tl-pools .lab-meter-track {
+  height: 7px;
+  margin: 5px 0 1px;
+}
+
+.lab-tl-pools .lab-meter-foot {
+  font-size: 9.5px;
 }
 
 .lab-tl-spark {
@@ -1091,9 +1172,59 @@
 /* Ledger */
 
 /* The ledger runs edge to edge: its pane body drops its padding, so the sticky header sits flush at the top. */
-.lab-tl-body:has(> .lab-ledger-wrap) {
+.lab-tl-body:has(> .lab-ledger-pane) {
   padding: 0;
-  overflow-x: auto;
+  overflow: hidden;
+}
+
+.lab-ledger-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.lab-ledger-wrap {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* One line above the table: every status's share of the lines, as a bar and in words. */
+.lab-ledger-dist {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: 24px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--hair);
+  color: var(--mute);
+  font-size: var(--fs-xs);
+}
+
+.lab-ledger-dist .lab-mixbar {
+  flex: 0 1 160px;
+}
+
+.lab-ledger-dist-text {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--mono);
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lab-ledger tfoot td {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  border-top: 1px solid var(--hair2);
+  border-bottom: 0;
+  background: var(--tint);
+  font-weight: var(--w-strong);
 }
 
 .lab-ledger {
@@ -1266,15 +1397,769 @@
   white-space: nowrap;
 }
 
+/* ---------- dashboard: shares, bars and micro-strips ---------- */
+
+[data-hue="s1"] {
+  --lab-hue: var(--lab-series-1);
+}
+
+[data-hue="s2"] {
+  --lab-hue: var(--lab-series-2);
+}
+
+[data-hue="s3"] {
+  --lab-hue: var(--lab-series-3);
+}
+
+[data-hue="mute"] {
+  --lab-hue: var(--mute2);
+}
+
+[data-hue="red"] {
+  --lab-hue: var(--red);
+}
+
+[data-hue="blue"] {
+  --lab-hue: var(--blue);
+}
+
+[data-hue="orange"] {
+  --lab-hue: var(--orange);
+}
+
+.lab-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lab-hue);
+}
+
+/* A proportional bar: each part as wide as its share of the whole. */
+.lab-mixbar {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 1px;
+  min-width: 24px;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--hair);
+}
+
+.lab-mixbar > span {
+  flex: 0 1 auto;
+  min-width: 2px;
+  background: var(--lab-hue);
+}
+
+.lab-mix {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.lab-mixrow {
+  display: grid;
+  grid-template-columns: 58px minmax(40px, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-xs);
+}
+
+.lab-mixrow .lu-lbl {
+  font-size: 9.5px;
+}
+
+.lab-mixtop {
+  min-width: 96px;
+  overflow: hidden;
+  color: var(--ink2);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A 16px strip of miniature bars on a hairline baseline, with a quiet caption on its right. */
+.lab-micro {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 6px;
+  height: 16px;
+  margin-top: auto;
+}
+
+.lab-micro-plot {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 16px;
+}
+
+.lab-micro-plot rect {
+  fill: var(--mute2);
+  opacity: 0.7;
+}
+
+.lab-micro-plot rect[data-last] {
+  fill: var(--ink2);
+  opacity: 1;
+}
+
+.lab-micro-plot line {
+  stroke: var(--hair2);
+  stroke-width: 1;
+}
+
+.lab-micro-cap {
+  flex: none;
+  color: var(--mute);
+  font-size: 9.5px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.lab-micro .lab-mixbar {
+  align-self: center;
+  height: 6px;
+}
+
+.lab-kpi .lab-micro {
+  margin-top: 2px;
+}
+
+.lab-kpi-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 3px;
+  min-height: 33px;
+}
+
+.lab-kpi-chips .lu-chip {
+  padding: 0 5px;
+  font-size: 9.5px;
+  line-height: 14px;
+}
+
+/* ---------- dashboard: cap curves ---------- */
+
+.lab-curves {
+  container: lab-curves / size;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  min-height: 0;
+}
+
+.lab-curves-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lab-curves-peak {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--mute);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lab-curves-plot {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.lab-curves-tiles {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.lab-curves-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--hair);
+  border-left: 2px solid var(--lab-series);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+  font-size: var(--fs-s);
+}
+
+.lab-curves-tile .lu-lbl {
+  overflow: hidden;
+  font-size: 9.5px;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+}
+
+/* A short pane keeps its chart: the summary tiles step aside. */
+@container lab-curves (max-height: 240px) {
+  .lab-curves-tiles {
+    display: none;
+  }
+}
+
+@container lab-curves (max-width: 360px) {
+  .lab-curves-peak {
+    display: none;
+  }
+}
+
+/* ---------- dashboard: rollups, shares, daily, runway and posting ---------- */
+
+.lab-rollups tfoot td:first-child {
+  color: var(--ink);
+}
+
+.lab-shares {
+  container: lab-shares / inline-size;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+@container lab-shares (max-width: 419px) {
+  .lab-shares {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.lab-share {
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+}
+
+.lab-share h3 {
+  margin: 0 0 3px;
+}
+
+.lab-share ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lab-share li {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) 34px 52px;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  border-bottom: 1px solid var(--hair);
+  font-size: var(--fs-xs);
+}
+
+.lab-share li:last-child {
+  border-bottom-color: transparent;
+}
+
+.lab-share-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lab-share-pct {
+  color: var(--ink2);
+}
+
+.lab-share-amt {
+  color: var(--mute);
+}
+
+.lab-daily {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  min-height: 0;
+}
+
+.lab-daily-pools {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lab-daily-pool {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+}
+
+.lab-daily-pool .lab-micro-plot rect {
+  fill: var(--lab-series);
+  opacity: 0.55;
+}
+
+.lab-daily-pool .lab-micro-plot rect[data-last] {
+  opacity: 1;
+}
+
+.lab-daily-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink2);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.lab-runways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 6px;
+}
+
+.lab-runway {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+}
+
+.lab-runway header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: var(--w-strong);
+}
+
+.lab-runbar {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) 84px;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-xs);
+}
+
+.lab-runbar-label {
+  color: var(--mute);
+}
+
+.lab-runbar-track {
+  position: relative;
+  height: 7px;
+  border-radius: 3px;
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+
+.lab-runbar-track > span {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  left: 1px;
+  max-width: calc(100% - 2px);
+  border-radius: 2px;
+  background: var(--lab-hue);
+}
+
+/* The cap: the 100% mark, at five sixths of a track that runs to 120%. */
+.lab-runbar-track > i {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink2);
+}
+
+.lab-runbar-val {
+  color: var(--ink);
+  text-align: right;
+}
+
+.lab-runway-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, auto));
+  justify-content: space-between;
+  gap: 8px;
+  margin: 2px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--hair);
+  font-size: var(--fs-xs);
+}
+
+.lab-runway-facts dt {
+  color: var(--mute);
+}
+
+.lab-runway-facts dd {
+  margin: 0;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.lab-posting {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lab-posting .lab-mixbar {
+  flex: none;
+  height: 8px;
+}
+
+.lab-posting-table th:first-child,
+.lab-posting-table td:first-child {
+  padding-left: 4px;
+}
+
+.lab-posting-table th:last-child,
+.lab-posting-table td:last-child {
+  padding-right: 4px;
+}
+
+.lab-basis {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--fs-xs);
+}
+
+.lab-basis .lab-mixbar {
+  flex: 0 1 140px;
+}
+
+.lab-basis-text {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--mute);
+  text-align: left;
+  text-overflow: ellipsis;
+}
+
+.lab-tl-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 100%;
+  padding: 24px;
+  color: var(--mute);
+  text-align: center;
+}
+
+.lab-tl-empty p {
+  max-width: 36ch;
+  margin: 0;
+}
+
+/* ---------- dashboard: the toolbar's workspace tabs, pool toggles and engine note ---------- */
+
+.lab-ws-strip {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lab-ws-tabs {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  height: var(--lu-ctl-h);
+  padding: 2px;
+  border: var(--lu-ctl-bw) solid var(--lu-ctl-line);
+  border-radius: var(--r-ctl);
+  background: var(--panel);
+}
+
+.lab-ws-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  border-radius: max(2px, calc(var(--r-ctl) - 1px));
+  transition:
+    background-color var(--lu-dur-fast) var(--lu-ease),
+    box-shadow var(--lu-dur-fast) var(--lu-ease);
+}
+
+.lab-ws-item.is-active {
+  background: var(--solid);
+  color: var(--solid-ink);
+}
+
+.lab-ws-item.is-drop {
+  box-shadow: 0 0 0 2px var(--blue);
+}
+
+.lab-ws-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: calc(var(--lu-ctl-h) - 2 * var(--lu-ctl-bw) - 4px);
+  padding: 0 8px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--ink2);
+  font: 500 var(--fs-s) / 1 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--lu-dur-fast) var(--lu-ease),
+    color var(--lu-dur-fast) var(--lu-ease);
+}
+
+.lab-ws-tab:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.lab-ws-tab.is-active,
+.lab-ws-tab.is-active:hover {
+  background: var(--solid);
+  color: var(--solid-ink);
+}
+
+.lab-ws-tab:focus-visible,
+.lab-ws-close:focus-visible,
+.lab-ws-add:focus-visible,
+.lab-pool-toggle:focus-visible {
+  outline: 2px solid var(--lu-focus-ring);
+  outline-offset: 1px;
+}
+
+.lab-ws-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: var(--r-chip);
+  background: var(--tint);
+  color: var(--mute);
+  font-size: 9.5px;
+  line-height: 1;
+}
+
+.lab-ws-tab.is-active .lab-ws-count {
+  background: color-mix(in srgb, var(--solid-ink) 18%, transparent);
+  color: var(--solid-ink);
+}
+
+.lab-ws-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: calc(var(--lu-ctl-h) - 2 * var(--lu-ctl-bw) - 4px);
+  padding: 0 3px 0 0;
+  border: 0;
+  border-radius: 0 var(--r-ctl) var(--r-ctl) 0;
+  background: transparent;
+  color: var(--mute);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.lab-ws-item.is-active .lab-ws-close {
+  color: color-mix(in srgb, var(--solid-ink) 72%, transparent);
+}
+
+.lab-ws-close:hover,
+.lab-ws-item.is-active .lab-ws-close:hover {
+  color: var(--ink);
+}
+
+.lab-ws-item.is-active .lab-ws-close:hover {
+  color: var(--solid-ink);
+}
+
+.lab-ws-rename {
+  box-sizing: border-box;
+  width: 120px;
+  height: calc(var(--lu-ctl-h) - 2 * var(--lu-ctl-bw) - 4px);
+  padding: 0 7px;
+  border: 1px solid var(--blue);
+  border-radius: var(--r-ctl);
+  background: var(--panel);
+  color: var(--ink);
+  font: 500 var(--fs-s) / 1 var(--sans);
+  outline: none;
+}
+
+.lab-ws-add {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--lu-ctl-h);
+  height: var(--lu-ctl-h);
+  border: var(--lu-ctl-bw) solid var(--lu-ctl-line);
+  border-radius: var(--r-ctl);
+  background: var(--panel);
+  color: var(--ink2);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color var(--lu-dur-fast) var(--lu-ease),
+    border-color var(--lu-dur-fast) var(--lu-ease),
+    color var(--lu-dur-fast) var(--lu-ease);
+}
+
+.lab-ws-add:hover:not(:disabled) {
+  border-color: var(--lu-ctl-line-hover);
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.lab-ws-add:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.lab-ws-sep {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  background: var(--hair2);
+}
+
+/* The pools as one joined strip of toggles, as nuf jobs Metrics does for its series. */
+.lab-pool-toggles {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  height: var(--lu-ctl-h-sm);
+  padding: 2px;
+  border: var(--lu-ctl-bw) solid var(--lu-ctl-line);
+  border-radius: var(--r-ctl);
+  background: var(--panel);
+}
+
+.lab-pool-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+  padding: 0 7px;
+  border: 0;
+  border-radius: max(2px, calc(var(--r-ctl) - 1px));
+  background: transparent;
+  color: var(--ink2);
+  font: 500 var(--fs-s) / 1 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--lu-dur-fast) var(--lu-ease),
+    color var(--lu-dur-fast) var(--lu-ease);
+}
+
+.lab-pool-toggle:hover {
+  background: var(--hover);
+}
+
+.lab-pool-toggle[aria-pressed="true"],
+.lab-pool-toggle[aria-pressed="true"]:hover {
+  background: var(--solid);
+  color: var(--solid-ink);
+  font-weight: 650;
+}
+
+.lab-pool-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--lab-series);
+  opacity: 0.55;
+}
+
+.lab-pool-toggle[aria-pressed="true"] .lab-pool-dot {
+  opacity: 1;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--solid-ink) 70%, transparent);
+}
+
+/* The bold label's width is reserved by an invisible copy, so a toggle never changes the strip's width. */
+.lab-pool-text {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.lab-pool-text::after {
+  content: attr(data-text);
+  height: 0;
+  overflow: hidden;
+  font-weight: 650;
+  visibility: hidden;
+}
+
+.lab-tl-hypr {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.lab-tl-hypr-note {
+  color: var(--mute);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+@media (max-width: 1180px) {
+  .lab-tl-hypr-note {
+    display: none;
+  }
+}
+
+/* The strip under the panes carries a 42px bar: how much of the spend is posted and how much is still an estimate. */
+.lab-tl-status .lab-mixbar {
+  display: inline-flex;
+  flex: none;
+  width: 42px;
+  min-width: 0;
+  height: 5px;
+  vertical-align: middle;
+}
+
 /* ---------- narrow ---------- */
 
 @media (max-width: 900px) {
   .lab-chart-row {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .lab-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

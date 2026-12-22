@@ -1,0 +1,830 @@
+// The tiling dashboard's panes, one component each. They read the toolbar's filters through dashboard-model.ts and draw
+// with the kit's tokens: dense inner cards, 22–24px rows, tabular figures and quiet proportional bars. Five make the
+// Overview workspace (KPIs, Cap curves, Pools & 30d, Ledger, Activity), three the Rollups workspace (Pool rollups, Share
+// mix, Daily spend) and two the Fleet workspace (Cap headroom, Posting mix).
+
+import { Segmented } from "@n-uf/ledger-ui/controls";
+import { type ReactElement, type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CapMeter, CapTrendChart, SparkBars } from "./charts.tsx";
+import {
+  type ActivityEvent,
+  activityEvents,
+  CATEGORY_OF_ITEM,
+  type Filters,
+  filteredRows,
+  type Hue,
+  peakCap,
+  poolLabel,
+  REPO_OF_ITEM,
+  rollups,
+  runways,
+  type Share,
+  STATUS_HUE,
+  STATUS_SHORT,
+  type Summary,
+  shares,
+  spendBasis,
+  statusMix,
+} from "./dashboard-model.ts";
+import {
+  dailyTotals,
+  dateAt,
+  type LedgerRow,
+  type LedgerStatus,
+  money,
+  POOLS,
+  type Pool,
+  poolUsage,
+  rollingPct,
+  STATE_LABEL,
+  STATUS_LABEL,
+  shortDate,
+} from "./ledger-data.ts";
+import { POOL_MARK_PATHS, type PoolMarkId } from "./pool-marks.ts";
+
+/** The element's box, kept current. */
+export function useSize(ref: RefObject<HTMLElement | null>): { width: number; height: number } {
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const read = (): void => {
+      const width = Math.round(el.clientWidth);
+      const height = Math.round(el.clientHeight);
+      setSize((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
+    };
+    read();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(read) : null;
+    observer?.observe(el);
+    return () => observer?.disconnect();
+  }, [ref]);
+  return size;
+}
+
+export function PoolMark(props: { mark: PoolMarkId; size?: number }): ReactElement {
+  const size = props.size ?? 14;
+  return (
+    <svg className="lab-vmark" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
+      <path d={POOL_MARK_PATHS[props.mark]} fill="currentColor" />
+    </svg>
+  );
+}
+
+const POOL_HUE: Readonly<Record<string, Hue>> = { burst: "s1", fleet: "s2", edge: "s3", local: "mute" };
+const percent0 = (value: number): string => `${Math.round(value)}%`;
+
+function Dot(props: { hue: Hue }): ReactElement {
+  return <span className="lab-dot" data-hue={props.hue} aria-hidden="true" />;
+}
+
+/** A proportional bar: each part as wide as its share. */
+function Bar(props: {
+  parts: readonly { key: string; pct: number; hue: Hue; title: string }[];
+  label: string;
+}): ReactElement {
+  return (
+    <span className="lab-mixbar" role="img" aria-label={props.label}>
+      {props.parts
+        .filter((part) => part.pct > 0)
+        .map((part) => (
+          <span key={part.key} data-hue={part.hue} title={part.title} style={{ width: `${part.pct}%` }} />
+        ))}
+    </span>
+  );
+}
+
+/** A 16px strip of miniature bars on a hairline baseline, with a quiet caption on the right. */
+function Micro(props: { values: readonly number[]; caption: string }): ReactElement {
+  const { values } = props;
+  const max = Math.max(1e-9, ...values);
+  const slot = 100 / Math.max(1, values.length);
+  const gap = Math.min(0.7, slot * 0.28);
+  return (
+    <div className="lab-micro">
+      <svg className="lab-micro-plot" viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true">
+        {values.map((value, i) => {
+          const h = Math.max(1, (value / max) * 13);
+          return (
+            <rect
+              // biome-ignore lint/suspicious/noArrayIndexKey: a fixed-length strip of bars, never reordered
+              key={i}
+              x={i * slot + gap / 2}
+              y={15 - h}
+              width={slot - gap}
+              height={h}
+              data-last={i === values.length - 1 ? "" : undefined}
+            />
+          );
+        })}
+        <line x1="0" x2="100" y1="15.5" y2="15.5" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <span className="lab-micro-cap">{props.caption}</span>
+    </div>
+  );
+}
+
+// ---------- KPIs ----------
+
+export function Kpis(props: { filters: Filters; summary: Summary }): ReactElement {
+  const { pools, days, end, estimates } = props.filters;
+  const s = props.summary;
+  const rows = useMemo(() => filteredRows(props.filters), [props.filters]);
+  const mix = statusMix(rows);
+  const window = dailyTotals(pools, days, end);
+  const dayOfMonth = Number(dateAt(end).slice(8, 10));
+  const mtd = dailyTotals(pools, dayOfMonth, end).reduce<number[]>((acc, d) => {
+    acc.push((acc[acc.length - 1] ?? 0) + d.total);
+    return acc;
+  }, []);
+  const paceSeries = window.map((_, k) => {
+    const i = end - (window.length - 1) + k;
+    const cap = s.chosen.reduce((sum, p) => sum + p.cap, 0) || 1;
+    return s.chosen.reduce((sum, p) => sum + rollingPct(p, i) * p.cap, 0) / cap;
+  });
+  const avgSeries = window.map((_, k) => {
+    const from = Math.max(0, k - 6);
+    const part = window.slice(from, k + 1);
+    return part.reduce((sum, d) => sum + d.total, 0) / part.length;
+  });
+  const count = (status: LedgerStatus): number => mix.find((m) => m.status === status)?.count ?? 0;
+  const cards: readonly {
+    id: string;
+    label: string;
+    value: string;
+    tone?: string;
+    rows?: readonly (readonly [string, string])[];
+    chips?: ReactElement;
+    micro: ReactElement;
+  }[] = [
+    {
+      id: "spent",
+      label: "Spend MTD",
+      value: money(s.spent, 0),
+      rows: [
+        ["As of", shortDate(dateAt(end))],
+        ["Pools", `${s.chosen.length} / ${POOLS.length}`],
+      ],
+      micro: <Micro values={window.map((d) => d.total)} caption={`${days}d daily $`} />,
+    },
+    {
+      id: "projected",
+      label: "Projected",
+      value: estimates ? money(s.projected, 0) : "—",
+      rows: [
+        ["Monthly cap", money(s.cap, 0)],
+        ["Cap pace", estimates ? `${s.pace.toFixed(1)}%` : "off"],
+      ],
+      micro: <Micro values={paceSeries} caption="cap pace %" />,
+    },
+    {
+      id: "headroom",
+      label: "Headroom",
+      value: estimates ? money(s.headroom, 0) : "—",
+      tone: estimates && s.headroom < 0 ? "red" : undefined,
+      rows: [
+        ["Over cap", String(s.over)],
+        ["Status", estimates ? { calm: "Calm", watch: "Watch", over: "Over" }[s.status] : "off"],
+      ],
+      micro: <Micro values={mtd} caption="MTD $" />,
+    },
+    {
+      id: "avg",
+      label: "Avg a day",
+      value: money(s.avg),
+      rows: [
+        ["Window", `${days}d`],
+        ["≥ 80%", `${s.hot} of ${s.chosen.length}`],
+      ],
+      micro: <Micro values={avgSeries} caption="daily avg" />,
+    },
+    {
+      id: "status",
+      label: "Status mix",
+      value: String(rows.length),
+      chips: (
+        <span className="lab-kpi-chips">
+          <span className="lu-chip" data-tone="red">
+            Over cap: {count("over")}
+          </span>
+          <span className="lu-chip" data-tone="blue">
+            Pending: {count("pending")}
+          </span>
+          <span className="lu-chip">Estimate: {count("estimate")}</span>
+        </span>
+      ),
+      micro: (
+        <div className="lab-micro">
+          <Bar
+            label="Ledger lines by status"
+            parts={mix.map((m) => ({
+              key: m.status,
+              pct: m.pct,
+              hue: STATUS_HUE[m.status],
+              title: `${STATUS_LABEL[m.status]}: ${m.count}`,
+            }))}
+          />
+          <span className="lab-micro-cap">lines</span>
+        </div>
+      ),
+    },
+  ];
+  return (
+    <div className="lab-kpis-host">
+      <div className="lab-kpis">
+        {cards.map((card) => (
+          <div key={card.id} className="lab-kpi" data-kpi={card.id} data-tone={card.tone}>
+            <div className="lab-kpi-top">
+              <span className="lu-lbl">{card.label}</span>
+              <span className="lab-kpi-value lu-num">{card.value}</span>
+            </div>
+            {card.chips ?? (
+              <dl className="lab-kpi-rows">
+                {card.rows?.map(([key, value]) => (
+                  <div key={key}>
+                    <dt>{key}</dt>
+                    <dd className="lu-num">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {card.micro}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------- Cap curves ----------
+
+type CurveMode = "cap" | "daily";
+
+const CURVE_MODES = [
+  { value: "cap", label: "Cap %" },
+  { value: "daily", label: "Daily $" },
+] as const;
+
+export function Curves(props: { filters: Filters }): ReactElement {
+  const { filters } = props;
+  const [mode, setMode] = useState<CurveMode>("cap");
+  const box = useRef<HTMLDivElement | null>(null);
+  const { height } = useSize(box);
+  const peak = peakCap(filters);
+  const window = dailyTotals(filters.pools, filters.days, filters.end);
+  const peakDay = window.reduce((best, d) => (d.total > best.total ? d : best), window[0]!);
+  const usages = POOLS.filter((p) => filters.pools.includes(p.id)).map((pool) => poolUsage(pool, filters.end));
+  return (
+    <div className="lab-curves">
+      <div className="lab-curves-head">
+        <Segmented<CurveMode>
+          aria-label="Chart mode"
+          size="sm"
+          value={mode}
+          options={CURVE_MODES.map((m) => ({ value: m.value, label: m.label }))}
+          onChange={setMode}
+        />
+        <span className="lab-curves-peak lu-num">
+          {mode === "cap" && peak
+            ? `Peak ${peak.pct.toFixed(1)}% · ${peak.pool.label} · ${shortDate(peak.date)}`
+            : peakDay
+              ? `Peak day ${money(peakDay.total)} · ${shortDate(peakDay.date)}`
+              : ""}
+        </span>
+      </div>
+      <div ref={box} className="lab-chart-box lab-curves-plot">
+        {mode === "cap" ? (
+          <CapTrendChart
+            days={filters.days}
+            visible={filters.pools}
+            end={filters.end}
+            height={Math.max(72, height - 38)}
+            label="Cap utilization by day"
+          />
+        ) : (
+          <SparkBars
+            data={window}
+            label={`Daily spend, last ${filters.days} days`}
+            height={Math.max(56, height - 44)}
+          />
+        )}
+      </div>
+      <div className="lab-curves-tiles">
+        {usages.map((u) => (
+          <div key={u.pool.id} className="lab-curves-tile" data-slot={u.pool.slot}>
+            <span className="lu-lbl">{u.pool.label}</span>
+            <span className="lu-num">
+              {money(u.spent, 0)} <span className="lab-muted">({percent0(u.pct)})</span>
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------- Pools & 30d ----------
+
+function MixRow(props: { label: string; parts: readonly Share[] | readonly MixPart[] }): ReactElement {
+  const parts = props.parts as readonly MixPart[];
+  const top = parts.reduce((best, part) => (part.pct > best.pct ? part : best), parts[0]!);
+  return (
+    <div className="lab-mixrow">
+      <span className="lu-lbl">{props.label}</span>
+      <Bar
+        label={`${props.label} share`}
+        parts={parts.map((part) => ({
+          key: part.key,
+          pct: part.pct,
+          hue: part.hue,
+          title: `${part.label}: ${percent0(part.pct)}`,
+        }))}
+      />
+      <span className="lab-mixtop">
+        {top ? (
+          <>
+            {top.label} <span className="lu-num">{percent0(top.pct)}</span>
+          </>
+        ) : null}
+      </span>
+    </div>
+  );
+}
+
+interface MixPart {
+  readonly key: string;
+  readonly label: string;
+  readonly pct: number;
+  readonly hue: Hue;
+}
+
+export function PoolsPane(props: { filters: Filters }): ReactElement {
+  const { pools, end } = props.filters;
+  const chosen = POOLS.filter((p) => pools.includes(p.id));
+  const totals = dailyTotals(pools, 30, end);
+  const rows = useMemo(() => filteredRows(props.filters), [props.filters]);
+  const byPool = shares(
+    rows,
+    (row) => row.pool ?? "local",
+    (key) => POOLS.find((p) => p.id === key)?.label ?? "Local",
+    4,
+    (key) => POOL_HUE[key] ?? "mute",
+  );
+  const byStatus: readonly MixPart[] = statusMix(rows).map((m) => ({
+    key: m.status,
+    label: STATUS_LABEL[m.status],
+    pct: m.pct,
+    hue: STATUS_HUE[m.status],
+  }));
+  const byCategory = shares(
+    rows,
+    (row) => CATEGORY_OF_ITEM[row.item] ?? "Other",
+    (key) => key,
+    4,
+  );
+  return (
+    <div className="lab-tl-pools">
+      <div className="lab-meters">
+        {chosen.map((pool) => (
+          <CapMeter key={pool.id} usage={poolUsage(pool, end)} />
+        ))}
+      </div>
+      <div className="lab-mix">
+        <MixRow label="Pool" parts={byPool} />
+        <MixRow label="Status" parts={byStatus} />
+        <MixRow label="Category" parts={byCategory} />
+      </div>
+      <div className="lab-tl-spark">
+        <span className="lu-lbl">Last 30 days</span>
+        <SparkBars data={totals} label="Daily spend, last 30 days" height={40} />
+      </div>
+    </div>
+  );
+}
+
+// ---------- Ledger ----------
+
+type SortKey = "date" | "pool" | "amount" | "status";
+
+const STATUS_TONE: Readonly<Record<LedgerStatus, string | undefined>> = {
+  posted: undefined,
+  pending: "blue",
+  estimate: undefined,
+  over: "red",
+};
+
+export function Ledger(props: { filters: Filters }): ReactElement {
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "date", dir: -1 });
+  const { filters } = props;
+  const rows = useMemo(() => {
+    const all = filteredRows(filters);
+    const value = (row: LedgerRow): string | number =>
+      sort.key === "amount"
+        ? row.amount
+        : sort.key === "pool"
+          ? row.mark
+          : sort.key === "status"
+            ? row.status
+            : row.date;
+    return [...all].sort((a, b) => {
+      const x = value(a);
+      const y = value(b);
+      return (x < y ? -1 : x > y ? 1 : a.id < b.id ? -1 : 1) * sort.dir;
+    });
+  }, [filters, sort]);
+  const mix = statusMix(rows);
+  const header = (key: SortKey, label: string, align?: "end"): ReactElement => {
+    const on = sort.key === key;
+    return (
+      <th aria-sort={on ? (sort.dir === 1 ? "ascending" : "descending") : "none"} data-align={align}>
+        <button
+          type="button"
+          className="lab-th-btn"
+          onClick={() =>
+            setSort({ key, dir: on ? (sort.dir === 1 ? -1 : 1) : key === "amount" || key === "date" ? -1 : 1 })
+          }
+        >
+          {label}
+          <span className="lab-th-arrow" data-dir={on ? sort.dir : undefined} aria-hidden="true">
+            <svg viewBox="0 0 10 10" width="8" height="8" aria-hidden="true">
+              <path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+            </svg>
+          </span>
+        </button>
+      </th>
+    );
+  };
+  return (
+    <div className="lab-ledger-pane">
+      <div className="lab-ledger-dist" data-ledger-dist="">
+        <Bar
+          label="Ledger lines by status"
+          parts={mix.map((m) => ({
+            key: m.status,
+            pct: m.pct,
+            hue: STATUS_HUE[m.status],
+            title: `${STATUS_LABEL[m.status]}: ${m.count} of ${rows.length}`,
+          }))}
+        />
+        <span className="lab-ledger-dist-text">
+          {mix
+            .filter((m) => m.count > 0)
+            .map((m) => `${percent0(m.pct)} ${STATUS_SHORT[m.status]}`)
+            .join(" · ")}
+        </span>
+      </div>
+      <div className="lab-ledger-wrap">
+        <table className="lab-ledger">
+          <thead>
+            <tr>
+              {header("date", "Date")}
+              {header("pool", "Pool")}
+              <th>Item</th>
+              {header("amount", "Amount", "end")}
+              {header("status", "Status")}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id} data-status={row.status}>
+                <td className="lu-mono">{shortDate(row.date)}</td>
+                <td>
+                  <span className="lab-poolcell">
+                    <PoolMark mark={row.mark} />
+                    {poolLabel(row)}
+                  </span>
+                </td>
+                <td className="lab-ledger-item">{row.item}</td>
+                <td className="lu-num">
+                  <span className={row.status === "estimate" ? "lu-est" : undefined}>{money(row.amount)}</span>
+                </td>
+                <td>
+                  <span className="lu-chip" data-tone={STATUS_TONE[row.status]}>
+                    {STATUS_LABEL[row.status]}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ---------- Activity ----------
+
+export function Activity(props: { filters: Filters }): ReactElement {
+  const { pools, end } = props.filters;
+  const events: readonly ActivityEvent[] = useMemo(() => activityEvents(pools, end), [pools, end]);
+  return (
+    <ol className="lab-activity">
+      {events.map((event) => (
+        <li key={event.id} data-tone={event.tone}>
+          <span className="lab-activity-dot" aria-hidden="true" />
+          <span className="lab-activity-date lu-mono">{shortDate(event.date)}</span>
+          <PoolMark mark={event.mark} size={12} />
+          <span className="lab-activity-text">{event.text}</span>
+          <span className="lab-activity-amount lu-num">{money(event.amount)}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+// ---------- Rollups workspace ----------
+
+const STATE_TONE: Readonly<Record<string, string | undefined>> = { calm: "green", watch: "orange", over: "red" };
+
+export function PoolRollups(props: { filters: Filters }): ReactElement {
+  const { filters } = props;
+  const list = rollups(filters);
+  const total = list.reduce(
+    (acc, r) => ({
+      spent: acc.spent + r.usage.spent,
+      cap: acc.cap + r.pool.cap,
+      projected: acc.projected + r.usage.projected,
+      avg: acc.avg + r.avgDay,
+    }),
+    { spent: 0, cap: 0, projected: 0, avg: 0 },
+  );
+  return (
+    <div className="lab-ledger-pane">
+      <div className="lab-ledger-wrap">
+        <table className="lab-ledger lab-rollups" data-rollups="">
+          <thead>
+            <tr>
+              <th>Pool</th>
+              <th data-align="end">MTD</th>
+              <th data-align="end">Cap</th>
+              <th data-align="end">% of cap</th>
+              <th data-align="end">Pace</th>
+              <th data-align="end">Avg/day</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((r) => (
+              <tr key={r.pool.id}>
+                <td>
+                  <span className="lab-poolcell">
+                    <PoolMark mark={r.pool.mark} />
+                    {r.pool.label}
+                  </span>
+                </td>
+                <td className="lu-num">{money(r.usage.spent, 0)}</td>
+                <td className="lu-num">{money(r.pool.cap, 0)}</td>
+                <td className="lu-num">{r.usage.pct.toFixed(1)}%</td>
+                <td className="lu-num">{r.usage.projectedPct.toFixed(1)}%</td>
+                <td className="lu-num">{money(r.avgDay)}</td>
+                <td>
+                  <span className="lu-chip" data-tone={STATE_TONE[r.usage.state]}>
+                    {STATE_LABEL[r.usage.state]}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td>Total</td>
+              <td className="lu-num">{money(total.spent, 0)}</td>
+              <td className="lu-num">{money(total.cap, 0)}</td>
+              <td className="lu-num">{total.cap ? ((total.spent / total.cap) * 100).toFixed(1) : "0.0"}%</td>
+              <td className="lu-num">{total.cap ? ((total.projected / total.cap) * 100).toFixed(1) : "0.0"}%</td>
+              <td className="lu-num">{money(total.avg)}</td>
+              <td />
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function ShareTable(props: { title: string; list: readonly Share[]; hueOf?: (share: Share) => Hue }): ReactElement {
+  return (
+    <section className="lab-share" data-share={props.title}>
+      <h3 className="lu-lbl">{props.title}</h3>
+      <ul>
+        {props.list.map((share) => (
+          <li key={share.key}>
+            <Dot hue={props.hueOf ? props.hueOf(share) : share.hue} />
+            <span className="lab-share-name">{share.label}</span>
+            <span className="lab-share-pct lu-num">{percent0(share.pct)}</span>
+            <span className="lab-share-amt lu-num">{money(share.amount, 0)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function ShareMix(props: { filters: Filters }): ReactElement {
+  const rows = useMemo(() => filteredRows(props.filters), [props.filters]);
+  const byPool = shares(
+    rows,
+    (row) => row.pool ?? "local",
+    (key) => POOLS.find((p) => p.id === key)?.label ?? "Local",
+    4,
+    (key) => POOL_HUE[key] ?? "mute",
+  );
+  const byWorkload = shares(
+    rows,
+    (row) => row.item,
+    (key) => key,
+  );
+  const byRepo = shares(
+    rows,
+    (row) => REPO_OF_ITEM[row.item] ?? "n-uf/ledger-ui",
+    (key) => key,
+  );
+  const byStatus = (() => {
+    const mix = statusMix(rows);
+    return shares(
+      rows,
+      (row) => row.status,
+      (key) => STATUS_LABEL[key as LedgerStatus],
+      4,
+      (key) => STATUS_HUE[key as LedgerStatus],
+    ).map((share) => ({ ...share, pct: mix.find((m) => m.status === share.key)?.pct ?? share.pct }));
+  })();
+  return (
+    <div className="lab-shares">
+      <ShareTable title="Top pools" list={byPool} />
+      <ShareTable title="Top workloads" list={byWorkload} />
+      <ShareTable title="Top repos" list={byRepo} />
+      <ShareTable title="By status" list={byStatus} />
+    </div>
+  );
+}
+
+export function Daily(props: { filters: Filters }): ReactElement {
+  const { filters } = props;
+  const box = useRef<HTMLDivElement | null>(null);
+  const { height } = useSize(box);
+  const chosen: readonly Pool[] = POOLS.filter((p) => filters.pools.includes(p.id));
+  const total = dailyTotals(filters.pools, filters.days, filters.end);
+  const rowsH = chosen.length * 36;
+  return (
+    <div ref={box} className="lab-daily">
+      <SparkBars
+        data={total}
+        label={`Daily spend, last ${filters.days} days`}
+        height={Math.max(56, height - rowsH - 44)}
+      />
+      <div className="lab-daily-pools">
+        {chosen.map((pool) => {
+          const data = dailyTotals([pool.id], filters.days, filters.end);
+          return (
+            <div key={pool.id} className="lab-daily-pool" data-slot={pool.slot}>
+              <span className="lab-daily-name">
+                <PoolMark mark={pool.mark} size={12} />
+                {pool.label}
+              </span>
+              <Micro
+                values={data.map((d) => d.total)}
+                caption={money(
+                  data.reduce((s, d) => s + d.total, 0),
+                  0,
+                )}
+              />
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ---------- Fleet workspace ----------
+
+export function Headroom(props: { filters: Filters }): ReactElement {
+  const list = runways(props.filters);
+  const bar = (label: string, value: number, cap: number, over: boolean, hue: Hue): ReactElement => {
+    const pct = cap > 0 ? (value / cap) * 100 : 0;
+    return (
+      <div className="lab-runbar">
+        <span className="lab-runbar-label">{label}</span>
+        <span className="lab-runbar-track" data-over={over || undefined}>
+          <span data-hue={over ? "red" : hue} style={{ width: `${Math.min(120, pct) / 1.2}%` }} />
+          <i aria-hidden="true" style={{ left: `${100 / 1.2}%` }} />
+        </span>
+        <span className="lab-runbar-val lu-num">
+          {money(value, 0)} <span className="lab-muted">{pct.toFixed(0)}%</span>
+        </span>
+      </div>
+    );
+  };
+  return (
+    <div className="lab-runways">
+      {list.map((r) => {
+        const hue = POOL_HUE[r.pool.id] ?? "s1";
+        return (
+          <section key={r.pool.id} className="lab-runway" data-runway={r.pool.id}>
+            <header>
+              <span className="lab-poolcell">
+                <PoolMark mark={r.pool.mark} />
+                {r.pool.label}
+              </span>
+              <span className="lu-chip" data-tone={STATE_TONE[r.usage.state]}>
+                {STATE_LABEL[r.usage.state]}
+              </span>
+            </header>
+            {bar("Spent", r.usage.spent, r.pool.cap, false, hue)}
+            {bar("30d pace", r.proj30, r.pool.cap, r.proj30 > r.pool.cap, hue)}
+            {bar("7d pace", r.proj7, r.pool.cap, r.proj7 > r.pool.cap, hue)}
+            <dl className="lab-runway-facts">
+              <div>
+                <dt>Left</dt>
+                <dd className="lu-num">{money(r.left, 0)}</dd>
+              </div>
+              <div>
+                <dt>7d / 30d avg</dt>
+                <dd className="lu-num">
+                  {money(r.avg7)} / {money(r.avg30)}
+                </dd>
+              </div>
+              <div>
+                <dt>Runway</dt>
+                <dd className="lu-num">
+                  {r.runwayDays === null
+                    ? "past month end"
+                    : r.runwayDays === 0
+                      ? "cap reached"
+                      : `${Math.floor(r.runwayDays)}d of ${r.usage.daysLeft}d left`}
+                </dd>
+              </div>
+            </dl>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+export function PostingMix(props: { filters: Filters }): ReactElement {
+  const rows = useMemo(() => filteredRows(props.filters), [props.filters]);
+  const mix = statusMix(rows);
+  const basis = spendBasis(rows);
+  const total = rows.reduce((sum, row) => sum + row.amount, 0);
+  return (
+    <div className="lab-posting">
+      <Bar
+        label="Ledger lines by status"
+        parts={mix.map((m) => ({
+          key: m.status,
+          pct: m.pct,
+          hue: STATUS_HUE[m.status],
+          title: `${STATUS_LABEL[m.status]}: ${m.count}`,
+        }))}
+      />
+      <table className="lab-ledger lab-posting-table">
+        <thead>
+          <tr>
+            <th>Status</th>
+            <th data-align="end">Lines</th>
+            <th data-align="end">Share</th>
+            <th data-align="end">Amount</th>
+            <th data-align="end">Avg line</th>
+          </tr>
+        </thead>
+        <tbody>
+          {mix.map((m) => (
+            <tr key={m.status}>
+              <td>
+                <span className="lab-poolcell">
+                  <Dot hue={STATUS_HUE[m.status]} />
+                  {STATUS_LABEL[m.status]}
+                </span>
+              </td>
+              <td className="lu-num">{m.count}</td>
+              <td className="lu-num">{percent0(m.pct)}</td>
+              <td className="lu-num">{money(m.amount, 0)}</td>
+              <td className="lu-num">{m.count ? money(m.amount / m.count) : "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="lab-basis">
+        <span className="lu-lbl">Spend basis</span>
+        <Bar
+          label="Posted and estimated spend"
+          parts={[
+            { key: "posted", pct: basis.postedPct, hue: "mute", title: `Posted: ${percent0(basis.postedPct)}` },
+            {
+              key: "estimate",
+              pct: basis.estimatePct,
+              hue: "orange",
+              title: `Estimate: ${percent0(basis.estimatePct)}`,
+            },
+          ]}
+        />
+        <span className="lab-basis-text lu-num">
+          {percent0(basis.postedPct)} posted · {percent0(basis.estimatePct)} estimate of {money(total, 0)}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export { Bar, Micro };
