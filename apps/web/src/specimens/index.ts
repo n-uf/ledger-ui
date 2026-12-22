@@ -11,6 +11,10 @@ import {
 } from "./controls.tsx";
 import { DarkRedContrast, ToolbarStability, VendorMarkSilhouettes } from "./explorations.tsx";
 import { LookProfiles, SurfacesShell, TokensMatrix, Typography, VendorMarks } from "./foundations.tsx";
+import { SkillSpecimen } from "./skill.tsx";
+
+/** The live specimen of the agent skill page (/library/skill), which is not a catalogue part. */
+export const SKILL_SPECIMEN: ComponentType = SkillSpecimen;
 
 // The tiling dashboard brings @n-uf/hypr-tiling: its own chunk, loaded when the page opens.
 const TilingDashboard = lazy(() => import("./tiling.tsx").then((module) => ({ default: module.TilingDashboard })));

@@ -5,15 +5,17 @@ import {
   explorationPath,
   LIBRARY_EXPLORATIONS,
   LIBRARY_LAYERS,
+  LIBRARY_SKILL,
   type LibraryLayer,
   type LibraryPart,
   type LibraryRoute,
   libraryPath,
   libraryRouteOf,
+  SKILL_PATH,
 } from "./catalogue.ts";
 import { lookStore, navigate, usePath } from "./lab.ts";
 import { LibrarySearch } from "./Search.tsx";
-import { EXPLORATION_SPECIMENS, SPECIMENS } from "./specimens/index.ts";
+import { EXPLORATION_SPECIMENS, SKILL_SPECIMEN, SPECIMENS } from "./specimens/index.ts";
 import { PropTable } from "./ui.tsx";
 
 /**
@@ -139,6 +141,9 @@ function Nav(props: { path: string }): ReactElement {
       <Link href="/library" className="lab-nav-home" current={props.path === "/" || props.path === "/library"}>
         Overview
       </Link>
+      <Link href={SKILL_PATH} className="lab-nav-home lab-nav-skill" current={props.path === SKILL_PATH}>
+        {LIBRARY_SKILL.title}
+      </Link>
       {LIBRARY_LAYERS.map((layer) => (
         <div key={layer.id} className="lab-nav-layer">
           <Link
@@ -210,6 +215,22 @@ function Home(): ReactElement {
         </p>
       </header>
       <div className="lab-cards">
+        <section className="lu-panel lab-card lab-card-skill" data-layer="skill">
+          <div className="lu-panel-head">
+            <Link href={SKILL_PATH} className="lab-card-title">
+              {LIBRARY_SKILL.title}
+            </Link>
+            <span className="lu-chip">SKILL.md</span>
+          </div>
+          <div className="lab-card-body">
+            <p className="lab-muted">{LIBRARY_SKILL.lede}</p>
+            <div className="lab-card-links">
+              <Link href={SKILL_PATH} className="lab-pill">
+                Read the skill
+              </Link>
+            </div>
+          </div>
+        </section>
         {LIBRARY_LAYERS.map((layer) => (
           <section key={layer.id} className="lu-panel lab-card" data-layer={layer.id}>
             <div className="lu-panel-head">
@@ -311,6 +332,21 @@ function PartPage(props: { layer: LibraryLayer; part: LibraryPart }): ReactEleme
   );
 }
 
+function SkillPage(): ReactElement {
+  const Live = SKILL_SPECIMEN;
+  return (
+    <article className="lab-page" data-skill="">
+      <Crumbs items={[{ label: "Library", href: "/library" }, { label: LIBRARY_SKILL.title }]} />
+      <header className="lab-page-head">
+        <h1>{LIBRARY_SKILL.title}</h1>
+        <p className="lab-lede">{LIBRARY_SKILL.lede}</p>
+        <code className="lab-code lu-mono">skills/ledger-ui/SKILL.md</code>
+      </header>
+      <Live />
+    </article>
+  );
+}
+
 function ExplorationPage(props: { route: Extract<LibraryRoute, { kind: "exploration" }> }): ReactElement {
   const { exploration } = props.route;
   const Live = EXPLORATION_SPECIMENS[exploration.id];
@@ -334,6 +370,8 @@ function titleOf(route: LibraryRoute): string {
   switch (route.kind) {
     case "home":
       return "Library";
+    case "skill":
+      return LIBRARY_SKILL.title;
     case "layer":
       return route.layer.title;
     case "part":
@@ -408,6 +446,7 @@ export function App(): ReactElement {
       <div className="lu-shell-body lab-body">
         <main ref={main} className="lab-main">
           {route.kind === "home" ? <Home /> : null}
+          {route.kind === "skill" ? <SkillPage key={path} /> : null}
           {route.kind === "layer" ? <LayerPage layer={route.layer} /> : null}
           {route.kind === "part" ? <PartPage key={path} layer={route.layer} part={route.part} /> : null}
           {route.kind === "exploration" ? <ExplorationPage key={path} route={route} /> : null}

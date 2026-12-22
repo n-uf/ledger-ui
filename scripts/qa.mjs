@@ -580,6 +580,110 @@ async function checkSearch(page, label) {
   await page.keyboard.press("Escape");
 }
 
+// The agent skill: /SKILL.md served raw, the /library/skill page (both views, no overflow, a copy button that keeps its
+// width), and the search finding it.
+async function checkSkill(page, base, label) {
+  const raw = await fetch(`${base}/SKILL.md`);
+  const text = await raw.text();
+  check(raw.status === 200, `/SKILL.md answers 200 ${label}`, String(raw.status));
+  check(
+    (raw.headers.get("content-type") ?? "").startsWith("text/markdown"),
+    `/SKILL.md is served as markdown ${label}`,
+    String(raw.headers.get("content-type")),
+  );
+  check(/^---\n[\s\S]*?\nname: ledger-ui\n/.test(text), `/SKILL.md has the ledger-ui frontmatter ${label}`);
+
+  await go(page, "/library/skill");
+  await page.locator(".lab-skill-stage").waitFor({ timeout: 5000 });
+  check((await page.locator(".lab-page h1").textContent()) === "Agent skill", `skill page renders ${label}`);
+  check(
+    (await page.locator('[data-skill-card]:not([data-skill-card="install"])').count()) === 3,
+    `skill playbook has the three workflow cards ${label}`,
+  );
+  const overflow = () =>
+    page.evaluate(() => {
+      const main = document.querySelector(".lab-main");
+      return { x: main.scrollWidth - main.clientWidth, doc: document.scrollingElement.scrollWidth - innerWidth };
+    });
+  let o = await overflow();
+  check(o.x <= 1 && o.doc <= 0, `skill playbook has no horizontal overflow ${label}`, JSON.stringify(o));
+
+  // The copy button keeps its box through a click and its revert (<= 0.5px), and puts the exact file on the clipboard.
+  try {
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
+  } catch {}
+  const copy = page.getByRole("button", { name: "Copy SKILL.md" });
+  const before = await page.evaluate(() => window.__qa.rects(".lab-skill-copy"));
+  await copy.click();
+  await page.waitForTimeout(120);
+  const during = await page.evaluate(() => ({
+    rects: window.__qa.rects(".lab-skill-copy"),
+    copied: document.querySelector(".lab-skill-copy")?.hasAttribute("data-copied") ?? false,
+    label: document.querySelector(".lab-skill-copy")?.textContent?.trim(),
+  }));
+  const clip = await page.evaluate(() => navigator.clipboard.readText().catch(() => null));
+  if (clip !== null) {
+    check(during.copied, `skill copy button shows Copied ${label}`, String(during.label));
+    check(
+      clip === text,
+      `skill copy puts the exact SKILL.md on the clipboard ${label}`,
+      `${clip.length} vs ${text.length}`,
+    );
+  }
+  const copyShift = worstDelta(before, during.rects);
+  check(
+    copyShift <= SHIFT_LIMIT,
+    `skill copy button width and position stay put on click ${label}`,
+    `${copyShift.toFixed(2)}px`,
+  );
+  await page.waitForTimeout(1800);
+  const reverted = await page.evaluate(() => window.__qa.rects(".lab-skill-copy"));
+  const revertShift = worstDelta(before, reverted);
+  check(
+    revertShift <= SHIFT_LIMIT,
+    `skill copy button stays put when Copied reverts ${label}`,
+    `${revertShift.toFixed(2)}px`,
+  );
+
+  // The raw view: the exact file, in a box that scrolls on its own; switching views moves neither the toggle nor the button.
+  const toggle = await page.evaluate(() => window.__qa.rects(".lab-skill-copy, .lab-skill-open, .lab-knobs .lu-seg"));
+  await page.getByRole("radio", { name: "Raw SKILL.md" }).click();
+  await page.waitForTimeout(260);
+  const shown = await page.locator('[data-skill-view="raw"]').textContent();
+  check(shown === text, `skill raw view shows the exact SKILL.md ${label}`, `${shown?.length} vs ${text.length}`);
+  const toggled = await page.evaluate(() => window.__qa.rects(".lab-skill-copy, .lab-skill-open, .lab-knobs .lu-seg"));
+  const toggleShift = worstDelta(toggle, toggled);
+  check(toggleShift <= SHIFT_LIMIT, `skill view toggle keeps the controls put ${label}`, `${toggleShift.toFixed(2)}px`);
+  o = await overflow();
+  check(o.x <= 1 && o.doc <= 0, `skill raw view has no horizontal overflow ${label}`, JSON.stringify(o));
+  const link = await page.locator(".lab-skill-open").getAttribute("href");
+  check(link === "/SKILL.md", `skill page links to /SKILL.md ${label}`, String(link));
+  await page.getByRole("radio", { name: "Playbook" }).click();
+  await page.waitForTimeout(200);
+
+  // Search finds it by name and by what it is about.
+  for (const query of ["skill", "agent", "design", "develop", "consume"]) {
+    await page.locator(".lab-main h1").click();
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.waitForTimeout(200);
+    await page.keyboard.type(query);
+    await page.waitForTimeout(80);
+    const titles = await page.locator(".lab-search-opt-title").allTextContents();
+    check(titles.includes("Agent skill"), `search "${query}" finds Agent skill ${label}`, titles.join(" | "));
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(220);
+  }
+  // The sidebar lists it right under Overview, and the layers stay the five of the kit.
+  const nav = await page.evaluate(() =>
+    [...document.querySelectorAll(".lab-nav > a")].map((a) => a.textContent.trim()),
+  );
+  check(
+    nav[0] === "Overview" && nav[1] === "Agent skill",
+    `sidebar lists Agent skill under Overview ${label}`,
+    nav.join(" | "),
+  );
+}
+
 async function checkStability(page, label) {
   // Select: value change, open and close, dirty and invalid.
   await go(page, "/library/controls/select");
@@ -1032,6 +1136,7 @@ const DARK_SHOTS = [
   "search-open",
   "charts",
   "tiling-dashboard",
+  "skill",
 ];
 
 async function screenshots(browser, base, errors) {
@@ -1048,6 +1153,7 @@ async function screenshots(browser, base, errors) {
     { name: "toolbar", path: "/library/explorations/toolbar-stability" },
     { name: "charts", path: "/library/explorations/charts" },
     { name: "tiling-dashboard", path: "/library/explorations/tiling-dashboard", ready: ".lab-tl-root" },
+    { name: "skill", path: "/library/skill", ready: ".lab-skill-stage" },
   ];
   for (const vp of VIEWPORTS) {
     const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
@@ -1167,6 +1273,8 @@ try {
     await checkSearch(page, "light");
     await setState(page, { look: "s2-ice", theme: "dark", profile: "expressive" });
     await checkSearch(page, "dark");
+    await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
+    await checkSkill(page, base, "light");
     await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
     await checkCharts(page, "light");
     await checkTiling(page, "light");

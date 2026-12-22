@@ -270,8 +270,18 @@ export const LIBRARY_EXPLORATIONS: readonly LibraryExploration[] = [
   },
 ];
 
+/** The agent skill's page: its own entry under Overview, not a layer, a part or an exploration. */
+export const LIBRARY_SKILL = {
+  id: "skill",
+  title: "Agent skill",
+  lede: "The SKILL.md an AI agent loads to consume the kit in a host app, design and extend it, and develop and verify new elements.",
+} as const;
+
+export const SKILL_PATH = "/library/skill";
+
 export type LibraryRoute =
   | { readonly kind: "home" }
+  | { readonly kind: "skill" }
   | { readonly kind: "layer"; readonly layer: LibraryLayer }
   | { readonly kind: "part"; readonly layer: LibraryLayer; readonly part: LibraryPart }
   | { readonly kind: "exploration"; readonly exploration: LibraryExploration }
@@ -290,6 +300,8 @@ export function libraryRouteOf(pathname: string): LibraryRoute {
   const parts = pathname.replace(/\/+$/, "").split("/").filter(Boolean);
   if (parts.length === 0 || (parts.length === 1 && parts[0] === "library")) return { kind: "home" };
   if (parts[0] !== "library") return { kind: "missing", path: pathname };
+  if (parts[1] === LIBRARY_SKILL.id)
+    return parts.length === 2 ? { kind: "skill" } : { kind: "missing", path: pathname };
   if (parts[1] === "explorations") {
     if (parts.length === 2) return { kind: "home" };
     const exploration = LIBRARY_EXPLORATIONS.find((entry) => entry.id === parts[2]);
@@ -330,6 +342,14 @@ export function librarySearchEntries(): readonly LibrarySearchEntry[] {
       context: "Library",
       lede: "Every layer, part and exploration.",
       href: "/library",
+    },
+    {
+      id: "page:skill",
+      kind: "page",
+      title: LIBRARY_SKILL.title,
+      context: "Library",
+      lede: LIBRARY_SKILL.lede,
+      href: SKILL_PATH,
     },
   ];
   for (const layer of LIBRARY_LAYERS) {
@@ -382,6 +402,7 @@ export function librarySearchEntries(): readonly LibrarySearchEntry[] {
 /** What an empty query offers: the pages people jump to most. */
 export const QUICK_JUMP_IDS: readonly string[] = [
   "page:overview",
+  "page:skill",
   "part:foundations/tokens-matrix",
   "part:controls/select",
   "part:controls/date-input",
@@ -443,9 +464,10 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Every page the showcase has, for checks: parts, then explorations. */
+/** Every page the showcase has, for checks: the agent skill, then parts, then explorations. */
 export function libraryPaths(): readonly string[] {
   return [
+    SKILL_PATH,
     ...LIBRARY_LAYERS.flatMap((layer) => layer.parts.map((part) => libraryPath(layer.id, part.id))),
     ...LIBRARY_EXPLORATIONS.map((entry) => explorationPath(entry.id)),
   ];

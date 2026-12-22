@@ -1336,3 +1336,139 @@ a.lab-card-title:hover {
     animation: none;
   }
 }
+
+/* ---------- agent skill ---------- */
+
+/* The skill link sits right under Overview, as one more top-level entry. */
+.lab-nav-skill {
+  margin-top: -10px;
+}
+
+.lab-card-skill {
+  grid-column: 1 / -1;
+}
+
+.lab-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Both labels share one grid cell: the button is as wide as the longer one in either state, so a click moves nothing. */
+.lab-swap {
+  display: inline-grid;
+}
+
+.lab-swap > span {
+  grid-area: 1 / 1;
+  text-align: center;
+}
+
+.lab-swap > span[data-shown="false"] {
+  visibility: hidden;
+}
+
+.lab-skill-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.lab-skill-open {
+  text-decoration: none;
+}
+
+.lab-skill-view {
+  animation: lab-skill-in var(--lu-dur-med) var(--lu-ease);
+}
+
+@keyframes lab-skill-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.lab-skill-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.lab-skill-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+}
+
+.lab-skill-card h2 {
+  margin: 0;
+}
+
+.lab-skill-when {
+  margin: 0;
+  color: var(--mute);
+  font-size: var(--fs-s);
+}
+
+.lab-skill-card ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 16px;
+  color: var(--ink2);
+  font-size: var(--fs-s);
+  line-height: 1.45;
+}
+
+.lab-skill-install {
+  margin-top: 12px;
+}
+
+.lab-skill-code {
+  margin: 0;
+  overflow: auto;
+  color: var(--ink2);
+  font-size: var(--fs-s);
+  line-height: 1.5;
+  white-space: pre;
+}
+
+/* The raw file wraps inside its own scrolling box, so the page never scrolls sideways. */
+.lab-skill-raw {
+  box-sizing: border-box;
+  max-height: min(68vh, 720px);
+  padding: 12px 14px;
+  overflow: auto;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+}
+
+.lab-skill-raw .lab-skill-code {
+  overflow: visible;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lab-skill-raw:focus-visible {
+  outline: 2px solid var(--lu-focus-ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-skill-view {
+    animation: none;
+  }
+}

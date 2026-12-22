@@ -13,6 +13,14 @@ The monorepo of [`@n-uf/ledger-ui`](packages/ledger-ui): shared foundations for 
 states, control stability, the popup tree and the zero-scroll shell, with screenshots in `/tmp/ledger-ui-qa/`. It needs
 `playwright-core` (installed here, or `PLAYWRIGHT_CORE_PATH`) and a Chromium (`CHROMIUM_PATH`, or the Playwright cache).
 
+## Agent skill
+
+[`skills/ledger-ui/SKILL.md`](skills/ledger-ui/SKILL.md) is the skill an AI coding agent loads to use, extend and verify
+this kit: adopt it in a host app, design and extend it, develop and verify a new element. The showcase reads it live at
+`/library/skill` (a playbook view, the raw file and a one-click copy) and serves the same file raw at `/SKILL.md`.
+Install it by copying or symlinking the folder into the agent's skills directory, for example
+`ln -s "$PWD/skills/ledger-ui" ~/.claude/skills/ledger-ui`.
+
 ## Develop
 
 Node 22.12 or later and pnpm 10.34.7.

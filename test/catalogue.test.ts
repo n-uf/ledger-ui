@@ -5,11 +5,13 @@ import {
   explorationPath,
   LIBRARY_EXPLORATIONS,
   LIBRARY_LAYERS,
+  LIBRARY_SKILL,
   libraryPath,
   libraryPaths,
   libraryRouteOf,
   librarySearchEntries,
   QUICK_JUMP_IDS,
+  SKILL_PATH,
   searchLibrary,
 } from "../apps/web/src/catalogue.ts";
 import { EXPLORATION_SPECIMENS, SPECIMENS } from "../apps/web/src/specimens/index.ts";
@@ -103,7 +105,17 @@ describe("library catalogue", () => {
     ]) {
       expect(libraryRouteOf(path).kind, path).toBe("missing");
     }
-    expect(libraryPaths()).toHaveLength(12 + 5);
+    expect(libraryPaths()).toHaveLength(1 + 12 + 5);
+  });
+
+  it("routes the agent skill page beside the five kit layers, not inside them", () => {
+    expect(SKILL_PATH).toBe("/library/skill");
+    expect(libraryRouteOf(SKILL_PATH).kind).toBe("skill");
+    expect(libraryRouteOf("/library/skill/").kind).toBe("skill");
+    expect(libraryRouteOf("/library/skill/x").kind).toBe("missing");
+    expect(LIBRARY_LAYERS.map((layer) => layer.id)).not.toContain("skill");
+    expect(libraryPaths()).toContain(SKILL_PATH);
+    expect(sentenceCase(LIBRARY_SKILL.title)).toBe(true);
   });
 });
 
@@ -113,7 +125,7 @@ describe("library search", () => {
   it("indexes the overview, every layer, group, part and exploration, each with a page that exists", () => {
     const kinds = (kind: string) => entries.filter((entry) => entry.kind === kind).length;
     const groups = new Set(LIBRARY_LAYERS.flatMap((l) => l.parts.map((p) => `${l.id}/${p.group}`)));
-    expect(kinds("page")).toBe(1);
+    expect(kinds("page")).toBe(2);
     expect(kinds("layer")).toBe(LIBRARY_LAYERS.length);
     expect(kinds("group")).toBe(groups.size);
     expect(kinds("part")).toBe(LIBRARY_LAYERS.flatMap((l) => l.parts).length);
@@ -141,5 +153,15 @@ describe("library search", () => {
     expect(searchLibrary(entries, "charts")[0]?.href).toBe("/library/explorations/charts");
     expect(searchLibrary(entries, "tiling")[0]?.href).toBe("/library/explorations/tiling-dashboard");
     expect(searchLibrary(entries, "").map((e) => e.id)).toEqual(QUICK_JUMP_IDS);
+  });
+
+  it("finds the agent skill by skill, agent, design, develop and consume", () => {
+    for (const word of ["skill", "agent", "design", "develop", "consume"]) {
+      expect(
+        searchLibrary(entries, word).map((e) => e.href),
+        word,
+      ).toContain(SKILL_PATH);
+    }
+    expect(searchLibrary(entries, "agent skill")[0]?.href).toBe(SKILL_PATH);
   });
 });

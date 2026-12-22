@@ -1,0 +1,119 @@
+---
+name: ledger-ui
+description: Use @n-uf/ledger-ui, the shared look, theme and control kit for dense ledger and console apps in React. Trigger when an app installs, imports, themes or upgrades @n-uf/ledger-ui (subpaths ./dates, ./foundations, ./controls, ./tokens.css, ./surfaces.css, ./controls.css, ./styles.css), when it needs the look store (createLookStore, LookProvider, useLook, applyInitialLook, getLookBootScript), the five Looks, Light and Dim, the compact or expressive profile, [data-ledger-scope] previews, popups, Select, Segmented, Checkbox, DateInput, MonthInput or LookMenu; when designing or extending the kit (tokens, .lu-* classes, layers, invariant control geometry, nuf-ui or Spendboard parity); or when developing, testing, verifying and releasing a new kit element (qa.mjs, the /library showcase, CalVer releases).
+---
+
+# @n-uf/ledger-ui
+
+Shared foundations for dense ledger and console apps in React: five Looks × Light and Dim × two profiles as 59 shared
+semantic tokens, `.lu-*` surfaces and controls whose geometry never moves, and a fault-tolerant look store. ESM only, no
+root entry, React 19. Source, showcase and this skill: the `ledger-ui` monorepo (`packages/ledger-ui`, `apps/web`,
+`skills/ledger-ui/SKILL.md`). The live showcase is `/library`; this file is served at `/SKILL.md` and read at
+`/library/skill`.
+
+Pick the workflow that matches the task:
+
+1. **Consume** the package in a host app.
+2. **Design & extend** the kit (tokens, layers, rules).
+3. **Develop & verify** a new element, then release it.
+
+## 1. Adopt & consume in a host app
+
+```bash
+pnpm add @n-uf/ledger-ui @n-uf/placement react react-dom   # pin the exact version, see "Versions"
+```
+
+| Import | What it has | Needs |
+|---|---|---|
+| `@n-uf/ledger-ui/dates` | Pure ISO day and month math (`isValidIsoDate`, `shiftIsoDate`, `shiftMonth`, `monthGrid`) | nothing |
+| `@n-uf/ledger-ui/foundations` | Look store, `LookProvider`, `useLook`, `applyInitialLook`, `getLookBootScript`, `VENDOR_SVG_PATHS` | React 19 |
+| `@n-uf/ledger-ui/controls` | `usePopup`, `Checkbox`, `Segmented`, `Select`, `DateInput`, `MonthInput`, `LookMenu` | React 19, `@n-uf/placement` |
+| `@n-uf/ledger-ui/{tokens,surfaces,controls,styles}.css` | Flat stylesheets; `styles.css` is all three | nothing |
+
+Layers import one way: `dates ← foundations ← controls`, so an app that uses an earlier layer never pulls in a later one.
+
+**Stylesheets.** JavaScript never imports CSS: the app imports `@n-uf/ledger-ui/styles.css` itself, once, at its entry.
+Every rule lives in an `@layer ledger.*` (the order line opens each file), so the app's own unlayered CSS always wins.
+Classes are `.lu-*` only.
+
+**Look store.**
+
+```tsx
+import { createLookStore, LookProvider, useLook } from "@n-uf/ledger-ui/foundations";
+
+const store = createLookStore({ lookKey: "myapp-look", themeKey: "myapp-theme" });
+// <LookProvider store={store}> … const { look, theme, setLook, toggleTheme } = useLook();
+```
+
+- Looks: `s2-paper`, `s2-cool`, `s2-ink`, `s2-air`, `s2-ice` (`data-look`). Themes: `light`, `dark` (`data-theme`; follows the
+  OS until the user picks, `defaultTheme: "light"` turns that off). Profile: `compact` | `expressive`
+  (`data-look-profile`, set by the app, not remembered). The store mirrors all three onto `<html>`.
+- Tabs with the same keys stay in step; different keys never interact; blocked storage degrades to in-memory.
+
+**No flash of the wrong look.** Pick one:
+
+- `applyInitialLook({ lookKey, themeKey })`: call it before the first render. Needs no inline script, so it suits
+  strict-CSP hosts. Safe on a server (returns defaults, touches nothing).
+- `getLookBootScript({ lookKey, themeKey })`: JavaScript source for an inline `<script>` in `<head>`, for HTML painted
+  before the bundle runs. A CSP page must allow it by nonce or hash; in SSR React put `suppressHydrationWarning` on
+  `<html>`.
+
+**Scoped previews.** Put `data-look`, `data-theme` and `data-look-profile` on any element with `data-ledger-scope` to
+show another look inside the page. Popups opened from inside a scope mirror its attributes.
+
+**Live source while developing the kit.** `LOCAL_LIB_REPOS=/path/to/ledger-ui pnpm dev` links the app to the package's
+TypeScript source (the `@n-uf/source` export condition) for hot reload, without touching `package.json` or the lockfile.
+`node scripts/consumers-check.mjs --help` type-checks consuming apps against a checkout.
+
+**Versions.** Calendar versions `YY.M.R`, not SemVer: any release may break. Pin an exact version (`"26.12.0"`), read
+the changelog before upgrading, and in a range on another calendar-versioned package use `>=26.12.17`, never
+`^26.12.17` (January is `27.1.0`, which a caret refuses). Lockfiles resolve `@n-uf/*` from `registry.npmjs.org` only.
+
+## 2. Design & extend
+
+**Where code lives.** The kit has five layers, in order: **Foundations → Controls → Chrome → Blocks → Patterns**
+(Chrome, Blocks and Patterns are later phases). Lower tiers own the concepts and the kit keeps only wiring:
+`@n-uf/motion` (how things move), `@n-uf/placement` (where things fit), `@n-uf/hypr-tiling` (tiling panes). Nothing in
+`packages/ledger-ui` imports `@n-uf/hypr-tiling`; only the private showcase does, pinned to an exact version. Search the
+lower tiers before writing placement, motion or tiling code here.
+
+**Tokens.** 59 shared semantic tokens (`--paper`, `--panel`, `--tint`, `--hair`, `--hair2`, `--ink`, `--ink2`, `--mute`,
+`--panel-line`, `--r-panel`, `--r-ctl`, `--ph-h`, …) across 5 Looks × 2 Themes × 2 Profiles, plus `--lu-*` control,
+focus, popup and motion tokens (`--lu-focus-ring`, `--lu-dur-fast`, `--lu-ease`, `--lu-z-popup: 200`). `compact` is the
+base (one set of metrics for every look); `expressive` is additive (fonts, radii and borders follow the look). Add a
+token to every Look × Theme, never one. No `.s2-*` classes and no `--spent-col`.
+
+**Invariant geometry.** No state change (hover, open, dirty, invalid, selected, toggled label) moves a control or its
+neighbours by more than 0.5px: reserve width for label swaps (`Copy` / `Copied`), keep font-weight and border width
+constant, keep `Segmented` segments equal width, never put volatile counts inside left-aligned buttons, and put
+contextual banners below controls.
+
+**Popups.** `usePopup` keeps one presence tree: Escape closes the leaf only, an outside press closes every popup whose subtree does not hold the target, the
+viewport clamps the box, scope attributes are mirrored into the portal, `--lu-z-popup: 200` stacks above the app, and
+`prefers-reduced-motion: reduce` zeroes the motion tokens. Every visible transition is animated with the motion tokens.
+
+**Look parity with nuf-ui and Spendboard.** Chrome sits bare on `--paper`; panes are `--panel` cards with a calm
+`--panel-line` border (never a black focus frame: keyboard focus draws only `outline: 2px solid var(--lu-focus-ring)`
+inside the edge); control rims use `--hair2`; a pane header is one 26px row (`--ph-h`) with an uppercase label left, a
+quiet tabular summary right and hover-revealed 20px icon actions; tables are dense with a sticky 24px `--tint` header.
+Contrast: 4.5:1 for text, 3:1 for interactive edges, in every Look × Theme × Profile.
+
+## 3. Develop & verify new elements
+
+1. **Pure logic first**: keyboard rules, placement and state machines as pure functions in `src/<layer>/`, tested without
+   a DOM (`vitest`, `fast-check` for properties).
+2. **React control**: roles, names, ARIA and keyboard (Arrow, Home, End, Enter, Space, Escape, typeahead where it
+   applies); all CSS in `src/styles/*.css` inside `@layer ledger.*`, `.lu-*` classes, tokens only.
+3. **Package tests**: unit and property tests, `packages/ledger-ui/test/boundaries.test.ts` (layer direction, no `.css`
+   imports from TS, `@n-uf/source` first in `exports`, no hypr-tiling dependency) and `scripts/pack-smoke.mjs` (packs the
+   tarball, installs it in an empty project and imports every subpath).
+4. **Showcase**: a `/library` catalogue entry (`apps/web/src/catalogue.ts`, sentence-case title, one live specimen in
+   `apps/web/src/specimens/`) with knobs on `window.__LEDGER_LAB__` (`setState`, `setKnobs`, `applyPreset`, `navigate`).
+5. **Verify headless**: `node scripts/qa.mjs` builds the showcase into `apps/web/dist-qa`, serves it on port 5446 and
+   checks contrast and scope fidelity in all 20 Look × Theme × Profile states, control stability (≤ 0.5px), the popup
+   tree, the zero-scroll shell and zero console errors, with screenshots at 1440×900, 1024×768, 1280×560 and 390×844 in
+   `/tmp/ledger-ui-qa/`. Look at the screenshots; passing checks do not establish visual quality.
+6. **Gate**: `pnpm check` (build, types, lint, test, pack-smoke), one heavy run at a time; a review by a different model
+   family than the author; one logical change per commit.
+7. **Release**: `pnpm version:bump` (never hand-type a version), add a changelog entry, merge to `main`; the release
+   workflow publishes to npm. Never publish from a laptop.
