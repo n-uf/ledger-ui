@@ -490,7 +490,14 @@
     border-color: var(--lu-ctl-line-hover);
   }
 
-  .lu-date[data-invalid] {
+  /*
+   * Red for an invalid value and, while someone types, for a draft that could not be committed. The border keeps its
+   * width. The pointer often rests on the field being typed in, so red has to win over the hover color too.
+   */
+  .lu-date[data-invalid],
+  .lu-date[data-invalid]:hover:not([data-disabled]),
+  .lu-date[data-invalid-draft],
+  .lu-date[data-invalid-draft]:hover:not([data-disabled]) {
     border-color: var(--red);
   }
 

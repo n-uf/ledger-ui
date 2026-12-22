@@ -8,6 +8,14 @@ export {
 export { DateInput, type DateInputProps, MonthInput, type MonthInputProps } from "./DateInput.tsx";
 export { LookMenu, type LookMenuProps } from "./LookMenu.tsx";
 export type { ControlAriaProps, ControlSize } from "./parts.tsx";
+export {
+  classifyPickerDraft,
+  type PickerDraftEvent,
+  type PickerDraftRules,
+  type PickerDraftState,
+  type PickerDraftStep,
+  stepPickerDraft,
+} from "./picker-draft.ts";
 export { hasOpenPopupFor, isInsidePopupFor, type UsePopupOptions, type UsePopupResult, usePopup } from "./popup.tsx";
 export {
   type PopupAlign,
