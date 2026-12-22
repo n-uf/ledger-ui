@@ -84,6 +84,9 @@ importers:
 
   packages/ledger-ui:
     devDependencies:
+      '@n-uf/hypr-tiling':
+        specifier: '>=26.12.13'
+        version: 26.12.13(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@n-uf/placement':
         specifier: '>=26.12.17'
         version: 26.12.21
