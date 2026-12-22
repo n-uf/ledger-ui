@@ -98,15 +98,13 @@ export function useTableControls<K extends string = string>(
   const store = options.store ?? provided;
   if (!store) throw new Error("useTableControls needs a store: pass one, or render it inside a TableStoreProvider");
 
-  // The actions read the latest limits, so limits written inline do not make new actions on every render.
-  const limits = useRef(specs);
-  useLayoutEffect(() => {
-    limits.current = specs;
-  });
-
   const state = useTableState<K>(store, tableId, storageKey);
-  const actions = useMemo(
-    () => ({
+  // The actions read the latest limits, so limits written inline do not make new actions on every render. Each table has
+  // a box of its own: a drag that outlives a move to another table still ends under the limits of the table it began on.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `specs` only fills a new box; the effect below keeps it current
+  const scoped = useMemo(() => {
+    const limits = { current: specs };
+    const actions = {
       toggleSort: (col: K, kind?: SortKind) => store.toggleSort(tableId, col, kind, storageKey),
       previewWidth: (col: K, width: number, spec?: ColumnWidthSpec) =>
         store.previewWidth(tableId, col, width, spec ?? limits.current?.[col]),
@@ -117,9 +115,14 @@ export function useTableControls<K extends string = string>(
       }),
       clearWidth: (col: K) => store.clearWidth(tableId, col, storageKey),
       resetColumns: () => store.resetColumns(tableId, storageKey),
-    }),
-    [store, tableId, storageKey],
-  );
+    };
+    return { limits, actions };
+  }, [store, tableId, storageKey]);
+  useLayoutEffect(() => {
+    scoped.limits.current = specs;
+  });
+
+  const { actions } = scoped;
   return useMemo(
     () => ({
       state,
