@@ -28,9 +28,9 @@ import {
   statusMix,
 } from "./dashboard-model.ts";
 import {
+  type DayTotal,
   dailyTotals,
   dateAt,
-  type DayTotal,
   dayDate,
   type LedgerRow,
   type LedgerStatus,
@@ -728,7 +728,6 @@ export function DailySpendChart(props: {
           <span className="lu-num">{money(avg)}</span>/d
         </span>
       </div>
-      {/* biome-ignore lint/a11y/useSemanticElements: a scrubbable plot has no native element */}
       <div
         ref={plot}
         className="lab-dsc-plot"
@@ -754,7 +753,13 @@ export function DailySpendChart(props: {
           <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
             <g className="lab-dsc-grid">
               {[0, top / 2, top].map((v) => (
-                <line key={v} x1={DAILY_M.l} x2={DAILY_M.l + plotW} y1={Math.round(y(v)) + 0.5} y2={Math.round(y(v)) + 0.5} />
+                <line
+                  key={v}
+                  x1={DAILY_M.l}
+                  x2={DAILY_M.l + plotW}
+                  y1={Math.round(y(v)) + 0.5}
+                  y2={Math.round(y(v)) + 0.5}
+                />
               ))}
             </g>
             <g className="lab-dsc-axis">
@@ -785,11 +790,7 @@ export function DailySpendChart(props: {
                   .map((pool) => ({ pool, value: d.byPool[pool.id] }))
                   .filter((part) => part.value > 0);
                 return (
-                  <g
-                    key={d.date}
-                    className="lab-dsc-day-bars"
-                    data-dim={active !== null && i !== at ? "" : undefined}
-                  >
+                  <g key={d.date} className="lab-dsc-day-bars" data-dim={active !== null && i !== at ? "" : undefined}>
                     {parts.map((part, k) => {
                       const y1 = y(acc);
                       acc += part.value;
