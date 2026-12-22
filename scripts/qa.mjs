@@ -179,6 +179,13 @@ const TOKENS = [
   "--blue",
   "--solid",
   "--solid-ink",
+  "--lu-grip",
+  "--lu-env-proto-bg",
+  "--lu-env-proto-fg",
+  "--lu-env-preview-bg",
+  "--lu-env-preview-fg",
+  "--lu-env-live-bg",
+  "--lu-env-live-fg",
 ];
 
 async function setState(page, state) {
@@ -205,6 +212,9 @@ async function maxShift(page, before, selector) {
 }
 
 // ---------- checks ----------
+
+/** The measured --lu-grip contrast of every state, printed at the end. */
+const gripRatios = [];
 
 async function checkContrastAndScopes(page, state) {
   const label = `${state.look}/${state.theme}/${state.profile}`;
@@ -246,6 +256,8 @@ async function checkContrastAndScopes(page, state) {
         ring: Math.min(r("--lu-focus-ring", "--panel"), r("--lu-focus-ring", "--paper")),
         red: r("--red", "--red-bg"),
         solid: r("--solid-ink", "--solid"),
+        gripTint: r("--lu-grip", "--tint"),
+        gripPanel: r("--lu-grip", "--panel"),
         rimDelta,
         segDelta,
         topBg,
@@ -262,6 +274,9 @@ async function checkContrastAndScopes(page, state) {
   check(result.red >= 4.5, `contrast red chip ${label}`, result.red.toFixed(2));
   check(result.hover >= 3, `contrast control hover edge ${label}`, result.hover.toFixed(2));
   check(result.ring >= 3, `contrast focus ring ${label}`, result.ring.toFixed(2));
+  check(result.gripTint >= 3, `contrast resize grip on --tint ${label}`, result.gripTint.toFixed(2));
+  check(result.gripPanel >= 3, `contrast resize grip on --panel ${label}`, result.gripPanel.toFixed(2));
+  gripRatios.push({ ...state, tint: result.gripTint, panel: result.gripPanel });
   check(result.rimDelta <= 1, `control rim equals --hair2 ${label}`, `max channel delta ${result.rimDelta.toFixed(2)}`);
   check(
     result.segDelta <= 1,
@@ -785,6 +800,419 @@ async function checkStability(page, label) {
   check(shift <= SHIFT_LIMIT, `toolbar stable ${label}`, `${shift}px`);
 }
 
+// ---------- environment badge, live draft and data table ----------
+
+// Every badge as painted: the page's own three tones and those in the ten nested scopes read at 4.5:1 or better, are
+// 20px tall with no border, and a badge that changes its tone keeps its box.
+async function checkEnvBadges(page, label) {
+  await go(page, "/library/chrome/env-badge");
+  const badges = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-specimen="env-badge"] .lu-env-badge')].map((el) => {
+      const style = getComputedStyle(el);
+      const before = window.__qa.rect(el);
+      const tone = el.getAttribute("data-tone");
+      let shift = 0;
+      for (const other of ["proto", "preview", "live"]) {
+        el.setAttribute("data-tone", other);
+        const now = window.__qa.rect(el);
+        for (const side of ["x", "y", "w", "h"]) shift = Math.max(shift, Math.abs(now[side] - before[side]));
+      }
+      el.setAttribute("data-tone", tone);
+      const [fg, bg] = [window.__qa.parse(style.color), window.__qa.parse(style.backgroundColor)];
+      const ratio = fg && bg && bg[3] === 1 ? window.__qa.ratio(fg, bg) : 0;
+      return { ratio, h: before.h, b: style.borderWidth, shift };
+    }),
+  );
+  check(badges.length >= 40, `environment badges present ${label}`, String(badges.length));
+  const worst = Math.min(...badges.map((b) => b.ratio));
+  check(worst >= 4.5, `contrast environment badges ${label}`, worst.toFixed(2));
+  check(
+    badges.every((b) => Math.abs(b.h - 20) <= 0.01 && b.b === "0px"),
+    `environment badges are 20px tall with no border ${label}`,
+  );
+  const shift = Math.max(...badges.map((b) => b.shift));
+  check(shift <= SHIFT_LIMIT, `environment badge keeps its box in every tone ${label}`, `${shift.toFixed(2)}px`);
+}
+
+// The live draft of both pickers: a half-typed date turns the border red at the same width, moves nothing and reports
+// itself; Enter settles a changed field without submitting the form around it, and submits an unchanged one.
+async function checkDrafts(page, label) {
+  for (const field of [
+    { id: "date-input", bad: "2026-02-3", good: "2026-02-03", start: "2026-12-21" },
+    { id: "month-input", bad: "2026-1", good: "2026-11", start: "2026-12" },
+  ]) {
+    const name = `${field.id} ${label}`;
+    await go(page, `/library/controls/${field.id}`);
+    await page.evaluate(() => window.__LEDGER_LAB__.resetKnobs());
+    const root = `[data-specimen="${field.id}"]`;
+    const input = page.locator(`${root} .lu-date-input`);
+    const boxes = `${root} .lu-date, ${root} .lu-date-input, ${root} .lu-btn, ${root} [data-sibling], ${root} .lab-readout`;
+    const read = () =>
+      page.evaluate((selector) => {
+        const wrap = document.querySelector(`${selector} .lu-date`);
+        const log = document.querySelector(`${selector} .lab-draft`);
+        const style = getComputedStyle(wrap);
+        const red = window.__qa.tokens(wrap, ["--red"])["--red"];
+        const line = window.__qa.parse(style.borderTopColor);
+        return {
+          draft: JSON.parse(log.dataset.draft),
+          calls: Number(log.dataset.draftCalls),
+          submits: Number(log.dataset.submits),
+          value: log.dataset.value,
+          text: wrap.querySelector("input").value,
+          bad: wrap.hasAttribute("data-invalid-draft"),
+          aria: wrap.querySelector("input").getAttribute("aria-invalid"),
+          red: !!line && [0, 1, 2].every((i) => Math.abs(line[i] - red[i]) <= 1),
+          border: style.borderTopWidth,
+          submit: !document.querySelector(`${selector} button[type="submit"]`).disabled,
+        };
+      }, root);
+    const is = (draft, text, valid, dirty) => draft.text === text && draft.valid === valid && draft.dirty === dirty;
+
+    const start = await read();
+    check(start.calls === 0 && start.value === field.start, `draft: silent at first ${name}`, JSON.stringify(start));
+    await input.click();
+    const before = await page.evaluate((s) => window.__qa.rects(s), boxes);
+    await input.fill(field.bad);
+    // The pointer still rests on the field: red has to win over the hover color.
+    await input.hover();
+    await page.waitForTimeout(200);
+    const bad = await read();
+    check(
+      is(bad.draft, field.bad, false, true) && bad.bad && bad.aria === "true" && !bad.submit,
+      `draft: a half-typed text is reported and marked ${name}`,
+      JSON.stringify(bad),
+    );
+    check(bad.red && bad.border === start.border, `draft: red border at the same width ${name}`, JSON.stringify(bad));
+    const shift = await maxShift(page, before, boxes);
+    check(shift <= SHIFT_LIMIT, `draft: marking it moves nothing ${name}`, `${shift.toFixed(2)}px`);
+
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(60);
+    const back = await read();
+    check(
+      back.text === field.start && is(back.draft, field.start, true, false) && !back.bad && back.submits === 0,
+      `draft: Enter reverts a bad text and does not submit ${name}`,
+      JSON.stringify(back),
+    );
+    await input.fill(field.good);
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(60);
+    const kept = await read();
+    check(
+      kept.value === field.good && is(kept.draft, field.good, true, false) && kept.submits === 0,
+      `draft: Enter commits a good text and does not submit ${name}`,
+      JSON.stringify(kept),
+    );
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(60);
+    check((await read()).submits === 1, `draft: Enter on an unchanged field submits ${name}`);
+    await input.fill(field.start);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(60);
+    const gone = await read();
+    check(
+      gone.value === field.good && gone.text === field.good && is(gone.draft, field.good, true, false),
+      `draft: Escape gives the text up ${name}`,
+      JSON.stringify(gone),
+    );
+  }
+}
+
+const TABLE = '[data-specimen="data-table"]';
+const TABLE_KEY = "ledger-lab-tbl:workloads";
+
+function readTable(page) {
+  return page.evaluate(
+    ({ root, key }) => {
+      const table = document.querySelector(`${root} table`);
+      const wrap = table.parentElement;
+      const heads = [...table.querySelectorAll("th")];
+      return {
+        shown: table.dataset.shown.split(" "),
+        cls: table.className,
+        room: wrap.clientWidth,
+        width: table.getBoundingClientRect().width,
+        scrolls: wrap.scrollWidth - wrap.clientWidth,
+        cols: Object.fromEntries(heads.map((th) => [th.dataset.luCol, th.getBoundingClientRect().width])),
+        sort: Object.fromEntries(heads.map((th) => [th.dataset.luCol, th.getAttribute("aria-sort")])),
+        reset: !document.querySelector(`${root} .lu-tbl-reset`).hasAttribute("data-hidden"),
+        stored: localStorage.getItem(key),
+      };
+    },
+    { root: TABLE, key: TABLE_KEY },
+  );
+}
+
+async function openTable(page, width = 960) {
+  await go(page, "/library/blocks/data-table");
+  await page.evaluate((w) => {
+    window.__LEDGER_LAB__.resetKnobs();
+    window.__LEDGER_LAB__.setKnobs("data-table", { width: w });
+  }, width);
+  const reset = page.locator(`${TABLE} .lu-tbl-reset:not([data-hidden])`);
+  if (await reset.count()) await reset.click();
+  // Past the pointer's hover and the button's fade.
+  await page.mouse.move(2, 2);
+  await page.waitForTimeout(220);
+}
+
+// Sorting every column all the way round, and the reset button coming and going, move nothing in either head.
+async function checkTableStability(page, label) {
+  await openTable(page);
+  const boxes = [
+    `${TABLE} th`,
+    `${TABLE} .lab-dt-label > :first-child`,
+    `${TABLE} .lu-sg`,
+    `${TABLE} .lu-grip`,
+    `${TABLE} .lu-tbl-reset-slot`,
+    `${TABLE} [data-dt-head] > *`,
+    `${TABLE} td.lu-num`,
+  ].join(", ");
+  const before = await page.evaluate((s) => window.__qa.rects(s), boxes);
+  let worst = 0;
+  for (const col of ["name", "spend", "updated"]) {
+    for (let i = 0; i < 3; i++) {
+      await page.locator(`${TABLE} th[data-lu-col="${col}"]`).click({ position: { x: 12, y: 10 } });
+      await page.waitForTimeout(170);
+      worst = Math.max(worst, await maxShift(page, before, boxes));
+    }
+  }
+  check(worst <= SHIFT_LIMIT, `sort glyph and reset button move nothing ${label}`, `${worst.toFixed(2)}px`);
+  check(!(await readTable(page)).reset, `three clicks on a head end where they began ${label}`);
+}
+
+// The data table by hand: columns drop in order and come back, a drag previews without saving and rolls back, the keys
+// resize, and the button in the pane's head resets the table in its body.
+async function checkDataTable(page, label) {
+  await openTable(page);
+  const start = await readTable(page);
+  const all = ["name", "spend", "change", "cap", "status", "updated", "note"];
+  check(start.shown.join() === all.join() && !start.reset, `table shows every column ${label}`, JSON.stringify(start));
+
+  // Narrower never shows more; what it shows fits, or the table says it scrolls.
+  let previous = all;
+  let ordered = true;
+  let fits = true;
+  let clipped = 0;
+  const seen = [];
+  for (const width of [880, 760, 640, 560, 480, 400, 320, 280]) {
+    await page.evaluate((w) => window.__LEDGER_LAB__.setKnobs("data-table", { width: w }), width);
+    await page.waitForTimeout(90);
+    const now = await readTable(page);
+    // Always the first few of the drawing order, which here is the order of the drops too.
+    ordered &&= now.shown.length <= previous.length && all.join().startsWith(now.shown.join());
+    fits &&= now.scrolls <= 1 || now.cls.includes("lu-tbl-unfit");
+    clipped = Math.max(
+      clipped,
+      await page.evaluate(
+        (root) =>
+          Math.max(
+            ...[...document.querySelectorAll(`${root} td.lu-num`)]
+              .filter((td) => td.getBoundingClientRect().width > 0)
+              .map((td) => td.scrollWidth - td.clientWidth),
+          ),
+        TABLE,
+      ),
+    );
+    previous = now.shown;
+    seen.push(now.shown.length);
+  }
+  check(ordered && new Set(seen).size >= 5, `table drops its columns in order ${label}`, seen.join(" "));
+  check(fits, `table never overflows its pane unannounced ${label}`);
+  check(clipped <= 1, `no figure is cut at any width ${label}`, `${clipped}px`);
+  await page.evaluate(() => window.__LEDGER_LAB__.setKnobs("data-table", { width: 960 }));
+  await page.waitForTimeout(90);
+  const wide = await readTable(page);
+  check(
+    wide.shown.join() === start.shown.join() && Math.abs(wide.cols.name - start.cols.name) <= SHIFT_LIMIT,
+    `table is back as it was at its first width ${label}`,
+    JSON.stringify(wide.cols),
+  );
+
+  // The grip's own width is what a drag adds to; the drag shows live and saves nothing until it ends.
+  const grip = page.locator(`${TABLE} th[data-lu-col="spend"] .lu-grip`);
+  const press = async (dx) => {
+    const box = await grip.boundingBox();
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx / 2, y, { steps: 3 });
+    await page.mouse.move(x + dx, y, { steps: 3 });
+    await page.waitForTimeout(60);
+  };
+  const near = (a, b) => Math.abs(a - b) <= 1.5;
+  await press(300);
+  const during = await readTable(page);
+  check(
+    near(during.cols.spend, start.cols.spend + 300) && during.stored === null && during.reset,
+    `a drag previews live and saves nothing ${label}`,
+    JSON.stringify(during),
+  );
+  check(during.shown.join() === all.join(), `no column drops during a drag ${label}`, during.shown.join());
+  await grip.dispatchEvent("pointercancel", { pointerId: 1, bubbles: true });
+  await page.waitForTimeout(60);
+  const cancelled = await readTable(page);
+  check(
+    worstOf(cancelled.cols, start.cols) <= SHIFT_LIMIT && cancelled.stored === null && !cancelled.reset,
+    `pointercancel puts the width back ${label}`,
+    JSON.stringify(cancelled),
+  );
+  await page.mouse.up();
+  await press(60);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await page.waitForTimeout(60);
+  const escaped = await readTable(page);
+  check(
+    worstOf(escaped.cols, start.cols) <= SHIFT_LIMIT && escaped.stored === null && escaped.sort.spend === "none",
+    `Escape puts the width back, and the release neither saves nor sorts ${label}`,
+    JSON.stringify(escaped),
+  );
+  await press(300);
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  const kept = await readTable(page);
+  check(
+    near(kept.cols.spend, start.cols.spend + 300) && kept.stored !== null && kept.sort.spend === "none",
+    `a drag saves its width when it ends, and does not sort ${label}`,
+    JSON.stringify(kept),
+  );
+  check(
+    kept.shown.includes("spend") && !kept.shown.includes("note"),
+    `the widened column pushes out another, not itself ${label}`,
+    kept.shown.join(),
+  );
+  // From the other pane: the head's button resets the table.
+  await page.locator(`${TABLE} [data-dt-head] .lu-tbl-reset`).click();
+  await page.waitForTimeout(220);
+  const reset = await readTable(page);
+  check(
+    worstOf(reset.cols, start.cols) <= SHIFT_LIMIT && reset.stored === null && !reset.reset,
+    `the pane head's button resets the table ${label}`,
+    JSON.stringify(reset),
+  );
+
+  // Keys: 8px a press, Home back to automatic, and none of them sorts.
+  await grip.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.waitForTimeout(160);
+  const keyed = await readTable(page);
+  const bar = await page.evaluate((root) => {
+    const el = document.querySelector(`${root} th[data-lu-col="spend"] .lu-grip`);
+    const style = getComputedStyle(el, "::after");
+    const head = window.__qa.parse(getComputedStyle(el.parentElement).backgroundColor);
+    const color = window.__qa.parse(style.backgroundColor);
+    return { opacity: style.opacity, ratio: color && head ? window.__qa.ratio(color, head) : 0, now: el.ariaValueNow };
+  }, TABLE);
+  check(
+    Math.abs(keyed.cols.spend - Math.round(start.cols.spend) - 16) <= 1 && near(Number(bar.now), keyed.cols.spend),
+    `arrow keys resize by 8px ${label}`,
+    JSON.stringify({ was: start.cols.spend, is: keyed.cols.spend, now: bar.now }),
+  );
+  check(bar.opacity === "1" && bar.ratio >= 3, `the focused grip shows its bar at 3:1 ${label}`, JSON.stringify(bar));
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Home");
+  await page.waitForTimeout(220);
+  const home = await readTable(page);
+  check(
+    worstOf(home.cols, start.cols) <= SHIFT_LIMIT && home.stored === null && home.sort.spend === "none",
+    `Home goes back to the automatic width, and no key sorts ${label}`,
+    JSON.stringify(home),
+  );
+  await page.keyboard.press("ArrowRight");
+  await grip.dblclick();
+  await page.waitForTimeout(220);
+  check((await readTable(page)).stored === null, `a double click goes back to the automatic width ${label}`);
+
+  // The head itself sorts from the keyboard, and the choice is there after a reload.
+  await page.locator(`${TABLE} th[data-lu-col="spend"]`).focus();
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(60);
+  const first = await page.locator(`${TABLE} tbody td`).first().textContent();
+  check(
+    (await readTable(page)).sort.spend === "descending" && first === "Mutation sweep",
+    `Enter on a head sorts, figures largest first ${label}`,
+    String(first),
+  );
+  await page.reload();
+  await page.locator(`${TABLE} table`).waitFor();
+  await page.waitForTimeout(260);
+  check((await readTable(page)).sort.spend === "descending", `the sort is there after a reload ${label}`);
+  await openTable(page);
+}
+
+function worstOf(a, b) {
+  return Math.max(...Object.keys(b).map((key) => Math.abs((a[key] ?? Number.POSITIVE_INFINITY) - b[key])));
+}
+
+// A host with the worst resets: a button reset guarded the way the skill says, and cells that are flex boxes. The kit's
+// button and badge look the same, a dropped column stays hidden, a shown cell keeps the host's display, and the table
+// still measures.
+async function checkHostileHost(page, label) {
+  await openTable(page);
+  const look = () =>
+    page.evaluate((root) => {
+      const el = document.querySelector(`${root} .lu-tbl-reset`);
+      const { color, font, padding, textDecorationLine, cursor } = getComputedStyle(el);
+      return JSON.stringify({ color, font, padding, textDecorationLine, cursor, ...window.__qa.rect(el) });
+    }, TABLE);
+  const calm = await look();
+  const clean = await readTable(page);
+  const host = await page.addStyleTag({
+    content:
+      'button:where(:not([class^="lu-"], [class*=" lu-"])) { all: unset } td { display: flex } ' +
+      ".lab-dt { min-width: 900px; table-layout: fixed; width: 100% }",
+  });
+  check((await look()) === calm, `host reset: the reset button is untouched ${label}`, await look());
+  const displays = () =>
+    page.evaluate((root) => {
+      const table = document.querySelector(`${root} table`);
+      const cells = [...table.querySelectorAll("tbody td")];
+      const hidden = cells.filter((td) => td.classList.contains("lu-tbl-col-hidden"));
+      const shown = cells.filter((td) => !td.classList.contains("lu-tbl-col-hidden"));
+      const of = (list) => [...new Set(list.map((td) => getComputedStyle(td).display))].join();
+      table.classList.add("lu-tbl-fit-measure");
+      const measuring = of(cells);
+      table.classList.remove("lu-tbl-fit-measure");
+      return { count: hidden.length, hidden: of(hidden), shown: of(shown), measuring };
+    }, TABLE);
+  await page.evaluate(() => window.__LEDGER_LAB__.setKnobs("data-table", { width: 400 }));
+  await page.waitForTimeout(120);
+  const narrow = await displays();
+  check(
+    narrow.count > 0 && narrow.hidden === "none" && narrow.shown === "flex",
+    `host td { display: flex }: dropped cells stay hidden, shown ones keep the host's display ${label}`,
+    JSON.stringify(narrow),
+  );
+  check(narrow.measuring === "flex", `host td { display: flex }: measuring brings every cell back as it is ${label}`);
+  // A new look measures again, now under the host's rules: true widths, not the 900px the host asks for.
+  const { profile } = await page.evaluate(() => window.__LEDGER_LAB__.getState());
+  for (const next of [profile === "compact" ? "expressive" : "compact", profile]) {
+    await setState(page, { profile: next });
+    await page.waitForTimeout(120);
+  }
+  const measured = await readTable(page);
+  check(
+    !measured.cls.includes("unmeasured") && measured.cols.spend > 0 && measured.cols.spend < 200,
+    `host rules: the table still measures ${label}`,
+    JSON.stringify(measured),
+  );
+  await host.evaluate((el) => el.remove());
+  for (const next of [profile === "compact" ? "expressive" : "compact", profile]) {
+    await setState(page, { profile: next });
+    await page.waitForTimeout(120);
+  }
+  await openTable(page);
+  const after = await readTable(page);
+  check(
+    worstOf(after.cols, clean.cols) <= SHIFT_LIMIT,
+    `the table is as before once the host rules are gone ${label}`,
+    JSON.stringify(after.cols),
+  );
+}
+
 // The first open of a date or month field moves focus into its calendar (not the frame before it is placed and shown).
 async function checkFirstOpenFocus(page, label) {
   for (const field of [
@@ -958,13 +1386,13 @@ async function checkTiling(page, label) {
   const least = await page.locator("[data-least]").getAttribute("data-least");
   check(/^\d+x\d+$/.test(least ?? ""), `tiling least size measured ${label}`, String(least));
   check(
-    (await page.locator(".lab-tl-toolbar .lab-tl-mode").isVisible()) &&
-      (await page.locator(".lab-tl-toolbar .lab-tl-mode").textContent()) === "Demo",
+    (await page.locator('.lab-tl-toolbar .lu-env-badge[data-tone="preview"]').isVisible()) &&
+      (await page.locator(".lab-tl-toolbar .lu-env-badge").textContent()) === "Demo",
     `tiling toolbar shows the Demo badge ${label}`,
   );
   // The Demo badge is solid amber, flat (no border), as Spendboard's Preview badge is.
   const demo = await page.evaluate(() => {
-    const style = getComputedStyle(document.querySelector(".lab-tl-toolbar .lab-tl-mode"));
+    const style = getComputedStyle(document.querySelector(".lab-tl-toolbar .lu-env-badge"));
     return {
       bg: style.backgroundColor,
       border: style.borderTopWidth,
@@ -1386,6 +1814,24 @@ async function checkPopups(page, browser, base) {
     rm.duration,
   );
   check(rm.gone, "reduced motion: popup unmounts with Escape");
+  await go(reduced, "/library/blocks/data-table");
+  const still = await reduced.evaluate(() =>
+    [
+      [".lu-sg", null],
+      [".lu-sg > svg", null],
+      [".lu-grip", "::after"],
+      [".lu-tbl-reset", null],
+    ].map(([selector, pseudo]) => getComputedStyle(document.querySelector(selector), pseudo).transitionDuration),
+  );
+  await go(reduced, "/library/chrome/env-badge");
+  still.push(
+    await reduced.evaluate(() => getComputedStyle(document.querySelector(".lu-env-badge")).transitionDuration),
+  );
+  check(
+    still.every((list) => list.split(",").every((d) => Number.parseFloat(d) === 0)),
+    "reduced motion: 0ms table and badge transitions",
+    still.join(" | "),
+  );
   await reduced.close();
 }
 
@@ -1449,8 +1895,11 @@ const DARK_SHOTS = [
   "tokens-matrix",
   "select-open",
   "date-open",
+  "date-draft",
   "look-menu-open",
   "search-open",
+  "env-badge",
+  "data-table",
   "charts",
   "tiling-dashboard",
   "skill",
@@ -1465,6 +1914,20 @@ async function screenshots(browser, base, errors) {
     { name: "look-profiles", path: "/library/foundations/look-profiles", state: { look: "s2-air" } },
     { name: "select-open", path: "/library/controls/select", open: '[data-specimen="select"] .lu-sel' },
     { name: "date-open", path: "/library/controls/date-input", open: '[data-specimen="date-input"] .lu-date-btn' },
+    // A digit too many: a draft that could not be committed.
+    {
+      name: "date-draft",
+      path: "/library/controls/date-input",
+      open: '[data-specimen="date-input"] .lu-date-input',
+      type: "9",
+    },
+    { name: "env-badge", path: "/library/chrome/env-badge" },
+    {
+      name: "data-table",
+      path: "/library/blocks/data-table",
+      ready: `${TABLE} table`,
+      click: `${TABLE} th[data-lu-col="spend"] .lab-dt-label`,
+    },
     { name: "look-menu-open", path: "/library/controls/look-menu", open: '[data-specimen="look-menu"] .lu-look-btn' },
     { name: "search-open", path: "/library/controls/select", open: ".lab-top .lab-search-btn", type: "se" },
     { name: "toolbar", path: "/library/explorations/toolbar-stability" },
@@ -1574,6 +2037,8 @@ try {
       await setState(page, state);
       await page.waitForTimeout(60);
       await checkContrastAndScopes(page, state);
+      await checkEnvBadges(page, `${state.look}/${state.theme}/${state.profile}`);
+      await checkTableStability(page, `${state.look}/${state.theme}/${state.profile}`);
     }
     const stabilityStates =
       MODE === "full"
@@ -1603,6 +2068,19 @@ try {
     await setState(page, { look: "s2-air", theme: "dark", profile: "expressive" });
     await checkFirstOpenFocus(page, "dark");
     await checkDarkCheckbox(page);
+    for (const state of [
+      { look: "s2-paper", theme: "light", profile: "compact" },
+      { look: "s2-air", theme: "dark", profile: "expressive" },
+      { look: "s2-ink", theme: "light", profile: "expressive" },
+    ]) {
+      const label = `${state.look}/${state.theme}/${state.profile}`;
+      // A fresh page: the pickers' readouts count from their first render.
+      await page.goto(`${base}/library/controls/select`);
+      await setState(page, state);
+      await checkDrafts(page, label);
+      await checkDataTable(page, label);
+      await checkHostileHost(page, label);
+    }
     await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
     await checkSearch(page, "light");
     await setState(page, { look: "s2-ice", theme: "dark", profile: "expressive" });
@@ -1632,6 +2110,9 @@ try {
   check(errors.length === 0, "no console or page errors", errors.slice(0, 5).join(" | "));
   console.log(`qa: ${passes.length} passed, ${failures.length} failed (${MODE})`);
   for (const f of failures) console.log(`  FAIL ${f}`);
+  for (const g of gripRatios.filter((r) => r.profile === "compact")) {
+    console.log(`  --lu-grip ${g.look} ${g.theme}: ${g.tint.toFixed(2)} on --tint, ${g.panel.toFixed(2)} on --panel`);
+  }
   console.log(`qa: ${shots.length} screenshots in ${OUT}`);
 } finally {
   await browser?.close();
