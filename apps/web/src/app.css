@@ -744,6 +744,206 @@ a.lab-card-title:hover {
   border-radius: var(--r-panel);
 }
 
+/* ---------- live draft readouts ---------- */
+
+/* Fixed columns: a longer draft never moves the readout beside it. */
+.lab-draft {
+  display: grid;
+  grid-template-columns: repeat(4, 150px);
+  gap: 8px 16px;
+  max-width: 100%;
+}
+
+.lab-draft .lu-mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- environment badge ---------- */
+
+.lab-env {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.lab-env .lab-demo-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}
+
+.lab-env-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--hair2);
+  border-radius: var(--r-panel);
+  background: var(--paper);
+}
+
+/* Light on the left, Dim on the right. */
+.lab-env-scopes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.lab-env-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--hair2);
+  border-radius: var(--r-panel);
+}
+
+.lab-env-set {
+  display: inline-flex;
+  gap: 6px;
+}
+
+/* ---------- data table ---------- */
+
+.lab-dt-width input {
+  width: clamp(120px, 24vw, 260px);
+  margin: 0;
+  accent-color: var(--ink2);
+  cursor: pointer;
+}
+
+.lab-dt-width input:focus-visible {
+  outline: 2px solid var(--lu-focus-ring);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.lab-dt-width output {
+  min-width: 5ch;
+  text-align: right;
+}
+
+.lab-stack.lab-dt-stack {
+  align-items: stretch;
+}
+
+.lab-dt-pane {
+  overflow: hidden;
+}
+
+.lab-dt-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--ph-h);
+  padding: 0 10px;
+  border-bottom: 1px solid var(--hair);
+}
+
+.lab-dt-sum {
+  margin-left: auto;
+  color: var(--mute);
+  font-size: var(--fs-s);
+}
+
+.lab-dt-wrap {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.lab-dt {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--fs);
+}
+
+.lab-dt :is(th, td) {
+  height: 28px;
+  padding: 0 10px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--hair);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lab-dt th {
+  position: relative;
+  height: 24px;
+  background: var(--tint);
+  color: var(--mute);
+  font: var(--w-strong) var(--fs-xs) / 1 var(--sans);
+  letter-spacing: var(--lbl-ls);
+  text-transform: uppercase;
+  cursor: pointer;
+  user-select: none;
+  transition: color var(--lu-dur-fast) var(--lu-ease);
+}
+
+.lab-dt th:is(:hover, [aria-sort="ascending"], [aria-sort="descending"]) {
+  color: var(--ink);
+}
+
+.lab-dt th:focus-visible {
+  outline: 2px solid var(--lu-focus-ring);
+  outline-offset: -2px;
+}
+
+.lab-dt-label {
+  display: flex;
+  align-items: center;
+}
+
+/* Over figures the glyph stands before the words, so the words keep the figures' right edge. */
+.lab-dt th[data-figure] .lab-dt-label {
+  flex-direction: row-reverse;
+}
+
+.lab-dt th[data-figure] .lu-sg {
+  margin-inline: 0 3px;
+}
+
+.lab-dt td.lu-num {
+  text-align: right;
+}
+
+.lab-dt tbody tr {
+  transition: background-color var(--lu-dur-fast) var(--lu-ease);
+}
+
+.lab-dt tbody tr:hover {
+  background: var(--hover);
+}
+
+.lab-dt tfoot td {
+  border-bottom: 0;
+  color: var(--mute);
+  font-size: var(--fs-s);
+}
+
+.lab-dt-readouts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 6px 16px;
+  padding: 9px 10px;
+  border-top: 1px solid var(--hair);
+  background: var(--sub);
+}
+
+.lab-dt-readouts .lab-readout {
+  min-width: 0;
+}
+
+.lab-dt-readouts .lu-mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---------- prop table ---------- */
 
 .lab-table-wrap {
@@ -1249,6 +1449,15 @@ a.lab-card-title:hover {
 
   .lab-page {
     padding: 20px 16px 48px;
+  }
+
+  .lab-draft {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .lab-env-scopes {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .lab-page-head h1 {

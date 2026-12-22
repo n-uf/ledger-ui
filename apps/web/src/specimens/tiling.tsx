@@ -30,6 +30,7 @@ import {
   useTilingWorkspaceTabs,
   WORKSPACE_KEY_BINDINGS,
 } from "@n-uf/hypr-tiling";
+import { EnvBadge } from "@n-uf/ledger-ui/chrome";
 import { Checkbox, DateInput } from "@n-uf/ledger-ui/controls";
 import {
   createContext,
@@ -751,9 +752,9 @@ export function TilingDashboard(): ReactElement {
   return (
     <div className="lab-specimen lab-tl" data-tiling-dashboard="">
       <div className="lab-tl-toolbar" data-tl-toolbar="">
-        <span className="lab-tl-mode" title="Sample data — interactive showcase, nothing live">
+        <EnvBadge tone="preview" title="Sample data — interactive showcase, nothing live">
           Demo
-        </span>
+        </EnvBadge>
         <div className="lab-ws-strip" data-lab-ws-strip="">
           <div {...tablistRest} role="tablist" className="lab-ws-tabs" aria-label="Workspaces">
             {tabs.tabs.map((tab) => {

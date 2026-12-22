@@ -60,6 +60,13 @@ const PORTAL_PROP: LibraryProp = {
   does: "Where the popup mounts; scope attributes are mirrored either way.",
 };
 
+const DRAFT_PROP: LibraryProp = {
+  name: "onDraftChange",
+  values: "({ text, valid, dirty }) => void",
+  default: "—",
+  does: "The text while someone types, before it is committed. Never the same three twice in a row.",
+};
+
 export const LIBRARY_LAYERS: readonly LibraryLayer[] = [
   {
     id: "foundations",
@@ -182,6 +189,7 @@ export const LIBRARY_LAYERS: readonly LibraryLayer[] = [
           { name: "value / onChange", values: '"YYYY-MM-DD" | ""', default: "—", does: "Controlled value." },
           { name: "today", values: '"YYYY-MM-DD"', default: "local today", does: "The day marked as today." },
           { name: "allowClear", values: "boolean", default: "true", does: "Offers Clear, accepts empty." },
+          DRAFT_PROP,
           { name: "readOnly", values: "boolean", default: "false", does: "Shows, never changes." },
           SIZE_PROP,
           ...STATE_PROPS,
@@ -198,6 +206,7 @@ export const LIBRARY_LAYERS: readonly LibraryLayer[] = [
           { name: "value / onChange", values: '"YYYY-MM" | ""', default: "—", does: "Controlled value." },
           { name: "currentMonth", values: '"YYYY-MM"', default: "local month", does: "The month marked as current." },
           { name: "allowClear", values: "boolean", default: "true", does: "Offers Clear, accepts empty." },
+          DRAFT_PROP,
           SIZE_PROP,
           ...STATE_PROPS,
           ...ARIA_PROPS,
@@ -230,8 +239,84 @@ export const LIBRARY_LAYERS: readonly LibraryLayer[] = [
       },
     ],
   },
-  { id: "chrome", title: "Chrome", lede: "App shell, top bar and pane chrome. Phase 2.", parts: [] },
-  { id: "blocks", title: "Blocks", lede: "Tables, meters and ledger rows. Phase 2.", parts: [] },
+  {
+    id: "chrome",
+    title: "Chrome",
+    lede: "What frames an app rather than fills it. Its stylesheet is opt-in: styles.css does not include it.",
+    parts: [
+      {
+        id: "env-badge",
+        title: "Environment badge",
+        group: "Status",
+        lede: "The solid pill that says which environment a page shows: magenta, orange or green, the same in every look.",
+        code: 'import { EnvBadge } from "@n-uf/ledger-ui/chrome"; import "@n-uf/ledger-ui/chrome.css";',
+        props: [
+          { name: "tone", values: '"proto" | "preview" | "live"', default: "—", does: "Which of the three fills." },
+          { name: "children", values: "ReactNode", default: "the tone, upper case", does: "What it says." },
+          { name: "title", values: "string", default: "—", does: "A longer explanation on hover." },
+          ...ARIA_PROPS,
+        ],
+      },
+    ],
+  },
+  {
+    id: "blocks",
+    title: "Blocks",
+    lede: "The parts of dense data tables. The stylesheet is opt-in: styles.css does not include it.",
+    parts: [
+      {
+        id: "data-table",
+        title: "Data table",
+        group: "Tables",
+        lede: "Columns that drop in order as the pane narrows, sort in three clicks, resize by pointer or key, and reset.",
+        code: 'import { useTableControls, useTableFit } from "@n-uf/ledger-ui/blocks"; import "@n-uf/ledger-ui/blocks.css";',
+        props: [
+          {
+            name: "useTableFit: order / neverDrop",
+            values: "K[] / K[]",
+            default: "—",
+            does: "What can drop, the column kept longest first, and what never does.",
+          },
+          {
+            name: "useTableFit: nameCol / nameFloor / minNameFloor",
+            values: "K / px / px",
+            default: "— / 112 / nameFloor",
+            does: "The column that takes the rest; when others drop for it; when the table scrolls.",
+          },
+          {
+            name: "useTableFit: userWidths / activeResizeCol",
+            values: "widths / K | null",
+            default: "—",
+            does: "From useTableControls; no column comes or goes during a drag.",
+          },
+          {
+            name: "useTableFit: classPrefix / remeasureEvent",
+            values: "string / string | string[]",
+            default: '"lu" / —',
+            does: "An app's own classes beside the kit's; window events that measure again.",
+          },
+          {
+            name: "createTableStore",
+            values: "{ storagePrefix?, storage? }",
+            default: '"lu-tbl-v1:", localStorage',
+            does: "Sort and widths per table, in step across the page and its tabs.",
+          },
+          {
+            name: "ResizeGrip",
+            values: "currentWidth, minWidth, onPreview, onCommit, …",
+            default: "—",
+            does: "Drag, arrow keys (8px), Home, double click; Escape cancels a drag.",
+          },
+          {
+            name: "ResetColumnsButton: reserve",
+            values: "boolean",
+            default: "true",
+            does: "Holds its place while there is nothing to reset.",
+          },
+        ],
+      },
+    ],
+  },
   { id: "patterns", title: "Patterns", lede: "Whole screens composed from the layers below. Phase 3.", parts: [] },
 ];
 
