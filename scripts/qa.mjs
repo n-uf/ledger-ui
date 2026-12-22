@@ -360,9 +360,56 @@ async function checkNavGeometry(page, viewportLabel, narrow) {
     await page.getByRole("button", { name: "Close navigation" }).first().click();
     await page.waitForTimeout(320);
   } else {
-    check(g.navLeft >= g.mainRight - 1, `sidebar right of the content ${viewportLabel}`, `${g.navLeft} >= ${g.mainRight}`);
+    check(
+      g.navLeft >= g.mainRight - 1,
+      `sidebar right of the content ${viewportLabel}`,
+      `${g.navLeft} >= ${g.mainRight}`,
+    );
     const gap = g.inner - g.navRight;
     check(Math.abs(gap - 18) <= 1, `sidebar 18px from the right edge ${viewportLabel}`, `${gap.toFixed(2)}px`);
+    // The top bar reads left to right: Look + Theme, then the brand, then the search straight above the sidebar.
+    const t = await page.evaluate(() => {
+      const r = (s) => document.querySelector(s).getBoundingClientRect();
+      return {
+        look: r(".lab-top .lab-look-select"),
+        theme: r(".lab-top .lab-theme-btn"),
+        brand: r(".lab-top .lab-brand"),
+        search: r(".lab-top .lab-search-btn"),
+        nav: r(".lab-nav-wrap"),
+      };
+    });
+    check(
+      t.look.right <= t.theme.left + 1 && t.theme.right < t.brand.left,
+      `top bar: Look + Theme left of the brand ${viewportLabel}`,
+    );
+    check(t.brand.right < t.search.left, `top bar: brand left of the search ${viewportLabel}`);
+    const dl = Math.abs(t.search.left - t.nav.left);
+    const dr = Math.abs(t.search.right - t.nav.right);
+    const dw = Math.abs(t.search.width - t.nav.width);
+    check(
+      dl <= 1 && dr <= 1 && dw <= 1,
+      `search aligned above the sidebar ${viewportLabel}`,
+      `left ${dl.toFixed(2)} right ${dr.toFixed(2)} width ${dw.toFixed(2)}`,
+    );
+  }
+  if (narrow) {
+    const fit = await page.evaluate(() => {
+      const bar = document.querySelector(".lab-top");
+      const kids = [...bar.children].filter(
+        (el) => getComputedStyle(el).display !== "none" && el.getBoundingClientRect().width > 0,
+      );
+      return {
+        overflow: bar.scrollWidth - bar.clientWidth,
+        right: Math.max(...kids.map((el) => el.getBoundingClientRect().right)),
+        inner: innerWidth,
+        brandVisible: getComputedStyle(document.querySelector(".lab-brand")).display !== "none",
+      };
+    });
+    check(
+      fit.overflow <= 0 && fit.right <= fit.inner && fit.brandVisible,
+      `top bar fits without overflow, brand mark visible ${viewportLabel}`,
+      JSON.stringify(fit),
+    );
   }
 }
 

@@ -176,9 +176,7 @@ export function TokensMatrix(): ReactElement {
     >
       <div className="lab-matrix">
         {LOOK_IDS.map((look) =>
-          THEME_IDS.map((theme) => (
-            <MatrixCell key={`${look}/${theme}`} look={look} theme={theme} profile={profile} />
-          )),
+          THEME_IDS.map((theme) => <MatrixCell key={`${look}/${theme}`} look={look} theme={theme} profile={profile} />),
         )}
       </div>
     </Specimen>

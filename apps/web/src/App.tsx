@@ -64,7 +64,7 @@ function LookSelect(): ReactElement {
       aria-label="Look"
       size="sm"
       stableWidth
-      align="right"
+      align="left"
       className="lab-look-select"
       value={look}
       options={looks.map((meta) => ({ value: meta.id, label: meta.label }))}
@@ -358,15 +358,15 @@ export function App(): ReactElement {
   return (
     <div className="lu-shell lab" data-nav={navOpen ? "open" : "closed"}>
       <header className="lab-top">
+        <LookSelect />
+        <ThemeToggle />
+        <span className="lab-top-spacer" />
         <Link href="/library" className="lab-brand">
           <span className="lab-brand-mark" aria-hidden="true" />
           <span className="lab-brand-name">ledger-ui</span>
           <span className="lu-chip lab-brand-chip">Library</span>
         </Link>
         <LibrarySearch />
-        <span className="lab-top-spacer" />
-        <LookSelect />
-        <ThemeToggle />
         <button
           type="button"
           className="lu-btn lab-nav-toggle"

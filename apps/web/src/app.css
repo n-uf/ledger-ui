@@ -81,6 +81,7 @@ code {
   align-items: center;
   gap: 9px;
   min-width: 0;
+  margin-right: 4px;
   color: var(--ink);
   font: 650 15px / 1 var(--disp);
   letter-spacing: -0.015em;
@@ -112,14 +113,15 @@ code {
 
 /* ---------- top bar: search, look, theme ---------- */
 
-/* A fixed width: nothing it shows changes its box. */
+/* A fixed width: nothing it shows changes its box. On a desktop it is exactly the sidebar card's width, so it sits
+   directly above it, edge for edge. */
 .lab-search-btn {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  width: 196px;
+  width: var(--lab-nav-w);
   height: var(--lu-ctl-h);
-  margin: 0 0 0 6px;
+  margin: 0;
   padding: 0 4px 0 8px;
   border: var(--lu-ctl-bw) solid var(--lu-ctl-line);
   border-radius: var(--r-ctl);
@@ -1188,6 +1190,10 @@ a.lab-card-title:hover {
     display: inline-flex;
   }
 
+  .lab-search-btn {
+    width: 196px;
+  }
+
   .lab-nav-wrap {
     position: absolute;
     z-index: 20;
@@ -1261,6 +1267,10 @@ a.lab-card-title:hover {
 }
 
 @media (max-width: 560px) {
+  .lab-brand {
+    margin-right: 0;
+  }
+
   .lab-brand-name,
   .lab-brand-chip {
     display: none;
@@ -1314,12 +1324,8 @@ a.lab-card-title:hover {
   }
 }
 
-/* A phone: the nav button stands in for the brand mark, so the four controls fit with room to spare. */
+/* A phone: the brand shrinks to its mark (the name and chip are already hidden at 560px) beside the four controls. */
 @media (max-width: 420px) {
-  .lab-brand {
-    display: none;
-  }
-
   .lab-top {
     gap: 5px;
   }
