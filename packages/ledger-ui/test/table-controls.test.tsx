@@ -369,6 +369,102 @@ describe("the resize grip", () => {
     expect(heard).toHaveBeenCalledTimes(2);
   });
 
+  /** Only the header cell has a width: whatever else the grip might read is 0 wide. */
+  const drawnAt = (width: number): void => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return new DOMRect(0, 0, this.hasAttribute("data-head") ? width : 0, 20);
+    });
+  };
+  const heads: [string, (grip: ReactElement) => ReactElement][] = [
+    [
+      "a th",
+      (grip) => (
+        <table>
+          <thead>
+            <tr>
+              <th data-head="">
+                <span>{grip}</span>
+              </th>
+            </tr>
+          </thead>
+        </table>
+      ),
+    ],
+    [
+      "a columnheader",
+      (grip) => (
+        // biome-ignore lint/a11y/useSemanticElements: a CSS Grid table's head cell
+        // biome-ignore lint/a11y/useFocusableInteractive: it only holds the grip
+        <div role="columnheader" data-head="">
+          <span>{grip}</span>
+        </div>
+      ),
+    ],
+    ["a plain grid cell", (grip) => <div data-head="">{grip}</div>],
+  ];
+
+  it.each(heads)("without currentWidth it starts from the width %s is drawn at", (_, head) => {
+    const onPreview = vi.fn();
+    const onCommit = vi.fn();
+    render(
+      head(
+        <ResizeGrip
+          col="spend"
+          label="Spend"
+          minWidth={80}
+          onPreview={onPreview}
+          onCommit={onCommit}
+          onCancel={() => {}}
+          onReset={() => {}}
+        />,
+      ),
+    );
+    const grip = $(".lu-grip");
+    expect(grip.hasAttribute("aria-valuenow")).toBe(false);
+    drawnAt(200.4);
+    pointer("pointerdown", 500);
+    pointer("pointermove", 530);
+    pointer("pointerup", 530);
+    expect(onPreview.mock.calls).toEqual([[230]]);
+    expect(onCommit.mock.calls).toEqual([[230]]);
+    // Read again for each key.
+    drawnAt(230);
+    key(grip, "ArrowRight");
+    key(grip, "ArrowLeft");
+    expect(onCommit.mock.calls.slice(1)).toEqual([[238], [222]]);
+    // Not laid out: the least width stands in, and a step below it commits nothing.
+    drawnAt(0);
+    key(grip, "ArrowRight");
+    key(grip, "ArrowLeft");
+    expect(onCommit.mock.calls.slice(3)).toEqual([[88]]);
+    expect(grip.hasAttribute("aria-valuenow")).toBe(false);
+  });
+
+  it("a given currentWidth wins over the drawn one", () => {
+    const onCommit = vi.fn();
+    render(
+      <div data-head="">
+        <ResizeGrip
+          col="spend"
+          label="Spend"
+          currentWidth={120}
+          minWidth={80}
+          onPreview={() => {}}
+          onCommit={onCommit}
+          onCancel={() => {}}
+          onReset={() => {}}
+        />
+      </div>,
+    );
+    drawnAt(500);
+    pointer("pointerdown", 500);
+    pointer("pointermove", 530);
+    pointer("pointerup", 530);
+    key($(".lu-grip"), "ArrowRight");
+    expect(onCommit.mock.calls).toEqual([[150], [128]]);
+    expect($(".lu-grip").getAttribute("aria-valuenow")).toBe("120");
+  });
+
   it("is a named, focusable separator with its limits", () => {
     const props: ResizeGripProps<Col> = {
       col: "spend",
