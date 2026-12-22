@@ -8,15 +8,17 @@ pnpm monorepo: the library `@n-uf/ledger-ui` (`packages/ledger-ui`) and its show
   `./blocks`), so a later layer's dependencies never reach an app that uses an earlier one. Layers import one way:
   `dates ← foundations ← controls ← chrome ← blocks`. `./chrome` and `./blocks` need React alone: from `controls` they
   import only `parts.tsx`, which has no `react-dom` or `@n-uf/placement`.
+- `./chrome/tiling` is a leaf: the only code that names `@n-uf/hypr-tiling` (an optional peer, `>=26.12.13`), and nothing
+  else in the package imports it, `./chrome` and `./blocks` included. No other built file, `.d.ts` included, may name it.
 - Stylesheets are flat subpaths (`./tokens.css`, `./surfaces.css`, `./controls.css`, `./styles.css`, and the opt-in
-  `./chrome.css` and `./blocks.css`, which `styles.css` never includes). Each opens with the `@layer ledger.*` order line
+  `./chrome.css`, `./tiling.css` and `./blocks.css`, which `styles.css` never includes). Each opens with the `@layer ledger.*` order line
   and keeps every rule inside a `ledger.*` layer; classes are `.lu-*` only, with no `.s2-*` and no `--spent-col`.
 - `"@n-uf/source"` comes first in each entry of the root `exports` (live linking reads it) and is absent from
   `publishConfig.exports`, which replaces `exports` in the tarball.
 - No `.ts` or `.tsx` file imports `.css`. Apps import stylesheets themselves, so cascade order never depends on a bundler.
 - `./dates` is pure: no React, no DOM, no import from another layer.
-- Nothing in `packages/ledger-ui` imports or depends on `@n-uf/hypr-tiling`. The private showcase (`apps/web`) may,
-  pinned to an exact version.
+- No layout component (`<Tiles>`): an app keeps its own renderer, layouts and panes. The private showcase (`apps/web`)
+  pins `@n-uf/hypr-tiling` to an exact version.
 - Relative imports inside `src` name the real file (`./iso.ts`); the build rewrites them to `.js`.
 
 ## Versions and registries
