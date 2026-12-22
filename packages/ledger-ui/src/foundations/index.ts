@@ -14,5 +14,6 @@ export {
   type ThemeId,
   type ThemeMeta,
 } from "./look.ts";
+export { isVendorMarkId, VENDOR_MARK_IDS, VENDOR_SVG_PATHS, type VendorMarkId } from "./marks.ts";
 export { LookProvider, type LookProviderProps, type UseLookResult, useLook } from "./react.tsx";
 export { type CreateLookStoreOptions, createLookStore, type LookStore } from "./store.ts";
