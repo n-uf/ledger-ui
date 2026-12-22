@@ -522,23 +522,56 @@
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   min-height: 0;
 }
 
+/* The filters float on the bare paper, as in nuf jobs Metrics: no card, no fill, no rim. */
 .lab-tl-toolbar {
+  display: flex;
   flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
 }
 
-.lab-tl-meta {
-  color: var(--mute);
-  font-size: var(--fs-xs);
-  white-space: nowrap;
+.lab-tl-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .lab-tl-reset {
   margin-left: auto;
+  background: var(--panel);
+}
+
+/* An 18px status strip under the workspace, on the paper: the sizes on the left, the gestures on the right. */
+.lab-tl-status {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  height: 18px;
+  color: var(--mute);
+  font-size: var(--fs-xs);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.lab-tl-status-left,
+.lab-tl-status-right {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lab-tl-status-left {
+  letter-spacing: 0;
 }
 
 /* The workspace: whatever height is left under the toolbar, so the panes float on the paper and end with the sidebar. */
@@ -555,8 +588,8 @@
   overflow: hidden;
 }
 
-@media (max-width: 1020px) {
-  .lab-tl-meta {
+@media (max-width: 640px) {
+  .lab-tl-status-right {
     display: none;
   }
 }
@@ -591,45 +624,189 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--panel-line);
+  box-sizing: border-box;
+  border: var(--bw) solid var(--panel-line);
   border-radius: var(--r-panel);
   background: var(--panel);
   box-shadow: var(--panel-shadow);
   color: var(--ink);
+  outline: none;
   transition:
     border-color var(--lu-dur-fast) var(--lu-ease),
-    box-shadow var(--lu-dur-fast) var(--lu-ease);
+    box-shadow var(--lu-dur-fast) var(--lu-ease),
+    opacity var(--lu-dur-fast) var(--lu-ease);
 }
 
-.lab-tl-focus-frame {
-  border-color: var(--ink2);
+/* A mouse click keeps the pane's calm panel line; only keyboard focus draws a ring, inside the edge. */
+.lab-tl-pane:focus-visible {
+  outline: 2px solid var(--lu-focus-ring);
+  outline-offset: -2px;
 }
 
+/* A grouped pane sits inside the group's frame and tab strip: no card of its own, no title. */
+.lab-tl-grouped {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.lab-tl-grouped .lab-tl-title,
+.lab-tl-grouped .lab-tl-head-meta {
+  display: none;
+}
+
+/* Picked for grouping: a dashed inner edge, quiet but unmistakable. */
+.lab-tl-picked::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  z-index: 3;
+  border: 1px dashed var(--ink2);
+  border-radius: max(2px, calc(var(--r-panel) - 3px));
+  pointer-events: none;
+}
+
+.lab-tl-held {
+  cursor: grabbing;
+}
+
+/* One compact 26px row: the title on the left, a quiet summary on the right, the actions fading in over its end. */
 .lab-tl-head {
-  display: flex;
+  position: relative;
   flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 34px;
-  padding: 4px 6px 4px 10px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  padding: 0 10px;
   border-bottom: 1px solid var(--hair);
   background: var(--panel);
-  transition: background-color var(--lu-dur-fast) var(--lu-ease);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-.lab-tl-head-focused {
-  background: var(--hover);
+.lab-tl-held .lab-tl-head {
+  cursor: grabbing;
+}
+
+.lab-tl-collapsed .lab-tl-head {
+  height: var(--ph-h);
+  border-bottom-color: transparent;
+}
+
+.lab-tl-picked .lab-tl-head {
+  background: var(--tint);
+}
+
+.lab-tl-slot {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
 }
 
 .lab-tl-title {
+  flex: none;
+  max-width: 100%;
   overflow: hidden;
   color: var(--ink);
-  font: var(--w-strong) var(--fs-s) / 1 var(--sans);
+  font: var(--w-strong) var(--lu-lbl-fs) / 1 var(--sans);
   letter-spacing: var(--lu-lbl-ls);
   text-overflow: ellipsis;
-  text-transform: var(--lu-lbl-case);
+  text-transform: uppercase;
   white-space: nowrap;
+}
+
+.lab-tl-head-meta {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--mute);
+  font-size: var(--fs-xs);
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The actions: 20px icon buttons over the right end of the bar, shown on hover, focus, collapse, maximize or pick. */
+.lab-tl-btns {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+  padding: 0 5px 0 12px;
+  border-radius: 0 var(--r-panel) 0 0;
+  background: linear-gradient(to right, transparent, var(--panel) 10px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--lu-dur-fast) var(--lu-ease);
+}
+
+.lab-tl-picked .lab-tl-btns {
+  background: linear-gradient(to right, transparent, var(--tint) 10px);
+}
+
+.lab-tl-pane:hover .lab-tl-btns,
+.lab-tl-pane:focus-within .lab-tl-btns,
+.lab-tl-collapsed .lab-tl-btns,
+.lab-tl-maximized .lab-tl-btns,
+.lab-tl-picked .lab-tl-btns {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.lab-tl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--mute);
+  cursor: pointer;
+  transition:
+    background-color var(--lu-dur-fast) var(--lu-ease),
+    border-color var(--lu-dur-fast) var(--lu-ease),
+    color var(--lu-dur-fast) var(--lu-ease);
+}
+
+.lab-tl-btn:hover {
+  border-color: var(--hair2);
+  background: var(--tint);
+  color: var(--ink);
+}
+
+.lab-tl-btn:focus-visible {
+  outline: 2px solid var(--lu-focus-ring);
+  outline-offset: 1px;
+}
+
+.lab-tl-btn[aria-pressed="true"] {
+  border-color: var(--hair2);
+  background: var(--active);
+  color: var(--ink);
+}
+
+.lab-tl-btn[aria-disabled="true"],
+.lab-tl-btn[aria-disabled="true"]:hover {
+  border-color: transparent;
+  background: transparent;
+  color: var(--mute);
+  opacity: 0.45;
+  cursor: default;
+}
+
+.lab-tl-btn-group {
+  border-color: var(--hair2);
+  background: var(--tint);
+  color: var(--ink2);
 }
 
 .lab-tl-sub {
@@ -708,7 +885,7 @@
 .lab-tl-body {
   flex: 1 1 auto;
   min-height: 0;
-  padding: 10px 12px;
+  padding: 8px 10px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -789,6 +966,16 @@
   min-height: 0;
 }
 
+/* The plot sits in its own subtle box: paper inside the panel, a hairline rim. */
+.lab-chart-box {
+  box-sizing: border-box;
+  padding: 6px 8px 4px;
+  overflow: hidden;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+}
+
 .lab-vmark {
   flex: none;
   color: var(--ink2);
@@ -799,38 +986,76 @@
 .lab-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px 16px;
+  gap: 6px;
 }
 
+/* Four dense inner cards: label and bold figure on one line, two key/value rows under them. */
 .lab-kpi {
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
 }
 
-.lab-kpi .lu-lbl {
+.lab-kpi-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lab-kpi-top .lu-lbl {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .lab-kpi-value {
+  flex: none;
   color: var(--ink);
-  font: 600 20px / 1.1 var(--disp);
+  font: 700 calc(var(--fs) + 2px) / 1.1 var(--mono);
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
-  text-align: left;
 }
 
 .lab-kpi[data-tone="red"] .lab-kpi-value {
   color: var(--red);
 }
 
-.lab-kpi-note {
+.lab-kpi-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+}
+
+.lab-kpi-rows > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  line-height: 16px;
+}
+
+.lab-kpi-rows dt {
+  min-width: 0;
   overflow: hidden;
   color: var(--mute);
-  font-size: var(--fs-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.lab-kpi-rows dd {
+  flex: none;
+  margin: 0;
+  color: var(--ink2);
 }
 
 /* Pools pane */
@@ -857,17 +1082,22 @@
 
 .lab-ledger {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: var(--fs-s);
 }
 
 .lab-ledger th,
 .lab-ledger td {
-  height: 28px;
+  height: 24px;
   padding: 0 8px;
   border-bottom: 1px solid var(--hair);
   text-align: left;
   white-space: nowrap;
+}
+
+.lab-ledger tbody tr:last-child td {
+  border-bottom-color: transparent;
 }
 
 .lab-ledger th:first-child,
@@ -884,7 +1114,8 @@
   position: sticky;
   z-index: 1;
   top: 0;
-  background: var(--panel);
+  height: 24px;
+  background: var(--tint);
   color: var(--mute);
   font: var(--w-strong) var(--lu-lbl-fs) / 1 var(--sans);
   letter-spacing: var(--lu-lbl-ls);
@@ -969,19 +1200,29 @@
 .lab-activity {
   display: flex;
   flex-direction: column;
-  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* Dense single-line rows: dot, mono date, vendor mark, text, and the amount on the right. */
 .lab-activity li {
   display: grid;
-  grid-template-columns: 8px 46px 12px minmax(0, 1fr);
+  grid-template-columns: 8px 44px 12px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
-  min-height: 24px;
+  height: 22px;
+  border-bottom: 1px solid var(--hair);
   color: var(--ink2);
+  font-size: var(--fs-s);
+}
+
+.lab-activity li:last-child {
+  border-bottom-color: transparent;
+}
+
+.lab-activity-amount {
+  color: var(--ink);
 }
 
 .lab-activity-dot {

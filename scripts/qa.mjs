@@ -804,6 +804,31 @@ async function checkTiling(page, label) {
     titles.join(" | "),
   );
   await checkTilingFills(page, `${label} (checkTiling)`);
+  // Calm chrome: single-row title bars, and a clicked pane keeps its panel line (no black focus frame).
+  const heads = await page.evaluate(() => window.__qa.rects(".lab-tl-head").map((r) => r.h));
+  check(
+    heads.length === 5 && heads.every((h) => h <= 30),
+    `tiling pane title bars are one compact row (<= 30px) ${label}`,
+    heads.map((h) => h.toFixed(1)).join(","),
+  );
+  for (const id of ["activity", "ledger", "kpis"]) {
+    await page.locator(`.lab-tl-pane[data-pane="${id}"] .lab-tl-body`).click({ position: { x: 24, y: 6 } });
+    await page.waitForTimeout(220);
+    const border = await page.evaluate((paneId) => {
+      const pane = document.querySelector(`.lab-tl-pane[data-pane="${paneId}"]`);
+      const line = window.__qa.tokens(pane, ["--panel-line"])["--panel-line"];
+      const got = window.__qa.parse(getComputedStyle(pane).borderTopColor);
+      return { line, got, focused: document.activeElement === pane || pane.contains(document.activeElement) };
+    }, id);
+    const delta =
+      border.line && border.got
+        ? Math.max(
+            ...[0, 1, 2].map((i) => Math.abs(border.line[i] - border.got[i])),
+            Math.abs(border.line[3] - border.got[3]) * 255,
+          )
+        : 999;
+    check(delta <= 1, `tiling ${id} pane keeps its --panel-line border when clicked ${label}`, `${delta.toFixed(2)}`);
+  }
   const least = await page.locator("[data-least]").getAttribute("data-least");
   check(/^\d+x\d+$/.test(least ?? ""), `tiling least size measured ${label}`, String(least));
   const reset = page.getByRole("button", { name: "Reset layout" });
@@ -947,14 +972,15 @@ async function checkPopups(page, browser, base) {
   await reduced.close();
 }
 
-// The tiling dashboard fills the viewport under the top bar: .lab-main never scrolls, and on a desktop the toolbar and
-// the workspace line up with the sidebar card's top and bottom.
+// The tiling dashboard fills the viewport under the top bar: .lab-main never scrolls, and on a desktop the toolbar's top
+// and the bottom status strip line up with the sidebar card's top and bottom.
 async function checkTilingFills(page, label) {
   const m = await page.evaluate(() => {
     const main = document.querySelector(".lab-main");
     const rect = (s) => document.querySelector(s)?.getBoundingClientRect();
     const nav = rect(".lab-nav-wrap");
     const bar = rect(".lab-tl-toolbar");
+    const status = rect(".lab-tl-status");
     const frame = rect(".lab-tl-frame");
     const wide = innerWidth > 900;
     return {
@@ -962,15 +988,20 @@ async function checkTilingFills(page, label) {
       x: main.scrollWidth - main.clientWidth,
       wide,
       top: wide && nav && bar ? Math.abs(bar.top - nav.top) : 0,
-      bottom: wide && nav && frame ? Math.abs(frame.bottom - nav.bottom) : 0,
+      bottom: wide && nav && status ? Math.abs(status.bottom - nav.bottom) : 0,
+      statusH: status ? status.height : 0,
+      // The strip sits right under the workspace.
+      under: status && frame ? status.top - frame.bottom : 0,
       h1: document.querySelectorAll(".lab-page h1").length,
     };
   });
+  check(Math.abs(m.statusH - 18) <= 0.5, `tiling status strip is 18px ${label}`, `${m.statusH}px`);
+  check(m.under >= 0 && m.under <= 12, `tiling status strip sits under the workspace ${label}`, `${m.under}px`);
   check(m.y <= 1 && m.x <= 1, `tiling dashboard has no outer scroll ${label}`, JSON.stringify(m));
   check(m.h1 === 1, `tiling dashboard keeps its h1 ${label}`, String(m.h1));
   if (m.wide) {
     check(m.top <= 1, `tiling toolbar top lines up with the sidebar ${label}`, `${m.top.toFixed(2)}px`);
-    check(m.bottom <= 1, `tiling workspace bottom lines up with the sidebar ${label}`, `${m.bottom.toFixed(2)}px`);
+    check(m.bottom <= 1, `tiling status strip bottom lines up with the sidebar ${label}`, `${m.bottom.toFixed(2)}px`);
   }
 }
 
@@ -1052,6 +1083,8 @@ async function screenshots(browser, base, errors) {
     }
     if (vp.width < 900) {
       await page.goto(`${base}/library/controls/select`);
+      // Back to the base look: the look the last page set (Ice, dark) must not bleed into the drawer shot.
+      await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
       await page.getByRole("button", { name: "Open navigation" }).click();
       await page.waitForTimeout(260);
       const file = join(OUT, `${vp.name}-nav-open.png`);

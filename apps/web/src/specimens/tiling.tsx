@@ -11,6 +11,12 @@ import {
   type TilingGroupTabStripTheme,
   type TilingLayoutConfig,
   type TilingLayoutNode,
+  TilingDragHandle,
+  TilingPaneAction,
+  TilingPaneBody,
+  TilingPaneRoot,
+  TilingPaneTitleBarContent,
+  type TilingRenderTileProps,
   TilingRenderer,
   type TilingTheme,
   type TilingTile,
@@ -19,9 +25,11 @@ import {
 import { Checkbox, DateInput, Select } from "@n-uf/ledger-ui/controls";
 import { VENDOR_SVG_PATHS, type VendorMarkId } from "@n-uf/ledger-ui/foundations";
 import {
+  createContext,
   type ReactElement,
   type RefObject,
   useLayoutEffect,
+  useContext,
   useMemo,
   useRef,
   useState,
@@ -44,6 +52,7 @@ import {
   poolUsage,
   STATUS_LABEL,
   shortDate,
+  stateOf,
   WARN_PCT,
 } from "./ledger-data.ts";
 
@@ -93,7 +102,8 @@ const LEDGER_THEME: TilingTheme = {
   fold: { spine: "lab-tl-spine", spineEnabled: "lab-tl-spine-live" },
   resolvePaneAccentSurface: () => "",
   resolveAccentText: () => "lab-tl-accent",
-  resolveFocusFrame: () => "lab-tl-focus-frame",
+  // No frame on focus: every pane keeps its calm panel line, and only a keyboard focus ring shows (app CSS).
+  resolveFocusFrame: () => "",
   resolveTabActive: () => "lab-tl-tab-on",
 };
 
@@ -124,10 +134,14 @@ const STYLE_VARIABLES = tilingStyleVariables({
 
 // ---------- layout ----------
 
+/** A collapsed pane is its 26px title bar plus the pane's two 1px borders. */
+const COLLAPSED_PX = 28;
+
 const DESKTOP: TilingLayoutConfig = {
   gapPx: 6,
   handleSizePx: 6,
   minPaneSizePx: 96,
+  collapsedExtentPx: COLLAPSED_PX,
   fold: { minPanePx: { width: 260, height: 96 }, spineSizePx: 18 },
 };
 
@@ -135,6 +149,7 @@ const PHONE: TilingLayoutConfig = {
   gapPx: 4,
   handleSizePx: 4,
   minPaneSizePx: 96,
+  collapsedExtentPx: COLLAPSED_PX,
   fold: { minPanePx: { width: 280, height: 120 }, spineSizePx: 16 },
 };
 
@@ -162,12 +177,12 @@ const START: TilingLayoutNode = {
     kind: "split",
     id: "body",
     axis: "horizontal",
-    ratio: 0.58,
+    ratio: 0.56,
     first: {
       kind: "split",
       id: "left",
       axis: "vertical",
-      ratio: 0.55,
+      ratio: 0.56,
       first: { kind: "leaf", id: "curves", tileId: "curves" },
       second: { kind: "leaf", id: "pools", tileId: "pools" },
     },
@@ -175,7 +190,8 @@ const START: TilingLayoutNode = {
       kind: "split",
       id: "right",
       axis: "vertical",
-      ratio: 0.6,
+      // The ledger is the working table: about two thirds of the right column.
+      ratio: 0.68,
       first: { kind: "leaf", id: "ledger", tileId: "ledger" },
       second: { kind: "leaf", id: "activity", tileId: "activity" },
     },
@@ -184,22 +200,22 @@ const START: TilingLayoutNode = {
 
 /** What each pane would like, title bar included; the KPI strip keeps its height, the rest share the room. */
 const NATURAL: Readonly<Record<string, { width: number; height: number }>> = {
-  kpis: { width: 0, height: 124 },
+  kpis: { width: 0, height: 112 },
   curves: { width: 560, height: 300 },
   pools: { width: 420, height: 250 },
-  ledger: { width: 460, height: 300 },
-  activity: { width: 360, height: 170 },
+  ledger: { width: 460, height: 440 },
+  activity: { width: 360, height: 208 },
 };
 
 const MIN_BOX: Readonly<Record<string, { widthPx?: number; heightPx?: number }>> = {
-  kpis: { heightPx: 108 },
+  kpis: { heightPx: 96 },
   curves: { widthPx: 280, heightPx: 170 },
   pools: { widthPx: 260, heightPx: 150 },
   ledger: { widthPx: 280, heightPx: 150 },
 };
 
 /** On a phone the KPIs wrap to two rows: their strip asks for that much. */
-const PHONE_KPIS = { width: 0, height: 196 };
+const PHONE_KPIS = { width: 0, height: 190 };
 
 function fitted(size: { width: number; height: number }, config: TilingLayoutConfig, phone: boolean): TilingLayoutNode {
   return fitLayoutToContent(START, size, config, {
@@ -245,8 +261,9 @@ function VendorMark(props: { vendor: VendorMarkId; size?: number }): ReactElemen
   );
 }
 
-function Kpis(props: { filters: Filters }): ReactElement {
-  const { pools, days, end, estimates } = props.filters;
+/** The figures the KPI cards and every pane's header summary read, from the live filters. */
+function summarize(filters: Filters) {
+  const { pools, days, end, estimates } = filters;
   const chosen = POOLS.filter((p) => pools.includes(p.id));
   const usages = chosen.map((pool) => poolUsage(pool, end));
   // Without estimates, today's figure (an estimate until it posts) stays out of the totals.
@@ -254,34 +271,83 @@ function Kpis(props: { filters: Filters }): ReactElement {
   const spent = usages.reduce((sum, u) => sum + u.spent, 0) - today;
   const projected = usages.reduce((sum, u) => sum + u.projected, 0);
   const cap = chosen.reduce((sum, p) => sum + p.cap, 0);
-  const headroom = cap - projected;
   const window = dailyTotals(pools, days, end);
   const avg = window.reduce((sum, d) => sum + d.total, 0) / Math.max(1, window.length);
-  const hot = usages.filter((u) => u.projectedPct >= WARN_PCT).length;
+  const pace = cap > 0 ? (projected / cap) * 100 : 0;
+  return {
+    chosen,
+    spent,
+    projected,
+    cap,
+    headroom: cap - projected,
+    avg,
+    pace,
+    status: stateOf(pace),
+    over: usages.filter((u) => u.state === "over").length,
+    hot: usages.filter((u) => u.projectedPct >= WARN_PCT).length,
+  };
+}
+
+type Summary = ReturnType<typeof summarize>;
+
+function Kpis(props: { filters: Filters; summary: Summary }): ReactElement {
+  const { days, end, estimates } = props.filters;
+  const s = props.summary;
   const items = [
-    { id: "spent", label: "Spend, month to date", value: money(spent, 0), note: `${shortDate(dateAt(end))}` },
+    {
+      id: "spent",
+      label: "Spend MTD",
+      value: money(s.spent, 0),
+      rows: [
+        ["As of", shortDate(dateAt(end))],
+        ["Pools", `${s.chosen.length} / ${POOLS.length}`],
+      ],
+    },
     {
       id: "projected",
-      label: "Projected, month end",
-      value: estimates ? money(projected, 0) : "—",
-      note: estimates ? `of ${money(cap, 0)} cap` : "estimates off",
+      label: "Projected",
+      value: estimates ? money(s.projected, 0) : "—",
+      rows: [
+        ["Monthly cap", money(s.cap, 0)],
+        ["Cap pace", estimates ? `${s.pace.toFixed(1)}%` : "off"],
+      ],
     },
     {
       id: "headroom",
       label: "Headroom",
-      value: estimates ? money(headroom, 0) : "—",
-      note: estimates ? (headroom < 0 ? "over cap" : "left at this pace") : "estimates off",
-      tone: estimates && headroom < 0 ? "red" : undefined,
+      value: estimates ? money(s.headroom, 0) : "—",
+      tone: estimates && s.headroom < 0 ? "red" : undefined,
+      rows: [
+        ["Over cap", String(s.over)],
+        ["Status", estimates ? { calm: "Calm", watch: "Watch", over: "Over" }[s.status] : "off"],
+      ],
     },
-    { id: "avg", label: `Average a day, ${days}d`, value: money(avg), note: `${hot} of ${chosen.length} pools ≥ 80%` },
+    {
+      id: "avg",
+      label: "Avg a day",
+      value: money(s.avg),
+      rows: [
+        ["Window", `${days}d`],
+        ["≥ 80%", `${s.hot} of ${s.chosen.length}`],
+      ],
+    },
   ];
   return (
     <div className="lab-kpis">
       {items.map((item) => (
         <div key={item.id} className="lab-kpi" data-kpi={item.id} data-tone={item.tone}>
-          <span className="lu-lbl">{item.label}</span>
-          <span className="lab-kpi-value lu-num">{item.value}</span>
-          <span className="lab-kpi-note">{item.note}</span>
+          <div className="lab-kpi-top">
+            <span className="lu-lbl">{item.label}</span>
+            <span className="lab-kpi-value lu-num">{item.value}</span>
+          </div>
+          <dl className="lab-kpi-rows">
+            {item.rows.map(([key, value]) => (
+              <div key={key}>
+                <dt>{key}</dt>
+                <dd className="lu-num">{value}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       ))}
     </div>
@@ -292,12 +358,12 @@ function Curves(props: { filters: Filters }): ReactElement {
   const box = useRef<HTMLDivElement | null>(null);
   const { height } = useSize(box);
   return (
-    <div ref={box} className="lab-tl-fill">
+    <div ref={box} className="lab-tl-fill lab-chart-box">
       <CapTrendChart
         days={props.filters.days}
         visible={props.filters.pools}
         end={props.filters.end}
-        height={Math.max(110, height - 30)}
+        height={Math.max(96, height - 38)}
         label="Cap utilization by day"
       />
     </div>
@@ -332,13 +398,19 @@ const STATUS_TONE: Readonly<Record<LedgerStatus, string | undefined>> = {
   over: "red",
 };
 
+/** The ledger's rows under the filters, newest first as the data comes. */
+function filteredRows(filters: Filters): readonly LedgerRow[] {
+  const { pools, end, estimates } = filters;
+  return ledgerRows(end).filter(
+    (row) => (row.pool === null || pools.includes(row.pool)) && (estimates || row.status !== "estimate"),
+  );
+}
+
 function Ledger(props: { filters: Filters }): ReactElement {
   const { pools, end, estimates } = props.filters;
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "date", dir: -1 });
   const rows = useMemo(() => {
-    const all = ledgerRows(end).filter(
-      (row) => (row.pool === null || pools.includes(row.pool)) && (estimates || row.status !== "estimate"),
-    );
+    const all = filteredRows({ pools, days: 0, end, estimates });
     const value = (row: LedgerRow): string | number =>
       sort.key === "amount"
         ? row.amount
@@ -413,42 +485,58 @@ function Ledger(props: { filters: Filters }): ReactElement {
   );
 }
 
+interface ActivityEvent {
+  readonly id: string;
+  readonly date: string;
+  readonly vendor: VendorMarkId;
+  readonly text: string;
+  /** What the event is about: a posting's day, or the pool's projected month for a threshold crossing. */
+  readonly amount: number;
+  readonly tone?: string;
+}
+
+/** Threshold crossings and postings of the chosen pools over the last two weeks, newest first. */
+function activityEvents(pools: readonly PoolId[], end: number): readonly ActivityEvent[] {
+  const out: ActivityEvent[] = [];
+  for (let back = 0; back < 14 && out.length < 9; back++) {
+    const i = end - back;
+    for (const pool of POOLS.filter((p) => pools.includes(p.id))) {
+      const before = poolUsage(pool, i - 1).projectedPct;
+      const now = poolUsage(pool, i);
+      if (before < 100 && now.projectedPct >= 100)
+        out.push({
+          id: `${i}-${pool.id}-over`,
+          date: dateAt(i),
+          vendor: pool.vendor,
+          text: `${pool.label} pace crossed its cap`,
+          amount: now.projected,
+          tone: "red",
+        });
+      else if (before < WARN_PCT && now.projectedPct >= WARN_PCT)
+        out.push({
+          id: `${i}-${pool.id}-warn`,
+          date: dateAt(i),
+          vendor: pool.vendor,
+          text: `${pool.label} pace passed 80%`,
+          amount: now.projected,
+          tone: "orange",
+        });
+      else if (back % 4 === 0)
+        out.push({
+          id: `${i}-${pool.id}-post`,
+          date: dateAt(i),
+          vendor: pool.vendor,
+          text: `${pool.label} posted`,
+          amount: dailySpend(pool.id, i),
+        });
+    }
+  }
+  return out;
+}
+
 function Activity(props: { filters: Filters }): ReactElement {
   const { pools, end } = props.filters;
-  const events = useMemo(() => {
-    const out: { id: string; date: string; vendor: VendorMarkId; text: string; tone?: string }[] = [];
-    for (let back = 0; back < 14 && out.length < 9; back++) {
-      const i = end - back;
-      for (const pool of POOLS.filter((p) => pools.includes(p.id))) {
-        const before = poolUsage(pool, i - 1).projectedPct;
-        const now = poolUsage(pool, i).projectedPct;
-        if (before < 100 && now >= 100)
-          out.push({
-            id: `${i}-${pool.id}-over`,
-            date: dateAt(i),
-            vendor: pool.vendor,
-            text: `${pool.label} pace crossed its cap`,
-            tone: "red",
-          });
-        else if (before < WARN_PCT && now >= WARN_PCT)
-          out.push({
-            id: `${i}-${pool.id}-warn`,
-            date: dateAt(i),
-            vendor: pool.vendor,
-            text: `${pool.label} pace passed 80%`,
-            tone: "orange",
-          });
-        else if (back % 4 === 0)
-          out.push({
-            id: `${i}-${pool.id}-post`,
-            date: dateAt(i),
-            vendor: pool.vendor,
-            text: `${pool.label} posted ${money(dailySpend(pool.id, i))}`,
-          });
-      }
-    }
-    return out;
-  }, [pools, end]);
+  const events = useMemo(() => activityEvents(pools, end), [pools, end]);
   return (
     <ol className="lab-activity">
       {events.map((event) => (
@@ -457,11 +545,131 @@ function Activity(props: { filters: Filters }): ReactElement {
           <span className="lab-activity-date lu-mono">{shortDate(event.date)}</span>
           <VendorMark vendor={event.vendor} size={12} />
           <span className="lab-activity-text">{event.text}</span>
+          <span className="lab-activity-amount lu-num">{money(event.amount)}</span>
         </li>
       ))}
     </ol>
   );
 }
+
+// ---------- pane chrome: one calm 26px title bar per pane, its actions shown on hover or focus ----------
+
+/** Each pane's quiet summary on the right of its title bar, from the live filtered data. */
+const PaneMeta = createContext<Readonly<Record<string, string>>>({});
+
+function Glyph(props: { d: string }): ReactElement {
+  return (
+    <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
+      <path d={props.d} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+const GLYPH = {
+  pick: "M2.5 2.5h7v7h-7z",
+  picked: "M2.5 2.5h7v7h-7zM4.2 6.1 5.5 7.4 7.9 4.6",
+  group: "M1.8 1.8h3.4v3.4H1.8zM6.8 6.8h3.4v3.4H6.8zM5.2 3.5h1.3v3.3",
+  collapse: "M2.5 4.5 6 8l3.5-3.5",
+  expand: "M2.5 7.5 6 4l3.5 3.5",
+  maximize: "M2.2 5V2.2H5M7 2.2h2.8V5M9.8 7v2.8H7M5 9.8H2.2V7",
+  restore: "M4.5 1.8v2.7H1.8M7.5 1.8v2.7h2.7M7.5 10.2V7.5h2.7M4.5 10.2V7.5H1.8",
+} as const;
+
+function PaneActions(props: { args: TilingRenderTileProps; title: string }): ReactElement {
+  const { args, title } = props;
+  const grouped = Boolean(args.group);
+  const groupAction = args.isMultiSelected ? args.multiSelectionAction : null;
+  const canGroup = groupAction?.kind === "group" || groupAction?.kind === "add-to-group";
+  return (
+    <span className="lab-tl-btns">
+      {args.isMultiSelected && groupAction ? (
+        <TilingPaneAction
+          className="lab-tl-btn lab-tl-btn-group"
+          aria-disabled={canGroup ? undefined : true}
+          title={canGroup ? "Group the picked panes (Alt+G)" : "Several groups are picked; groups never merge"}
+          aria-label="Group the picked panes"
+          onClick={() => {
+            if (canGroup) args.onGroupMultiSelection(args.leafId);
+          }}
+        >
+          <Glyph d={GLYPH.group} />
+        </TilingPaneAction>
+      ) : null}
+      {args.isMultiSelectGroupingEnabled ? (
+        <TilingPaneAction
+          className="lab-tl-btn lab-tl-btn-pick"
+          title={args.isMultiSelected ? "Unpick" : "Pick for grouping (Alt+click)"}
+          aria-label={args.isMultiSelected ? `Unpick ${title}` : `Pick ${title} for grouping`}
+          aria-pressed={args.isMultiSelected}
+          onClick={() => args.onToggleMultiSelect()}
+        >
+          <Glyph d={args.isMultiSelected ? GLYPH.picked : GLYPH.pick} />
+        </TilingPaneAction>
+      ) : null}
+      {args.isCollapseEnabled && !grouped ? (
+        <TilingPaneAction
+          className="lab-tl-btn"
+          aria-disabled={args.canToggleCollapse ? undefined : true}
+          title={args.isCollapsed ? `Expand ${title}` : `Collapse ${title}`}
+          aria-label={args.isCollapsed ? `Expand ${title}` : `Collapse ${title}`}
+          aria-expanded={!args.isCollapsed}
+          onClick={() => {
+            if (args.canToggleCollapse) args.onToggleCollapse();
+          }}
+        >
+          <Glyph d={args.isCollapsed ? GLYPH.expand : GLYPH.collapse} />
+        </TilingPaneAction>
+      ) : null}
+      {args.isMaximizeEnabled ? (
+        <TilingPaneAction
+          className="lab-tl-btn"
+          title={args.isMaximized ? "Restore the layout (Esc)" : `Maximize ${title}`}
+          aria-label={args.isMaximized ? `Restore ${title}` : `Maximize ${title}`}
+          aria-pressed={args.isMaximized}
+          onClick={() => args.onToggleMaximize()}
+        >
+          <Glyph d={args.isMaximized ? GLYPH.restore : GLYPH.maximize} />
+        </TilingPaneAction>
+      ) : null}
+    </span>
+  );
+}
+
+/** One pane: its root, the drag-to-swap title bar (title left, summary right, actions on hover), and the body. */
+function Pane(props: { args: TilingRenderTileProps }): ReactElement {
+  const { args } = props;
+  const meta = useContext(PaneMeta)[args.tile.id];
+  const title = String(args.tile.title);
+  const cls = ["lab-tl-pane"];
+  if (args.group) cls.push("lab-tl-grouped");
+  if (args.isCollapsed) cls.push("lab-tl-collapsed");
+  if (args.isMaximized) cls.push("lab-tl-maximized");
+  if (args.isDragSource) cls.push("lab-tl-source", "lab-tl-held");
+  if (args.isDropTarget) cls.push("lab-tl-target");
+  if (args.isInvalidDrop) cls.push("lab-tl-invalid");
+  if (args.isMultiSelected) cls.push("lab-tl-picked");
+  return (
+    <TilingPaneRoot pane={args} className={cls.join(" ")} data-pane={args.tile.id}>
+      <TilingDragHandle
+        pane={args}
+        className="lu-panel-head lab-tl-head"
+        data-tile-handle={args.tile.id}
+        title="Drag title to swap"
+      >
+        <TilingPaneTitleBarContent className="lab-tl-slot">
+          <span className="lu-lbl lab-tl-title">{title}</span>
+          {meta ? <span className="lab-tl-head-meta lu-num">{meta}</span> : null}
+        </TilingPaneTitleBarContent>
+        <PaneActions args={args} title={title} />
+      </TilingDragHandle>
+      <TilingPaneBody pane={args} className="lab-tl-body">
+        {args.tile.content}
+      </TilingPaneBody>
+    </TilingPaneRoot>
+  );
+}
+
+const renderTile = (args: TilingRenderTileProps): ReactElement => <Pane args={args} />;
 
 // ---------- the exploration ----------
 
@@ -501,12 +709,21 @@ export function TilingDashboard(): ReactElement {
     estimates,
   };
 
+  const summary = summarize(filters);
+  const meta: Record<string, string> = {
+    kpis: `${money(summary.spent, 0)} MTD${estimates ? ` · ${money(summary.projected, 0)} proj` : ""}`,
+    curves: `${filters.days}d · % of cap`,
+    pools: `${money(summary.spent, 0)} / ${money(summary.cap, 0)}`,
+    ledger: `${filteredRows(filters).length} rows · sort`,
+    activity: `${activityEvents(filters.pools, end).length} events`,
+  };
+
   const tiles: TilingTile[] = [
     {
       id: "kpis",
       title: "KPIs",
       description: "Month to date, pace and headroom",
-      content: <Kpis filters={filters} />,
+      content: <Kpis filters={filters} summary={summary} />,
       minBBoxPx: MIN_BOX.kpis,
     },
     {
@@ -546,8 +763,7 @@ export function TilingDashboard(): ReactElement {
 
   return (
     <div className="lab-specimen lab-tl" data-tiling-dashboard="">
-      <div className="lab-toolbar lu-panel lab-tl-toolbar" data-tl-toolbar="">
-        <span className="lu-lbl">Filters</span>
+      <div className="lab-tl-toolbar" data-tl-toolbar="">
         <Select<PoolFilter>
           aria-label="Pool"
           size="sm"
@@ -555,7 +771,10 @@ export function TilingDashboard(): ReactElement {
           options={POOL_FILTER.map((o) => ({ value: o.value, label: o.label }))}
           onChange={setPoolFilter}
         />
-        <PeriodSwitch value={period} onChange={setPeriod} />
+        <span className="lab-tl-field">
+          <span className="lu-lbl">Window</span>
+          <PeriodSwitch value={period} onChange={setPeriod} />
+        </span>
         <DateInput
           aria-label="As of"
           size="sm"
@@ -565,17 +784,9 @@ export function TilingDashboard(): ReactElement {
           allowClear={false}
         />
         <Checkbox label="Estimates" checked={estimates} onChange={setEstimates} />
-        <span
-          className="lab-tl-meta lu-mono"
-          data-least={`${least.width}x${least.height}`}
-          title="Drag title bars to swap, drag gutters to resize, Alt-click + Alt+G to group"
-        >
-          min {least.width}×{least.height} · {size.width}×{size.height}
-        </span>
         <button
           type="button"
           className="lu-btn lab-tl-reset"
-          data-variant="ghost"
           disabled={!diverged}
           onClick={() => {
             const next = fitted(size, config, phone);
@@ -589,23 +800,35 @@ export function TilingDashboard(): ReactElement {
       </div>
       <div ref={frame} className="lab-tl-frame" style={STYLE_VARIABLES}>
         {start ? (
-          <TilingRenderer
-            layout={layout}
-            onLayoutChange={setLayout}
-            tiles={tiles}
-            config={config}
-            theme={LEDGER_THEME}
-            maximizedLeafId={maximized}
-            onMaximizedLeafChange={setMaximized}
-            interaction={{
-              // Collapse and maximize in each title bar; the pin and grow-toward controls stay off here.
-              paneTitleBarControls: { sizing: false, acquireSpace: false, collapse: true },
-              grouping: { enable: !phone, groupTabStrip: { theme: STRIP } },
-              // The pane tabs show only while one pane is maximized, to switch between them.
-              paneSwitching: { showTabStrip: "maximized", tabStrip: { theme: STRIP } },
-            }}
-          />
+          <PaneMeta.Provider value={meta}>
+            <TilingRenderer
+              layout={layout}
+              onLayoutChange={setLayout}
+              tiles={tiles}
+              config={config}
+              theme={LEDGER_THEME}
+              renderTile={renderTile}
+              maximizedLeafId={maximized}
+              onMaximizedLeafChange={setMaximized}
+              interaction={{
+                // Collapse and maximize in each title bar; the pin and grow-toward controls stay off here.
+                paneTitleBarControls: { sizing: false, acquireSpace: false, collapse: true },
+                grouping: { enable: !phone, groupTabStrip: { theme: STRIP } },
+                // The pane tabs show only while one pane is maximized, to switch between them.
+                paneSwitching: { showTabStrip: "maximized", tabStrip: { theme: STRIP } },
+              }}
+            />
+          </PaneMeta.Provider>
         ) : null}
+      </div>
+      <div className="lab-tl-status" data-tl-status="">
+        <span className="lab-tl-status-left lu-mono">
+          As of {shortDate(dateAt(end))} · {summary.chosen.length} pool{summary.chosen.length === 1 ? "" : "s"} ·{" "}
+          <span data-least={`${least.width}x${least.height}`}>
+            {least.width}×{least.height} min · {size.width}×{size.height}
+          </span>
+        </span>
+        <span className="lab-tl-status-right">Drag title to swap · Alt+G group · Esc restore</span>
       </div>
     </div>
   );
