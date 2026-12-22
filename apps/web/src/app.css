@@ -64,8 +64,7 @@ code {
   gap: 10px;
   height: var(--lab-top-h);
   padding: 0 max(18px, env(safe-area-inset-right, 0px)) 0 max(18px, env(safe-area-inset-left, 0px));
-  border-bottom: 1px solid var(--hair);
-  background: var(--panel);
+  background: transparent;
 }
 
 .lab-top > * {
@@ -124,7 +123,7 @@ code {
   padding: 0 4px 0 8px;
   border: var(--lu-ctl-bw) solid var(--lu-ctl-line);
   border-radius: var(--r-ctl);
-  background: var(--paper);
+  background: var(--panel);
   color: var(--mute);
   font: 400 var(--fs) / 1 var(--sans);
   cursor: pointer;
@@ -137,6 +136,7 @@ code {
 .lab-search-btn:hover,
 .lab-search-btn[data-state="open"] {
   border-color: var(--lu-ctl-line-hover);
+  background: var(--hover);
   color: var(--ink2);
 }
 
@@ -166,7 +166,7 @@ code {
   padding: 2px 5px;
   border: 1px solid var(--hair2);
   border-radius: max(3px, calc(var(--r-ctl) - 2px));
-  background: var(--panel);
+  background: var(--tint);
   color: var(--mute);
   font: 500 var(--fs-xs) / 12px var(--sans);
   letter-spacing: 0.02em;
@@ -255,7 +255,7 @@ code {
   padding: 2px 4px;
   border: 1px solid var(--hair2);
   border-radius: 4px;
-  background: var(--paper);
+  background: var(--tint);
   color: var(--mute);
   font: 500 10px / 12px var(--sans);
   text-align: center;
@@ -355,14 +355,20 @@ code {
   position: relative;
 }
 
+/* A floating panel card on bare paper, as nuf-ui draws a panel: its left edge lines up with the top bar's 18px. The
+   mobile drawer below drops the margin and the radius and fills the height. */
 .lab-nav-wrap {
   flex: none;
+  box-sizing: border-box;
   width: var(--lab-nav-w);
   min-height: 0;
+  margin: 0 0 12px max(18px, env(safe-area-inset-left, 0px));
   overflow: auto;
   overscroll-behavior: contain;
-  border-right: 1px solid var(--hair);
+  border: var(--bw) solid var(--panel-line);
+  border-radius: var(--r-panel);
   background: var(--panel);
+  box-shadow: var(--panel-shadow);
 }
 
 .lab-main {
@@ -1189,6 +1195,11 @@ a.lab-card-title:hover {
     bottom: 0;
     left: 0;
     width: min(300px, 86vw);
+    margin: 0;
+    border: 0;
+    border-right: 1px solid var(--panel-line);
+    border-radius: 0;
+    background: var(--panel);
     box-shadow: 0 12px 32px -8px var(--shadow);
     transform: translateX(-102%);
     visibility: hidden;

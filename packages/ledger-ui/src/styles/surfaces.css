@@ -128,6 +128,11 @@
     border-color: var(--lu-ctl-line-hover);
   }
 
+  /* A solid button keeps its fill on hover; every other variant takes the hover tint. */
+  .lu-btn:hover:not(:disabled):not([data-variant="solid"]) {
+    background: var(--hover);
+  }
+
   .lu-btn:focus-visible {
     outline: 2px solid var(--lu-focus-ring);
     outline-offset: 2px;

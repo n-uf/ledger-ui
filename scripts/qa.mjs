@@ -170,6 +170,8 @@ const TOKENS = [
   "--tint",
   "--hair2",
   "--lu-ctl-line",
+  "--lu-ctl-line-hover",
+  "--lu-solid-line",
   "--lu-focus-ring",
   "--red",
   "--red-bg",
@@ -227,13 +229,26 @@ async function checkContrastAndScopes(page, state) {
       const cellRatios = [...document.querySelectorAll("[data-ratios]")].map((el) =>
         JSON.parse(el.getAttribute("data-ratios")),
       );
+      // Color parity with nuf-ui and Spendboard: the control rim is --hair2, the segmented switch sits on --panel and
+      // the top bar paints nothing, so the warm --paper shows through.
+      const rim = rootT["--lu-ctl-line"];
+      const hair2 = rootT["--hair2"];
+      const rimDelta = rim && hair2 ? Math.max(...[0, 1, 2].map((i) => Math.abs(rim[i] - hair2[i]))) : 999;
+      const seg = document.querySelector(".lab-top .lu-seg");
+      const segBg = seg ? qa.parse(getComputedStyle(seg).backgroundColor) : null;
+      const panelT = rootT["--panel"];
+      const segDelta = segBg && panelT ? Math.max(...[0, 1, 2].map((i) => Math.abs(segBg[i] - panelT[i]))) : 999;
+      const topBg = getComputedStyle(document.querySelector(".lab-top")).backgroundColor;
       return {
         text: Math.min(r("--ink", "--panel"), r("--ink", "--paper")),
         mute: Math.min(r("--mute", "--panel"), r("--mute", "--paper")),
-        ctl: Math.min(r("--lu-ctl-line", "--panel"), r("--lu-ctl-line", "--paper"), r("--lu-ctl-line", "--tint")),
+        hover: Math.min(r("--lu-ctl-line-hover", "--panel"), r("--lu-ctl-line-hover", "--paper")),
         ring: Math.min(r("--lu-focus-ring", "--panel"), r("--lu-focus-ring", "--paper")),
         red: r("--red", "--red-bg"),
         solid: r("--solid-ink", "--solid"),
+        rimDelta,
+        segDelta,
+        topBg,
         delta,
         cells: cellRatios,
         scheme: getComputedStyle(document.documentElement).colorScheme,
@@ -245,12 +260,21 @@ async function checkContrastAndScopes(page, state) {
   check(result.mute >= 4.5, `contrast muted text ${label}`, result.mute.toFixed(2));
   check(result.solid >= 4.5, `contrast solid ${label}`, result.solid.toFixed(2));
   check(result.red >= 4.5, `contrast red chip ${label}`, result.red.toFixed(2));
-  check(result.ctl >= 3, `contrast control boundary ${label}`, result.ctl.toFixed(2));
+  check(result.hover >= 3, `contrast control hover edge ${label}`, result.hover.toFixed(2));
   check(result.ring >= 3, `contrast focus ring ${label}`, result.ring.toFixed(2));
+  check(result.rimDelta <= 1, `control rim equals --hair2 ${label}`, `max channel delta ${result.rimDelta.toFixed(2)}`);
+  check(
+    result.segDelta <= 1,
+    `segmented background equals --panel ${label}`,
+    `max channel delta ${result.segDelta.toFixed(2)}`,
+  );
+  check(result.topBg === "rgba(0, 0, 0, 0)", `top bar paints nothing ${label}`, result.topBg);
   check(result.delta <= 1, `nested scope fidelity ${label}`, `max channel delta ${result.delta.toFixed(2)}`);
   check(result.scheme === state.theme, `color-scheme ${label}`, result.scheme);
   const worstCell = Math.min(
-    ...result.cells.map((c) => Math.min(c.text / 4.5, c.mute / 4.5, c.ctl / 3, c.focus / 3, c.red / 4.5)),
+    ...result.cells.map((c) =>
+      Math.min(c.text / 4.5, c.mute / 4.5, c.hover / 3, c.focus / 3, c.red / 4.5, c.solid / 4.5, c.rim <= 1 ? 1 : 0),
+    ),
   );
   check(result.cells.length === 10 && worstCell >= 1, `matrix cells pass ${label}`, `${result.cells.length} cells`);
 }
@@ -597,7 +621,8 @@ async function checkFirstOpenFocus(page, label) {
   }
 }
 
-// A checked checkbox's border against what it sits on: at least 3:1 (WCAG 1.4.11) in every dark look.
+// A checked checkbox in every dark look: its border is the warm --lu-solid-line rim (--hair2, as nuf-ui draws it) and
+// its tick (--solid-ink) reads on the --solid fill at 4.5:1.
 async function checkDarkCheckbox(page) {
   await go(page, "/library/controls/checkbox");
   for (const look of LOOKS) {
@@ -607,20 +632,28 @@ async function checkDarkCheckbox(page) {
       const qa = window.__qa;
       const box = document.querySelector('[data-specimen="checkbox"] .lu-cb[data-state="checked"] .lu-cb-box');
       if (!box) return null;
-      let el = box.parentElement;
-      let bg = null;
-      while (el) {
-        const c = qa.parse(getComputedStyle(el).backgroundColor);
-        if (c && c[3] > 0.99) {
-          bg = c;
-          break;
-        }
-        el = el.parentElement;
-      }
+      const t = qa.tokens(document.body, ["--lu-solid-line", "--hair2"]);
       const line = qa.parse(getComputedStyle(box).borderTopColor);
-      return bg && line ? qa.ratio(line, bg) : 0;
+      const fill = qa.parse(getComputedStyle(box).backgroundColor);
+      const tick = qa.parse(getComputedStyle(box).color);
+      const gap = (a, b) => (a && b ? Math.max(...[0, 1, 2].map((i) => Math.abs(a[i] - b[i]))) : 999);
+      return {
+        solidLine: gap(line, t["--lu-solid-line"]),
+        hair2: gap(t["--lu-solid-line"], t["--hair2"]),
+        tick: fill && tick ? qa.ratio(tick, fill) : 0,
+      };
     });
-    check(result !== null && result >= 3, `dark checked checkbox border ${look}`, String(result?.toFixed?.(2)));
+    check(
+      result !== null && result.solidLine <= 1,
+      `dark checked checkbox border is --lu-solid-line ${look}`,
+      JSON.stringify(result),
+    );
+    check(result !== null && result.hair2 <= 1, `dark --lu-solid-line is --hair2 ${look}`, JSON.stringify(result));
+    check(
+      result !== null && result.tick >= 4.5,
+      `dark checkbox tick contrast ${look}`,
+      String(result?.tick?.toFixed?.(2)),
+    );
   }
   await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
 }

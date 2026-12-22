@@ -80,8 +80,9 @@
 
     /* Kit infrastructure. Control borders never follow --bw (a profile may set it to 0). */
     --lu-ctl-bw: 1px;
-    /* >= 3:1 against --panel, --paper and --tint in every look and theme (WCAG 1.4.11): --hair2 is decorative only. */
-    --lu-ctl-line: color-mix(in srgb, var(--mute) 85%, var(--panel));
+    /* The warm control rim, the same hairline nuf-ui and Spendboard draw around their buttons, selects and date fields.
+       Hover and focus carry the >= 3:1 contrast (--ink2). */
+    --lu-ctl-line: var(--hair2);
     --lu-ctl-line-hover: var(--ink2);
     --lu-ctl-bg: var(--panel);
     --lu-ctl-h: 26px;
@@ -92,7 +93,7 @@
     --lu-pop-shadow: 0 1px 2px color-mix(in srgb, var(--shadow) 45%, transparent), 0 12px 28px -10px var(--shadow);
     /*
      * The edge of every solid fill (a checked checkbox, the Segmented thumb, a solid button): the fill itself in light,
-     * where ink on paper already reads; a visible rim in dark, where the dim fill alone sits under 3:1 (WCAG 1.4.11).
+     * where ink on paper already reads; the warm quiet --hair2 rim in dark, as nuf-ui draws it.
      */
     --lu-solid-line: var(--solid);
     --lu-opt-hover: var(--focus);
@@ -287,7 +288,7 @@
     --shadow: rgba(0, 0, 0, 0.45);
     --log-bg: #1c1a16;
     --log-ink: #ebe5da;
-    --lu-solid-line: var(--mute2);
+    --lu-solid-line: var(--hair2);
   }
 
   :root[data-theme="dark"][data-look="s2-cool"],

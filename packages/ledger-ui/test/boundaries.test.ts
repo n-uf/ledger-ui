@@ -219,6 +219,31 @@ describe("stylesheets", () => {
     }
   });
 
+  it("keeps control rims and surfaces on the nuf-ui and Spendboard colors", () => {
+    const tokens = readFileSync(join(pkgDir, "src/styles/tokens.css"), "utf8");
+    const controls = readFileSync(join(pkgDir, "src/styles/controls.css"), "utf8");
+    const surfaces = readFileSync(join(pkgDir, "src/styles/surfaces.css"), "utf8");
+    // The warm hairline, not a charcoal outline: hover and focus carry the 3:1 contrast.
+    expect(tokens).toMatch(/--lu-ctl-line: var\(--hair2\);/);
+    expect(tokens).toMatch(/--lu-ctl-line-hover: var\(--ink2\);/);
+    expect(tokens).toMatch(/--lu-focus-ring: var\(--ink2\);/);
+    expect(tokens).toMatch(/\[data-ledger-scope\]\[data-theme="dark"\]\s*\{[^}]*--lu-solid-line: var\(--hair2\);/);
+    // Segmented sits on the control surface; every control takes the hover tint.
+    expect(/\.lu-seg \{[^}]*background: var\(--lu-ctl-bg\);/.test(controls)).toBe(true);
+    for (const selector of [
+      '.lu-seg-opt:hover:not(:disabled):not([data-state="on"])',
+      ".lu-sel:hover:not(:disabled)",
+      ".lu-look-btn:hover",
+    ]) {
+      const at = controls.indexOf(`${selector} {`);
+      expect(at, selector).toBeGreaterThan(-1);
+      expect(controls.slice(at, controls.indexOf("}", at)), selector).toContain("background: var(--hover);");
+    }
+    expect(surfaces).toMatch(
+      /\.lu-btn:hover:not\(:disabled\):not\(\[data-variant="solid"\]\) \{\s*background: var\(--hover\);/,
+    );
+  });
+
   it("declares the shared tokens and the kit's own once in the base block, with a dark red for every dark look", () => {
     const css = readFileSync(join(pkgDir, "src/styles/tokens.css"), "utf8");
     const base = /:root,\s*\[data-ledger-scope\]\s*\{([\s\S]*?)\n {2}\}/.exec(css)?.[1] ?? "";

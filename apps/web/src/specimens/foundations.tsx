@@ -24,9 +24,15 @@ const SWATCHES = ["--paper", "--panel", "--tint", "--hair2", "--lu-ctl-line", "-
 interface Ratios {
   readonly text: number;
   readonly mute: number;
-  readonly ctl: number;
+  /** --lu-ctl-line-hover on --panel and --paper: the interactive hover edge, at least 3:1. */
+  readonly hover: number;
+  /** --lu-focus-ring on --panel and --paper, at least 3:1. */
   readonly focus: number;
   readonly red: number;
+  /** --solid-ink on --solid, at least 4.5:1. */
+  readonly solid: number;
+  /** The widest RGB channel gap between --lu-ctl-line and --hair2: the rim is the warm hairline, at most 1. */
+  readonly rim: number;
 }
 
 /** The contrast figures a cell shows, measured from what the scope computes. */
@@ -37,10 +43,14 @@ export function measureScope(scope: Element): { ratios: Ratios; colors: Record<s
     "--panel",
     "--paper",
     "--tint",
+    "--hair2",
     "--lu-ctl-line",
+    "--lu-ctl-line-hover",
     "--lu-focus-ring",
     "--red",
     "--red-bg",
+    "--solid",
+    "--solid-ink",
     ...SWATCHES,
   ]);
   const get = (name: string): Rgba | null => t[name] ?? null;
@@ -48,12 +58,16 @@ export function measureScope(scope: Element): { ratios: Ratios; colors: Record<s
   const mute = get("--mute");
   const panel = get("--panel");
   const paper = get("--paper");
-  const tint = get("--tint");
+  const hair2 = get("--hair2");
   const ctl = get("--lu-ctl-line");
+  const hover = get("--lu-ctl-line-hover");
   const ring = get("--lu-focus-ring");
   const red = get("--red");
   const redBg = get("--red-bg");
-  if (!ink || !mute || !panel || !paper || !tint || !ctl || !ring || !red || !redBg) return null;
+  const solid = get("--solid");
+  const solidInk = get("--solid-ink");
+  if (!ink || !mute || !panel || !paper || !hair2 || !ctl || !hover || !ring || !red || !redBg || !solid || !solidInk)
+    return null;
   const colors: Record<string, string> = {};
   for (const name of SWATCHES) {
     const c = get(name);
@@ -63,9 +77,11 @@ export function measureScope(scope: Element): { ratios: Ratios; colors: Record<s
     ratios: {
       text: Math.min(contrast(ink, panel), contrast(ink, paper)),
       mute: Math.min(contrast(mute, panel), contrast(mute, paper)),
-      ctl: Math.min(contrast(ctl, panel), contrast(ctl, paper), contrast(ctl, tint)),
+      hover: Math.min(contrast(hover, panel), contrast(hover, paper)),
       focus: Math.min(contrast(ring, panel), contrast(ring, paper)),
       red: contrast(red, redBg),
+      solid: contrast(solidInk, solid),
+      rim: Math.max(...[0, 1, 2].map((i) => Math.abs((ctl[i] ?? 0) - (hair2[i] ?? 0)))),
     },
     colors,
   };
@@ -117,9 +133,18 @@ function MatrixCell(props: { look: LookId; theme: ThemeId; profile: LookProfileI
           <div className="lab-ratios" data-ratios={JSON.stringify(measured.ratios)}>
             <Ratio label="Text" value={measured.ratios.text} min={4.5} />
             <Ratio label="Mute" value={measured.ratios.mute} min={4.5} />
-            <Ratio label="Ctl" value={measured.ratios.ctl} min={3} />
+            <Ratio label="Hover" value={measured.ratios.hover} min={3} />
             <Ratio label="Ring" value={measured.ratios.focus} min={3} />
             <Ratio label="Red" value={measured.ratios.red} min={4.5} />
+            <Ratio label="Solid" value={measured.ratios.solid} min={4.5} />
+            <span
+              className="lab-ratio"
+              data-ok={measured.ratios.rim <= 1 ? "" : undefined}
+              title="--lu-ctl-line equals --hair2 (per-channel gap at most 1)"
+            >
+              <span className="lab-ratio-l">Rim Δ</span>
+              <span className="lu-mono">{measured.ratios.rim.toFixed(0)}</span>
+            </span>
           </div>
         ) : null}
       </Scope>

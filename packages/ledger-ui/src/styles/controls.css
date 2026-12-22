@@ -161,7 +161,7 @@
     padding: 2px;
     border: var(--lu-ctl-bw) solid var(--lu-ctl-line);
     border-radius: var(--r-ctl);
-    background: var(--tint);
+    background: var(--lu-ctl-bg);
     isolation: isolate;
     vertical-align: middle;
   }
@@ -219,7 +219,9 @@
     font: 500 var(--fs) / 1 var(--sans);
     white-space: nowrap;
     cursor: pointer;
-    transition: color var(--lu-dur-med) var(--lu-ease);
+    transition:
+      color var(--lu-dur-med) var(--lu-ease),
+      background-color var(--lu-dur-fast) var(--lu-ease);
   }
 
   .lu-seg[data-size="sm"] .lu-seg-opt {
@@ -232,6 +234,7 @@
   }
 
   .lu-seg-opt:hover:not(:disabled):not([data-state="on"]) {
+    background: var(--hover);
     color: var(--ink);
   }
 
@@ -277,7 +280,9 @@
     white-space: nowrap;
     cursor: pointer;
     vertical-align: middle;
-    transition: border-color var(--lu-dur-fast) var(--lu-ease);
+    transition:
+      border-color var(--lu-dur-fast) var(--lu-ease),
+      background-color var(--lu-dur-fast) var(--lu-ease);
   }
 
   .lu-sel[data-size="sm"] {
@@ -289,6 +294,10 @@
   .lu-sel:hover:not(:disabled),
   .lu-sel[data-state="open"] {
     border-color: var(--lu-ctl-line-hover);
+  }
+
+  .lu-sel:hover:not(:disabled) {
+    background: var(--hover);
   }
 
   .lu-sel[data-invalid] {
@@ -757,12 +766,18 @@
     white-space: nowrap;
     cursor: pointer;
     vertical-align: middle;
-    transition: border-color var(--lu-dur-fast) var(--lu-ease);
+    transition:
+      border-color var(--lu-dur-fast) var(--lu-ease),
+      background-color var(--lu-dur-fast) var(--lu-ease);
   }
 
   .lu-look-btn:hover,
   .lu-look-btn[data-state="open"] {
     border-color: var(--lu-ctl-line-hover);
+  }
+
+  .lu-look-btn:hover {
+    background: var(--hover);
   }
 
   .lu-look-btn:focus-visible {
