@@ -1,0 +1,207 @@
+@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks;
+
+/*
+ * @n-uf/ledger-ui blocks: the parts of a dense data table that fits its columns to the room it has. Opt-in: styles.css
+ * does not include it. How a table looks (rows, rules, type) stays with the app.
+ *
+ * The `!important` rules decide layout for a measurement or hide a dropped column. Inside a layer, `!important` wins over
+ * an app's unlayered rules, so a host `td { display: flex }` cannot bring a dropped column back or skew a measurement.
+ */
+
+@layer ledger.blocks {
+  /* ---------- useTableFit ---------- */
+
+  .lu-tbl {
+    width: 100%;
+    table-layout: fixed;
+  }
+
+  /*
+   * One rule hides every dropped column, whatever its cells are. It does not apply while measuring, so each cell then has
+   * its own display (table-cell, flex, subgrid) without the kit having to know it.
+   */
+  .lu-tbl:not(.lu-tbl-fit-measure) .lu-tbl-col-hidden {
+    display: none !important;
+  }
+
+  /* While measuring, for one synchronous layout that is never painted: every column as wide as its content. */
+  .lu-tbl.lu-tbl-fit-measure {
+    width: max-content !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    table-layout: auto !important;
+  }
+
+  .lu-tbl-fit-measure :is(col, th, td) {
+    width: auto !important;
+  }
+
+  .lu-tbl-fit-measure :is(th, td) {
+    max-width: none !important;
+    overflow: visible !important;
+  }
+
+  /* A cell across several columns (a note, a group's title) belongs to none of them: it keeps its place and asks for no room. */
+  .lu-tbl-fit-measure :is(th, td)[colspan]:not([colspan="1"]) {
+    max-width: 0 !important;
+    padding-inline: 0 !important;
+    overflow: hidden !important;
+  }
+
+  /* No measurement yet (a server's HTML, a hidden tab): natural widths, and the wrapper scrolls. No figure is cut. */
+  .lu-tbl-unfit.lu-tbl-unmeasured {
+    width: max-content;
+    min-width: 100%;
+    table-layout: auto;
+  }
+
+  .lu-tbl-unfit.lu-tbl-unmeasured col {
+    width: auto !important;
+  }
+
+  /* ---------- measureGridColLeast ---------- */
+
+  /* Every row of a CSS Grid table becomes a grid of its own with a content-wide column per cell. */
+  .lu-tbl-measuring .lu-tbl-measuring-row {
+    grid-template-columns: none !important;
+    grid-auto-columns: max-content !important;
+    grid-auto-flow: column !important;
+  }
+
+  /* ---------- SortGlyph ---------- */
+
+  .lu-sg {
+    display: inline-block;
+    flex: none;
+    box-sizing: border-box;
+    width: 8px;
+    height: 8px;
+    margin-inline-start: 3px;
+    color: var(--ink2);
+    line-height: 0;
+    vertical-align: baseline;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-sg > svg {
+    display: block;
+    width: 8px;
+    height: 8px;
+    transition: transform var(--lu-dur-med) var(--lu-ease);
+  }
+
+  .lu-sg[data-dir] {
+    opacity: 1;
+  }
+
+  .lu-sg[data-dir="desc"] > svg {
+    transform: rotate(180deg);
+  }
+
+  [aria-sort]:is(:hover, :focus-visible) .lu-sg:not([data-dir]) {
+    opacity: 0.55;
+  }
+
+  /* ---------- ResizeGrip ---------- */
+
+  /* An 8px strip to catch the pointer; the 2px bar in it shows on hover, on focus and while dragging. */
+  .lu-grip {
+    position: absolute;
+    z-index: 1;
+    inset-block: 0;
+    inset-inline-end: 0;
+    box-sizing: border-box;
+    width: 8px;
+    outline: none;
+    cursor: col-resize;
+    touch-action: none;
+    user-select: none;
+  }
+
+  .lu-grip::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: 2px;
+    background: var(--lu-grip);
+    opacity: 0;
+    transition: opacity var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-grip:hover::after,
+  .lu-grip:focus-visible::after,
+  .lu-grip[data-active]::after {
+    opacity: 1;
+  }
+
+  .lu-grip:focus-visible {
+    outline: 2px solid var(--lu-focus-ring);
+    outline-offset: -2px;
+  }
+
+  /* ---------- ResetColumnsButton ---------- */
+
+  .lu-tbl-reset,
+  .lu-tbl-reset-slot::before {
+    box-sizing: border-box;
+    padding: 2px 4px;
+    border: 0;
+    font: 500 var(--fs-s) / 1.2 var(--sans);
+    letter-spacing: normal;
+    text-transform: none;
+    white-space: nowrap;
+  }
+
+  .lu-tbl-reset {
+    flex: none;
+    margin: 0;
+    border-radius: var(--r-chip);
+    background: transparent;
+    color: var(--ink2);
+    text-decoration: underline;
+    text-decoration-color: var(--hair2);
+    text-underline-offset: 2px;
+    cursor: pointer;
+    transition:
+      opacity var(--lu-dur-med) var(--lu-ease),
+      visibility var(--lu-dur-med) var(--lu-ease),
+      color var(--lu-dur-fast) var(--lu-ease),
+      text-decoration-color var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-tbl-reset:hover {
+    color: var(--ink);
+    text-decoration-color: currentColor;
+  }
+
+  .lu-tbl-reset:focus-visible {
+    outline: 2px solid var(--lu-focus-ring);
+    outline-offset: 1px;
+  }
+
+  .lu-tbl-reset[data-hidden] {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* The slot is as wide as the button's words in the button's own type, whether the button shows or not. */
+  .lu-tbl-reset-slot {
+    display: inline-grid;
+    flex: none;
+    align-items: center;
+  }
+
+  .lu-tbl-reset-slot::before {
+    content: attr(data-label);
+    grid-area: 1 / 1;
+    visibility: hidden;
+  }
+
+  .lu-tbl-reset-slot > .lu-tbl-reset {
+    grid-area: 1 / 1;
+  }
+}
