@@ -972,7 +972,11 @@ async function checkTiling(page, label) {
     };
   });
   const demoWant = demo.theme === "dark" ? "rgb(239, 149, 82)" : "rgb(194, 65, 12)";
-  check(demo.bg === demoWant && demo.border === "0px", `Demo badge is solid amber with no border ${label}`, JSON.stringify(demo));
+  check(
+    demo.bg === demoWant && demo.border === "0px",
+    `Demo badge is solid amber with no border ${label}`,
+    JSON.stringify(demo),
+  );
   // An active pool toggle is a light --panel chip, not the heavy --solid fill.
   const toggleLook = await page.evaluate(() => {
     const on = document.querySelector('.lab-pool-toggle[aria-pressed="true"]');
@@ -981,7 +985,11 @@ async function checkTiling(page, label) {
     const same = (a, b) => !!a && !!b && [0, 1, 2].every((i) => Math.abs(a[i] - b[i]) <= 1);
     return { panel: same(bg, tokens["--panel"]), solid: same(bg, tokens["--solid"]) };
   });
-  check(toggleLook.panel && !toggleLook.solid, `active pool toggle uses the light --panel chip ${label}`, JSON.stringify(toggleLook));
+  check(
+    toggleLook.panel && !toggleLook.solid,
+    `active pool toggle uses the light --panel chip ${label}`,
+    JSON.stringify(toggleLook),
+  );
   // The Pools & 30d meters: the watch band is a visible amber tint and the over band a red hatch, inside the clipped bands.
   const bands = await page.evaluate(() => {
     const out = [];
@@ -1143,7 +1151,9 @@ async function checkTilingWorkspaces(page, reset, label) {
         return {
           grid: plot.querySelectorAll(".lab-dsc-grid line").length,
           ticks: [...plot.querySelectorAll(".lab-dsc-axis text")].map((t) => t.textContent),
-          avg: !!plot.querySelector(".lab-dsc-avg line") && /^Avg \$/.test(plot.querySelector(".lab-dsc-avg text")?.textContent ?? ""),
+          avg:
+            !!plot.querySelector(".lab-dsc-avg line") &&
+            /^Avg \$/.test(plot.querySelector(".lab-dsc-avg text")?.textContent ?? ""),
           bars,
           maxBar: Math.max(...widths),
           scrub: plot.getAttribute("role"),
@@ -1176,7 +1186,11 @@ async function checkTilingWorkspaces(page, reset, label) {
           : null;
       });
       check(
-        !!wl && wl.rows >= 5 && Math.abs(wl.head - 24) <= 0.5 && wl.repos && /Peak day.*Median.*Weekday.*weekend/.test(wl.strip),
+        !!wl &&
+          wl.rows >= 5 &&
+          Math.abs(wl.head - 24) <= 0.5 &&
+          wl.repos &&
+          /Peak day.*Median.*Weekday.*weekend/.test(wl.strip),
         `Workload breakdown lists workloads with a summary strip ${label}`,
         JSON.stringify(wl),
       );
@@ -1224,7 +1238,11 @@ async function checkTilingWorkspaces(page, reset, label) {
           ? { rows: watch.querySelectorAll("tbody tr").length, head: head?.getBoundingClientRect().height }
           : null;
       });
-      check(!!forecast && forecast.rows > 0 && Math.abs(forecast.head - 24) <= 0.5, `Fleet watchlist lists items under a 24px header ${label}`, JSON.stringify(forecast));
+      check(
+        !!forecast && forecast.rows > 0 && Math.abs(forecast.head - 24) <= 0.5,
+        `Fleet watchlist lists items under a 24px header ${label}`,
+        JSON.stringify(forecast),
+      );
     }
     check(await reset.isDisabled(), `tiling reset stays off after switching to ${id} ${label}`);
   }
