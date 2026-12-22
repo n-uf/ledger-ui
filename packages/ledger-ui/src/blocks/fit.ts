@@ -199,13 +199,19 @@ export function measureGridColLeast(
   // Only what is added here is taken off again: another measurement may be under way, or the app may use the class.
   const marksContainer = !container.classList.contains(measureClass);
   const marksRows = rows.filter((row) => !row.classList.contains(MEASURING_ROW));
-  const transition = container.style.getPropertyValue("transition");
-  const transitionPriority = container.style.getPropertyPriority("transition");
+  // The rows are what `cssVar` sizes, and no measuring class is on them yet when the declared width is read.
+  const still = [container, ...rows, ...rows.map((row) => row.children[colIndex])]
+    .filter((el): el is HTMLElement => el !== undefined)
+    .map((el) => ({
+      el,
+      transition: el.style.getPropertyValue("transition"),
+      priority: el.style.getPropertyPriority("transition"),
+    }));
   let declared = 0;
   let natural = 0;
   try {
     // A width that is still on its way would be read as the one it is leaving.
-    container.style.setProperty("transition", "none", "important");
+    for (const { el } of still) el.style.setProperty("transition", "none", "important");
     if (custom) container.style.removeProperty(cssVar);
     declared = Math.ceil(head.getBoundingClientRect().width);
     container.classList.add(measureClass);
@@ -218,8 +224,12 @@ export function measureGridColLeast(
     for (const row of marksRows) row.classList.remove(MEASURING_ROW);
     if (marksContainer) container.classList.remove(measureClass);
     if (custom) container.style.setProperty(cssVar, custom, priority);
-    if (transition) container.style.setProperty("transition", transition, transitionPriority);
-    else container.style.removeProperty("transition");
+    // The put-back widths take hold while nothing can move, so the caller reads them at once too.
+    void container.offsetWidth;
+    for (const { el, transition, priority } of still) {
+      if (transition) el.style.setProperty("transition", transition, priority);
+      else el.style.removeProperty("transition");
+    }
   }
   if (natural <= 0) return Math.max(fallbackMin, declared);
   return Math.min(natural, GRID_LEAST_MAX, declared > 0 ? declared : natural);
