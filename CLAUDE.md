@@ -27,7 +27,7 @@ pnpm monorepo: the library `@n-uf/ledger-ui` (`packages/ledger-ui`) and its show
 
 ## Working here
 
-- Run heavy checks through `~/.claude/bin/heavy.sh`, one at a time.
+- Run full checks locally with `pnpm check` (build, types, lint, test, pack-smoke), one heavy run at a time.
 - Never use `git stash`: other sessions share the checkout.
 - Change source with an editor, not with `sed` or a scripted rewrite.
 - One logical change per commit.

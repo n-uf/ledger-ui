@@ -6,7 +6,7 @@ This package uses calendar-aligned versioning (`YY.M.R`), which cannot signal a 
 active development, and any release may include breaking changes. Read the per-release notes below before upgrading: the
 version number alone does not flag them.
 
-## 26.12.0 — unreleased
+## 26.12.0 — 2026-12-21
 
 First version.
 
