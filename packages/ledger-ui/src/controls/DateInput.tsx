@@ -41,12 +41,25 @@ import {
   cycleTab,
   stateAttributes,
 } from "./parts.tsx";
+import {
+  classifyPickerDraft,
+  type PickerDraftEvent,
+  type PickerDraftRules,
+  type PickerDraftState,
+  samePickerDraft,
+  stepPickerDraft,
+} from "./picker-draft.ts";
 import { usePopup } from "./popup.tsx";
 import type { PopupAlign } from "./popup-model.ts";
 
 interface PickerProps extends ControlAriaProps {
   value: string;
   onChange: (value: string) => void;
+  /**
+   * The text in the field as it changes, before it is committed: for a live hint, or a Submit that waits for a valid
+   * date. Called when the text, its validity or its dirtiness changes, never twice in a row with the same three.
+   */
+  onDraftChange?: (draft: PickerDraftState) => void;
   placeholder?: string;
   size?: ControlSize;
   align?: PopupAlign;
@@ -122,6 +135,7 @@ function Picker(props: PickerProps & { kind: Kind; mark: string }): ReactElement
     mark,
     value,
     onChange,
+    onDraftChange,
     size = "md",
     align = "left",
     allowClear = true,
@@ -141,13 +155,52 @@ function Picker(props: PickerProps & { kind: Kind; mark: string }): ReactElement
   const wrap = useRef<HTMLDivElement | null>(null);
   const input = useRef<HTMLInputElement | null>(null);
   const dialog = useRef<HTMLDivElement | null>(null);
-  const [draft, setDraft] = useState(value);
+  // `settled` counts the commits, so the render after one always checks what the owner made of it.
+  const [field, setField] = useState({ text: value, settled: 0 });
   const [open, setOpen] = useState(false);
   const [focus, setFocus] = useState(() => startFocus(kind, value, mark));
   const moveFocus = useRef(false);
   const locked = disabled || readOnly;
 
-  useEffect(() => setDraft(value), [value]);
+  const draftRules: PickerDraftRules = { value, allowClear, valid: rules.valid };
+  const draft = classifyPickerDraft(field.text, draftRules);
+  const badDraft = draft.dirty && !draft.valid;
+
+  const listener = useRef(onDraftChange);
+  useLayoutEffect(() => {
+    listener.current = onDraftChange;
+  });
+  const told = useRef<PickerDraftState>({ text: value, valid: true, dirty: false });
+  const tell = (next: PickerDraftState): void => {
+    if (samePickerDraft(told.current, next)) return;
+    told.current = next;
+    listener.current?.(next);
+  };
+
+  /** Runs one event through the draft machine; returns whether its key press must not reach a form. */
+  const dispatch = (event: PickerDraftEvent): boolean => {
+    const step = stepPickerDraft(draft, event, draftRules);
+    const typed = event.type === "type";
+    setField((was) => ({ text: step.state.text, settled: typed ? was.settled : was.settled + 1 }));
+    if (step.commit !== null) onChange(step.commit);
+    tell(step.state);
+    return step.preventDefault;
+  };
+
+  // A new value from outside, or the render after a commit: the field shows what the owner holds. An owner that turned
+  // the change down keeps its old value, and the field goes back to it before anything is painted.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs for a new value or a commit, not for every keystroke
+  useLayoutEffect(() => {
+    const { state } = stepPickerDraft(draft, { type: "sync" }, draftRules);
+    setField((was) => (was.text === state.text ? was : { ...was, text: state.text }));
+    tell(state);
+  }, [value, field.settled]);
+
+  // The same text can turn valid or invalid when the rule for a blank field changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: typing already reported itself
+  useEffect(() => {
+    if (draft.dirty) tell(draft);
+  }, [allowClear]);
 
   const popup = usePopup({
     open,
@@ -165,30 +218,21 @@ function Picker(props: PickerProps & { kind: Kind; mark: string }): ReactElement
     else if (ref) ref.current = el;
   };
 
-  const commit = (): void => {
-    const text = draft.trim();
-    if (text !== value && text === "" && allowClear) onChange("");
-    else if (text !== value && text !== "" && rules.valid(text)) onChange(text);
-    else setDraft(value);
-  };
-
   const openDialog = (): void => {
     if (locked) return;
-    setFocus(startFocus(kind, rules.valid(draft.trim()) ? draft.trim() : value, mark));
+    setFocus(startFocus(kind, rules.valid(draft.text) ? draft.text : value, mark));
     moveFocus.current = true;
     setOpen(true);
   };
 
   const pick = (next: string): void => {
     setOpen(false);
-    setDraft(next);
-    if (next !== value) onChange(next);
+    dispatch({ type: "pick", value: next });
     input.current?.focus({ preventScroll: true });
   };
 
   const clear = (): void => {
-    setDraft("");
-    if (value !== "") onChange("");
+    dispatch({ type: "clear" });
     setOpen(false);
     input.current?.focus({ preventScroll: true });
   };
@@ -241,6 +285,7 @@ function Picker(props: PickerProps & { kind: Kind; mark: string }): ReactElement
       className={cx("lu-date", className)}
       data-kind={kind}
       data-state={open ? "open" : "closed"}
+      data-invalid-draft={badDraft ? "" : undefined}
       {...stateAttributes({ disabled, dirty, invalid, size })}
     >
       <input
@@ -252,16 +297,19 @@ function Picker(props: PickerProps & { kind: Kind; mark: string }): ReactElement
         autoComplete="off"
         spellCheck={false}
         placeholder={placeholder}
-        value={draft}
+        value={field.text}
         disabled={disabled}
         readOnly={readOnly}
-        aria-invalid={invalid || undefined}
-        onChange={(event) => setDraft(event.currentTarget.value)}
-        onBlur={commit}
+        aria-invalid={invalid || badDraft || undefined}
+        // No date has a space in it: one that is typed or pasted around it never enters the field.
+        onChange={(event) => dispatch({ type: "type", text: event.currentTarget.value.trim() })}
+        onBlur={() => dispatch({ type: "commit", source: "blur" })}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
-            event.preventDefault();
-            commit();
+            // A dirty field settles first: an enclosing form must not submit the value from before this commit.
+            if (dispatch({ type: "commit", source: "enter" })) event.preventDefault();
+          } else if (event.key === "Escape") {
+            if (draft.dirty) dispatch({ type: "escape" });
           } else if (event.key === "ArrowDown" && event.altKey) {
             event.preventDefault();
             openDialog();
