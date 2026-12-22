@@ -160,6 +160,24 @@ describe("diffImages", () => {
     const got = diffImages(picture(4, 4), { ...picture(4, 4), height: 3, data: picture(4, 4).data.slice(0, 48) });
     assert.deepEqual([got.height, got.changedPixels, got.maxChannelDelta], [4, 4, 255]);
   });
+
+  it("leaves out the corner that neither of a wider and a taller image covers", () => {
+    const same = [9, 9, 9, 255];
+    const wide = { width: 2, height: 1, data: Uint8Array.from([...same, ...same]) };
+    const tall = { width: 1, height: 2, data: Uint8Array.from([...same, ...same]) };
+    for (const [a, b] of [
+      [wide, tall],
+      [tall, wide],
+    ]) {
+      const got = diffImages(a, b);
+      assert.deepEqual([got.width, got.height, got.changedPixels], [2, 2, 2]);
+      // Two of the three pixels there are.
+      assert.equal(got.changedPct, (2 / 3) * 100);
+      assert.deepEqual(pixelOf(got.heatmap, 1, 0), [255, 0, 255, 255]);
+      assert.deepEqual(pixelOf(got.heatmap, 0, 1), [255, 0, 255, 255]);
+      assert.deepEqual(pixelOf(got.heatmap, 1, 1), [255, 255, 255, 255]);
+    }
+  });
 });
 
 describe("two folders of shots", () => {
