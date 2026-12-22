@@ -20,7 +20,10 @@ export interface UseTableFitOptions<K extends string> {
   readonly userWidths?: Readonly<Partial<Record<K, number>>>;
   /** The column being dragged, e.g. `useTableControls(…).activeResizeCol`: no column comes or goes meanwhile. */
   readonly activeResizeCol?: K | null;
-  /** Also puts the app's own classes on the table: `<prefix>-x-<col>` and `<prefix>-unfit`. Default: `"lu"`. */
+  /**
+   * Also puts the app's own classes on the table: `<prefix>-x-<col>` for a dropped column, and `<prefix>-unfit` until the
+   * first measurement (never after it, even when the table scrolls sideways: that is `lu-tbl-unfit`). Default: `"lu"`.
+   */
   readonly classPrefix?: string;
   /** Measures again when it changes: the row count, or anything else that stands for what the cells hold. */
   readonly measureKey?: string | number;
@@ -169,7 +172,9 @@ export function useTableFit<K extends string>(options: UseTableFitOptions<K>): U
       "lu-tbl",
       ...prefixes.map((prefix) => droppedClasses(shown, hidden, prefix)),
       unfit && "lu-tbl-unfit",
-      unfit && classPrefix !== "lu" && `${classPrefix}-unfit`,
+      // Only until the first measurement: apps style this class as `table-layout: auto; col { width: auto !important }`,
+      // which on a measured table that scrolls would throw away every width, the user's included.
+      !fit && classPrefix !== "lu" && `${classPrefix}-unfit`,
       !fit && "lu-tbl-unmeasured",
     ),
     shown,
