@@ -806,8 +806,9 @@ async function checkStability(page, label) {
 // 20px tall with no border, and a badge that changes its tone keeps its box.
 async function checkEnvBadges(page, label) {
   await go(page, "/library/chrome/env-badge");
+  await page.evaluate(() => window.__LEDGER_LAB__.resetKnobs("env-badge"));
   const badges = await page.evaluate(() =>
-    [...document.querySelectorAll('[data-specimen="env-badge"] .lu-env-badge')].map((el) => {
+    [...document.querySelectorAll('[data-specimen="env-badge"] :not(.lab-env-room) > .lu-env-badge')].map((el) => {
       const style = getComputedStyle(el);
       const before = window.__qa.rect(el);
       const tone = el.getAttribute("data-tone");
@@ -832,6 +833,61 @@ async function checkEnvBadges(page, label) {
   );
   const shift = Math.max(...badges.map((b) => b.shift));
   check(shift <= SHIFT_LIMIT, `environment badge keeps its box in every tone ${label}`, `${shift.toFixed(2)}px`);
+
+  // The page's own controls, pressed: whatever the badge says, the words beside it and the controls stay where they are.
+  const still = ".lab-env-bar > strong, .lab-env-bar > .lab-muted, .lab-knobs .lu-seg-opt, .lab-knobs .lu-cb";
+  const start = await page.evaluate((s) => window.__qa.rects(s), still);
+  const words = await page.locator(".lab-env-bar > strong, .lab-env-bar > .lab-muted").allTextContents();
+  const own = page.locator(".lab-knobs").getByLabel("Own copy", { exact: true });
+  const said = [];
+  let moved = 0;
+  for (const copy of ["default", "own"]) {
+    if (copy === "own") await own.click();
+    for (const tone of ["Proto", "Preview", "Live"]) {
+      await page.locator('[aria-labelledby="env-tone"]').getByRole("radio", { name: tone, exact: true }).click();
+      await page.waitForTimeout(30);
+      said.push(await page.locator(".lab-env-slot > .lu-env-badge").textContent());
+      moved = Math.max(moved, await maxShift(page, start, still));
+    }
+  }
+  check(
+    words.join() === "Ledger,December 2026" && said.join() === "PROTO,PREVIEW,LIVE,Sketch,Fixture,Main",
+    `Tone and Own copy change the badge in the bar ${label}`,
+    `${words.join()} beside ${said.join()}`,
+  );
+  check(moved <= SHIFT_LIMIT, `Ledger and December 2026 stay put beside every badge ${label}`, `${moved.toFixed(2)}px`);
+  await page.evaluate(() => window.__LEDGER_LAB__.resetKnobs("env-badge"));
+}
+
+// The prop table on a phone: a block of labelled lines per prop, nothing to scroll sideways, every text wrapped in full.
+async function checkPhoneProps(page, label) {
+  await go(page, "/library/chrome/tiling-chrome");
+  const got = await page.evaluate(() => {
+    const wrap = document.querySelector(".lab-table-wrap");
+    const cells = [...wrap.querySelectorAll(".lab-props tbody td")];
+    const edge = wrap.getBoundingClientRect().right;
+    return {
+      cells: cells.length,
+      overflow: wrap.scrollWidth - wrap.clientWidth,
+      outside: cells.filter((td) => td.scrollWidth > td.clientWidth || td.getBoundingClientRect().right > edge).length,
+      nowrap: cells.filter((td) => getComputedStyle(td).whiteSpace !== "normal").length,
+      narrowest: Math.min(...cells.map((td) => td.getBoundingClientRect().width)),
+      // More than one line of text: 1.5 lines is past any rounding.
+      wrapped: cells.filter((td) => {
+        const range = document.createRange();
+        range.selectNodeContents(td);
+        return range.getBoundingClientRect().height > 1.5 * Number.parseFloat(getComputedStyle(td).fontSize) * 1.3;
+      }).length,
+      labels: [...new Set(cells.map((td) => getComputedStyle(td, "::before").content))].join(),
+    };
+  });
+  check(got.cells >= 32 && got.overflow <= 0, `prop table does not scroll sideways ${label}`, JSON.stringify(got));
+  check(
+    got.outside === 0 && got.nowrap === 0 && got.wrapped >= 4 && got.narrowest >= 280,
+    `prop cells wrap and stay whole ${label}`,
+    JSON.stringify(got),
+  );
+  check(got.labels === '"Prop","Values","Default","Does"', `prop cells name their column ${label}`, got.labels);
 }
 
 const CHROME = '[data-specimen="tiling-chrome"]';
@@ -2316,6 +2372,15 @@ try {
       await narrow.goto(`${base}/library/controls/segmented`);
       await checkTopBarStability(narrow, `${viewport.width}x${viewport.height}`);
       await checkNavGeometry(narrow, `${viewport.width}x${viewport.height}`, viewport.width < 900);
+      if (viewport.width < 640) {
+        for (const state of [
+          { look: "s2-paper", theme: "light", profile: "compact" },
+          { look: "s2-air", theme: "dark", profile: "expressive" },
+        ]) {
+          await setState(narrow, state);
+          await checkPhoneProps(narrow, `${viewport.width}x${viewport.height} ${state.look}/${state.profile}`);
+        }
+      }
       await narrow.close();
     }
     await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
