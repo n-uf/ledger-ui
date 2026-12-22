@@ -360,6 +360,12 @@ export const LIBRARY_LAYERS: readonly LibraryLayer[] = [
             does: "Drag, arrow keys (8px), Home, double click; Escape cancels a drag.",
           },
           {
+            name: "ResizeGrip: tableId",
+            values: "string",
+            default: "—",
+            does: "Names the table when onCancel is your own function; another table ends a drag.",
+          },
+          {
             name: "ResetColumnsButton: reserve",
             values: "boolean",
             default: "true",

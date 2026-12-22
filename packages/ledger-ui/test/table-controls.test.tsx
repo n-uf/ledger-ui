@@ -81,6 +81,32 @@ function Head({ col, kind }: { col: Col; kind?: SortKind }): ReactElement {
     </table>
   );
 }
+/** One mounted grip whose table and column can change. Its callbacks belong to the render they were made in. */
+function Moving(props: {
+  table: string;
+  col?: Col;
+  storageKey?: string;
+  /** `onCancel` as a new function on every render, which says nothing about its table. */
+  inline?: boolean;
+  /** Passes the grip its `tableId`. */
+  named?: boolean;
+}): ReactElement {
+  const { table, col = "spend", storageKey, inline, named } = props;
+  const own = useTableControls<Col>(table, { store, ...(storageKey === undefined ? {} : { storageKey }) });
+  return (
+    <ResizeGrip
+      col={col}
+      {...(named ? { tableId: table } : {})}
+      label={col}
+      currentWidth={own.widths[col] ?? 120}
+      minWidth={80}
+      onPreview={(w) => own.previewWidth(col, w)}
+      onCommit={(w) => own.commitWidth(col, w)}
+      onCancel={inline ? () => own.cancelPreview() : own.cancelPreview}
+      onReset={() => own.clearWidth(col)}
+    />
+  );
+}
 const Page = (props: { children?: ReactElement }): ReactElement => (
   <TableStoreProvider store={store}>
     <header>
@@ -185,6 +211,90 @@ describe("the resize grip", () => {
     key(document.body, "Escape");
     expect(outer).toHaveBeenCalledTimes(1);
     document.removeEventListener("keydown", outer);
+  });
+
+  const dragTo180 = (): void => {
+    pointer("pointerdown", 500);
+    pointer("pointermove", 560);
+  };
+  const active = () => $(".lu-grip").hasAttribute("data-active");
+
+  it("a grip given another table in mid-drag rolls the first back and gives the second nothing", () => {
+    const moves: [ReactElement, ReactElement][] = [
+      [<Moving key="1" table="A" />, <Moving key="1" table="B" />],
+      [<Moving key="2" table="A" inline named />, <Moving key="2" table="B" inline named />],
+    ];
+    for (const [from, to] of moves) {
+      render(from);
+      const grip = $(".lu-grip");
+      dragTo180();
+      expect(store.getSnapshot("A")).toMatchObject({ widths: { spend: 180 }, activeResizeCol: "spend" });
+      render(to);
+      expect($(".lu-grip")).toBe(grip);
+      expect(active()).toBe(false);
+      pointer("pointermove", 580);
+      pointer("pointerup", 580);
+      for (const id of ["A", "B"]) {
+        expect(store.getSnapshot(id), id).toMatchObject({ widths: {}, persistedWidths: {}, activeResizeCol: null });
+      }
+      // The grip works for the table it now stands for.
+      dragTo180();
+      pointer("pointerup", 560);
+      expect(store.getSnapshot("B").persistedWidths).toEqual({ spend: 180 });
+      expect(store.getSnapshot("A").persistedWidths).toEqual({});
+      act(() => store.resetColumns("B"));
+    }
+  });
+
+  it("the same table under another storage key is another table", () => {
+    render(<Moving table="A" storageKey="one" />);
+    dragTo180();
+    render(<Moving table="A" storageKey="two" />);
+    expect(active()).toBe(false);
+    pointer("pointerup", 560);
+    for (const storageKey of ["one", "two"]) {
+      expect(store.getSnapshot("A", storageKey)).toMatchObject({ persistedWidths: {}, activeResizeCol: null });
+    }
+  });
+
+  it("a grip given another column in mid-drag cancels the first one's preview", () => {
+    for (const inline of [false, true]) {
+      render(<Moving table="A" col="spend" inline={inline} />);
+      const cancelled = vi.spyOn(store, "cancelPreview");
+      dragTo180();
+      render(<Moving table="A" col="name" inline={inline} />);
+      expect(cancelled.mock.calls).toEqual([["A"]]);
+      expect(active()).toBe(false);
+      pointer("pointermove", 580);
+      pointer("pointerup", 580);
+      expect(store.getSnapshot("A")).toMatchObject({ widths: {}, persistedWidths: {}, activeResizeCol: null });
+      cancelled.mockRestore();
+    }
+  });
+
+  it("an inline onCancel on the same table does not end the drag, however often it renders", () => {
+    render(<Moving table="A" inline />);
+    const cancelled = vi.spyOn(store, "cancelPreview");
+    dragTo180();
+    render(<Moving table="A" inline />);
+    render(<Moving table="A" inline />);
+    expect(active()).toBe(true);
+    expect(cancelled).not.toHaveBeenCalled();
+    pointer("pointermove", 570);
+    pointer("pointerup", 570);
+    expect(store.getSnapshot("A").persistedWidths).toEqual({ spend: 190 });
+  });
+
+  it("another pointer that is cancelled or loses its capture does not end the drag", () => {
+    render(<Moving table="A" />);
+    dragTo180();
+    pointer("pointercancel", 0, { pointerId: 2 });
+    pointer("lostpointercapture", 0, { pointerId: 2 });
+    expect(active()).toBe(true);
+    expect(store.getSnapshot("A").widths).toEqual({ spend: 180 });
+    pointer("pointermove", 570);
+    pointer("pointerup", 570);
+    expect(store.getSnapshot("A").persistedWidths).toEqual({ spend: 190 });
   });
 
   it("the release after an Escape saves nothing", () => {
