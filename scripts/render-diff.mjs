@@ -188,19 +188,25 @@ const MAGENTA = [255, 0, 255, 255];
 const GAP = 8;
 
 /**
- * Compares two images pixel by pixel. A pixel only one of them has counts as changed. `heatmap` is null when nothing
- * changed, else the later image faded to gray with the changed pixels in magenta.
+ * Compares two images pixel by pixel. A pixel only one of them has counts as changed; a corner neither covers, when one is
+ * wider and the other taller, is no pixel at all, in `changedPct` too. `heatmap` is null when nothing changed, else the
+ * later image faded to gray with the changed pixels in magenta.
  */
 export function diffImages(before, after, tolerance = 0) {
   const width = Math.max(before.width, after.width);
   const height = Math.max(before.height, after.height);
   const changed = new Uint8Array(width * height);
+  let total = 0;
   let changedPixels = 0;
   let maxChannelDelta = 0;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
+      const inBefore = x < before.width && y < before.height;
+      const inAfter = x < after.width && y < after.height;
+      if (!inBefore && !inAfter) continue;
+      total++;
       let delta = 255;
-      if (x < before.width && y < before.height && x < after.width && y < after.height) {
+      if (inBefore && inAfter) {
         const p = (y * before.width + x) * 4;
         const q = (y * after.width + x) * 4;
         delta = 0;
@@ -213,7 +219,6 @@ export function diffImages(before, after, tolerance = 0) {
       }
     }
   }
-  const total = width * height;
   return {
     width,
     height,
