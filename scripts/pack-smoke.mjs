@@ -40,9 +40,39 @@ const EXPECTED = {
     "isLookId",
     "isLookProfileId",
     "isThemeId",
+    "isVendorMarkId",
     "useLook",
+    "VENDOR_MARK_IDS",
+    "VENDOR_SVG_PATHS",
+  ],
+  "./controls": [
+    "Checkbox",
+    "DateInput",
+    "LookMenu",
+    "MonthInput",
+    "Segmented",
+    "Select",
+    "VIEWPORT_MARGIN",
+    "findTypeaheadOptionIndex",
+    "hasOpenPopupFor",
+    "isInsidePopupFor",
+    "nextEnabledOptionIndex",
+    "nextSegmentedIndex",
+    "placePopupRect",
+    "resolveDateGridFocus",
+    "resolveMonthGridFocus",
+    "resolvePopupEscape",
+    "resolvePopupOutsidePointer",
+    "syncDateFocusToMonth",
+    "syncMonthFocusToYear",
+    "usePopup",
   ],
 };
+
+/** The stylesheets, each exported flat and shipped from dist/styles. */
+const STYLESHEETS = ["./tokens.css", "./surfaces.css", "./controls.css", "./styles.css"];
+const LAYER_LINE =
+  "@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks;";
 
 const CONSUMER_MJS = `
 import assert from "node:assert/strict";
@@ -59,6 +89,18 @@ const store = createLookStore({ lookKey: "smoke-look" });
 store.setLook("s2-ink");
 assert.deepEqual(store.getSnapshot(), { look: "s2-ink", theme: "light", profile: "compact" });
 await assert.rejects(import("${NAME}"), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
+const { VENDOR_SVG_PATHS } = await import("${NAME}/foundations");
+assert.deepEqual(Object.keys(VENDOR_SVG_PATHS), ["github", "blacksmith", "boat", "local"]);
+const controls = await import("${NAME}/controls");
+assert.equal(controls.resolvePopupEscape([{ id: "a", parentId: null, state: "open" }, { id: "b", parentId: "a", state: "open" }]), "b");
+assert.equal(controls.syncDateFocusToMonth("2026-01-31", 2026, 2), "2026-02-28");
+const { readFileSync } = await import("node:fs");
+const { fileURLToPath } = await import("node:url");
+for (const sheet of ${JSON.stringify(STYLESHEETS)}) {
+  const file = fileURLToPath(import.meta.resolve("${NAME}" + sheet.slice(1)));
+  assert.match(file, /dist\\/styles\\/[a-z]+\\.css$/, sheet);
+  assert.equal(readFileSync(file, "utf8").split("\\n")[0], ${JSON.stringify(LAYER_LINE)}, sheet);
+}
 `;
 
 const CONSUMER_TS = `
@@ -71,6 +113,15 @@ export const state: LookState = store.getSnapshot();
 export const use: () => LookState = () => useLook(store);
 // @ts-expect-error a look that does not exist: fails to compile only if the types really resolved
 store.setLook("s2-none");
+import { type SelectOption, type SelectProps, Select, placePopupRect, type PopupPlacement } from "${NAME}/controls";
+import { VENDOR_SVG_PATHS, type VendorMarkId } from "${NAME}/foundations";
+export const options: readonly SelectOption<"a" | "b">[] = [{ value: "a", label: "A" }];
+export const props: SelectProps<"a" | "b"> = { value: "a", options, onChange: () => {} };
+export const select: typeof Select = Select;
+export const placed: PopupPlacement = placePopupRect({ x: 0, y: 0, width: 10, height: 10 }, { width: 5, height: 5 }, { width: 100, height: 100 });
+export const mark: string = VENDOR_SVG_PATHS["boat" satisfies VendorMarkId];
+// @ts-expect-error not a shared vendor mark
+export const nope: string = VENDOR_SVG_PATHS.mail;
 `;
 
 const tmp = mkdtempSync(join(tmpdir(), "ledger-ui-pack-smoke-"));
@@ -92,8 +143,19 @@ try {
     "the published manifest has a workspace: range",
   );
   check(!("." in manifest.exports), 'the published manifest exports a root "."');
-  const layers = Object.keys(manifest.exports).filter((subpath) => subpath !== "./package.json");
+  const subpaths = Object.keys(manifest.exports).filter((subpath) => subpath !== "./package.json");
+  const layers = subpaths.filter((subpath) => !subpath.endsWith(".css"));
+  const sheets = subpaths.filter((subpath) => subpath.endsWith(".css"));
   check(same(layers, Object.keys(EXPECTED)), `unexpected subpaths: ${layers.join(", ")}`);
+  check(same(sheets, STYLESHEETS), `unexpected stylesheets: ${sheets.join(", ")}`);
+  for (const sheet of sheets) {
+    const target = manifest.exports[sheet].default;
+    check(target === `./dist/styles${sheet.slice(1)}`, `${sheet} points at ${target}`);
+    check(existsSync(join(files, target)), `${sheet} points at a missing file: ${target}`);
+    const css = readFileSync(join(files, target), "utf8");
+    check(css.split("\n")[0] === LAYER_LINE, `${sheet} does not open with the layer order`);
+    check(!/\.s2-|--spent-col/.test(css), `${sheet} has a .s2-* class or --spent-col`);
+  }
   for (const subpath of layers) {
     for (const condition of ["types", "import"]) {
       const target = manifest.exports[subpath][condition];

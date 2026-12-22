@@ -1,0 +1,588 @@
+// Headless checks of the /library showcase: contrast and nested-scope fidelity in all 20 look × theme × profile states,
+// control stability (<= 0.5px), the popup tree (Escape, outside press, stacking, viewport clamp, reduced motion), the
+// S42 zero-scroll shell, zero console or page errors, and screenshots at four viewports.
+//
+// Usage:
+//   node scripts/qa.mjs            all checks and screenshots
+//   node scripts/qa.mjs --smoke    one state per profile, screenshots at every viewport
+//   node scripts/qa.mjs --shots    screenshots only
+//
+// It builds the showcase and serves it with `vite preview` on port 5446 (QA_PORT to change; never 5445, the
+// operator's dev server). Screenshots go to /tmp/ledger-ui-qa/ (QA_OUT to change).
+//
+// Browser: playwright-core from PLAYWRIGHT_CORE_PATH (its index.js or package directory), else from this repository's
+// node_modules. Chromium from CHROMIUM_PATH, else the one playwright-core expects in its cache.
+
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const root = resolve(import.meta.dirname, "..");
+const webDir = join(root, "apps/web");
+const PORT = Number(process.env.QA_PORT ?? 5446);
+const OUT = process.env.QA_OUT ?? "/tmp/ledger-ui-qa";
+const args = new Set(process.argv.slice(2));
+const MODE = args.has("--shots") ? "shots" : args.has("--smoke") ? "smoke" : "full";
+
+if (PORT === 5445) fail("QA_PORT 5445 is the operator's dev server; pick another port");
+
+const VIEWPORTS = [
+  { name: "1440x900", width: 1440, height: 900 },
+  { name: "1024x768", width: 1024, height: 768 },
+  { name: "390x844", width: 390, height: 844 },
+  { name: "1280x560", width: 1280, height: 560 },
+];
+const LOOKS = ["s2-paper", "s2-cool", "s2-ink", "s2-air", "s2-ice"];
+const THEMES = ["light", "dark"];
+const PROFILES = ["compact", "expressive"];
+const SHIFT_LIMIT = 0.5;
+
+const failures = [];
+const passes = [];
+function check(ok, name, detail = "") {
+  if (ok) passes.push(name);
+  else failures.push(`${name}${detail ? `: ${detail}` : ""}`);
+  return ok;
+}
+function fail(message) {
+  console.error(`qa: ${message}`);
+  process.exit(2);
+}
+
+async function loadPlaywright() {
+  const candidates = [];
+  if (process.env.PLAYWRIGHT_CORE_PATH) {
+    const p = resolve(process.env.PLAYWRIGHT_CORE_PATH);
+    candidates.push(existsSync(p) && statSync(p).isDirectory() ? join(p, "index.js") : p);
+  }
+  try {
+    candidates.push(createRequire(join(root, "package.json")).resolve("playwright-core"));
+  } catch {}
+  for (const file of candidates) {
+    if (!existsSync(file)) continue;
+    const mod = await import(pathToFileURL(file).href);
+    return mod.chromium ? mod : mod.default;
+  }
+  fail(
+    "playwright-core not found. Install it (pnpm add -D -w playwright-core && npx playwright-core install chromium) " +
+      "or point PLAYWRIGHT_CORE_PATH at an installed copy's index.js.",
+  );
+}
+
+/** Chromium from CHROMIUM_PATH, else playwright-core's own, else the newest headless shell in the Playwright cache. */
+async function launch(pw) {
+  if (process.env.CHROMIUM_PATH)
+    return pw.chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH });
+  try {
+    return await pw.chromium.launch({ headless: true });
+  } catch (error) {
+    const caches = [join(homedir(), "Library/Caches/ms-playwright"), join(homedir(), ".cache/ms-playwright")];
+    for (const cache of caches.filter((dir) => existsSync(dir))) {
+      const shells = readdirSync(cache)
+        .filter((name) => name.startsWith("chromium_headless_shell-"))
+        .sort((a, b) => Number(b.split("-")[1]) - Number(a.split("-")[1]));
+      for (const shell of shells) {
+        for (const sub of readdirSync(join(cache, shell))) {
+          const bin = join(cache, shell, sub, "chrome-headless-shell");
+          if (existsSync(bin)) {
+            console.log(`qa: playwright-core's Chromium is missing; using ${bin}`);
+            return pw.chromium.launch({ headless: true, executablePath: bin });
+          }
+        }
+      }
+    }
+    throw error;
+  }
+}
+
+async function startPreview() {
+  execFileSync(join(webDir, "node_modules/.bin/vite"), ["build", "--logLevel", "error"], {
+    cwd: webDir,
+    stdio: "inherit",
+  });
+  const server = spawn(
+    join(webDir, "node_modules/.bin/vite"),
+    ["preview", "--host", "127.0.0.1", "--port", String(PORT), "--strictPort"],
+    { cwd: webDir, stdio: ["ignore", "pipe", "pipe"] },
+  );
+  let log = "";
+  server.stdout.on("data", (d) => (log += d));
+  server.stderr.on("data", (d) => (log += d));
+  const base = `http://127.0.0.1:${PORT}`;
+  for (let i = 0; i < 100; i++) {
+    if (server.exitCode !== null) fail(`vite preview exited: ${log}`);
+    try {
+      if ((await fetch(`${base}/library`)).ok) return { server, base };
+    } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  server.kill();
+  fail(`vite preview did not answer on ${base}: ${log}`);
+}
+
+// ---------- in-page helpers (serialized into the page) ----------
+
+const PAGE_HELPERS = `
+window.__qa = {
+  parse(text) {
+    let m = /^rgba?\\(\\s*([\\d.]+)[\\s,]+([\\d.]+)[\\s,]+([\\d.]+)(?:[\\s,/]+([\\d.]+%?))?\\s*\\)$/.exec(text.trim());
+    if (m) return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : m[4].endsWith("%") ? parseFloat(m[4]) / 100 : +m[4]];
+    m = /^color\\(srgb\\s+([-\\d.e]+)\\s+([-\\d.e]+)\\s+([-\\d.e]+)(?:\\s*\\/\\s*([\\d.]+%?))?\\s*\\)$/.exec(text.trim());
+    if (m) return [m[1] * 255, m[2] * 255, m[3] * 255, m[4] === undefined ? 1 : m[4].endsWith("%") ? parseFloat(m[4]) / 100 : +m[4]];
+    return null;
+  },
+  lum(c) {
+    const f = (v) => { v = Math.min(255, Math.max(0, v)) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+  },
+  ratio(a, b) {
+    if (a[3] < 1) a = [a[0] * a[3] + b[0] * (1 - a[3]), a[1] * a[3] + b[1] * (1 - a[3]), a[2] * a[3] + b[2] * (1 - a[3]), 1];
+    const x = this.lum(a), y = this.lum(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  },
+  tokens(el, names) {
+    const probe = document.createElement("span");
+    probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none";
+    el.appendChild(probe);
+    const out = {};
+    for (const n of names) { probe.style.color = "var(" + n + ")"; out[n] = this.parse(getComputedStyle(probe).color); }
+    probe.remove();
+    return out;
+  },
+  rect(el) { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; },
+  rects(selector) { return [...document.querySelectorAll(selector)].map((el) => this.rect(el)); },
+};
+`;
+
+const TOKENS = [
+  "--ink",
+  "--ink2",
+  "--mute",
+  "--panel",
+  "--paper",
+  "--tint",
+  "--hair2",
+  "--lu-ctl-line",
+  "--lu-focus-ring",
+  "--red",
+  "--red-bg",
+  "--teal",
+  "--blue",
+  "--solid",
+  "--solid-ink",
+];
+
+async function setState(page, state) {
+  await page.evaluate((s) => window.__LEDGER_LAB__.setState(s), state);
+  await page.waitForTimeout(30);
+}
+
+async function go(page, path) {
+  await page.evaluate((p) => window.__LEDGER_LAB__.navigate(p), path);
+  // Past the page's enter transition, so measured boxes are at rest.
+  await page.waitForTimeout(260);
+}
+
+async function maxShift(page, before, selector) {
+  const after = await page.evaluate((s) => window.__qa.rects(s), selector);
+  let worst = 0;
+  for (let i = 0; i < Math.max(before.length, after.length); i++) {
+    const a = before[i];
+    const b = after[i];
+    if (!a || !b) return Number.POSITIVE_INFINITY;
+    worst = Math.max(worst, Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.w - b.w), Math.abs(a.h - b.h));
+  }
+  return worst;
+}
+
+// ---------- checks ----------
+
+async function checkContrastAndScopes(page, state) {
+  const label = `${state.look}/${state.theme}/${state.profile}`;
+  const result = await page.evaluate(
+    ({ names, look, theme }) => {
+      const qa = window.__qa;
+      const rootT = qa.tokens(document.body, names);
+      const r = (a, b) => (rootT[a] && rootT[b] ? qa.ratio(rootT[a], rootT[b]) : 0);
+      const cell = document.querySelector(`[data-cell="${look}/${theme}"] [data-ledger-scope]`);
+      const cellT = cell ? qa.tokens(cell, names) : null;
+      let delta = cellT ? 0 : 999;
+      if (cellT)
+        for (const n of names) {
+          const a = rootT[n],
+            b = cellT[n];
+          if (!a || !b) {
+            delta = 999;
+            continue;
+          }
+          for (let i = 0; i < 4; i++) delta = Math.max(delta, Math.abs(a[i] - b[i]) * (i === 3 ? 255 : 1));
+        }
+      const cellRatios = [...document.querySelectorAll("[data-ratios]")].map((el) =>
+        JSON.parse(el.getAttribute("data-ratios")),
+      );
+      return {
+        text: Math.min(r("--ink", "--panel"), r("--ink", "--paper")),
+        mute: Math.min(r("--mute", "--panel"), r("--mute", "--paper")),
+        ctl: Math.min(r("--lu-ctl-line", "--panel"), r("--lu-ctl-line", "--paper"), r("--lu-ctl-line", "--tint")),
+        ring: Math.min(r("--lu-focus-ring", "--panel"), r("--lu-focus-ring", "--paper")),
+        red: r("--red", "--red-bg"),
+        solid: r("--solid-ink", "--solid"),
+        delta,
+        cells: cellRatios,
+        scheme: getComputedStyle(document.documentElement).colorScheme,
+      };
+    },
+    { names: TOKENS, look: state.look, theme: state.theme },
+  );
+  check(result.text >= 4.5, `contrast text ${label}`, result.text.toFixed(2));
+  check(result.mute >= 4.5, `contrast muted text ${label}`, result.mute.toFixed(2));
+  check(result.solid >= 4.5, `contrast solid ${label}`, result.solid.toFixed(2));
+  check(result.red >= 4.5, `contrast red chip ${label}`, result.red.toFixed(2));
+  check(result.ctl >= 3, `contrast control boundary ${label}`, result.ctl.toFixed(2));
+  check(result.ring >= 3, `contrast focus ring ${label}`, result.ring.toFixed(2));
+  check(result.delta <= 1, `nested scope fidelity ${label}`, `max channel delta ${result.delta.toFixed(2)}`);
+  check(result.scheme === state.theme, `color-scheme ${label}`, result.scheme);
+  const worstCell = Math.min(
+    ...result.cells.map((c) => Math.min(c.text / 4.5, c.mute / 4.5, c.ctl / 3, c.focus / 3, c.red / 4.5)),
+  );
+  check(result.cells.length === 10 && worstCell >= 1, `matrix cells pass ${label}`, `${result.cells.length} cells`);
+}
+
+async function checkStability(page, label) {
+  // Select: value change, open and close, dirty and invalid.
+  await go(page, "/library/controls/select");
+  await page.evaluate(() => window.__LEDGER_LAB__.resetKnobs());
+  const sel = '[data-specimen="select"] .lu-sel, [data-specimen="select"] [data-sibling]';
+  let before = await page.evaluate((s) => window.__qa.rects(s), sel);
+  const trigger = page.locator('[data-specimen="select"] .lu-sel').first();
+  // By index: GitHub 0, Blacksmith 1, Boat 2, Local 3, Amazon Web Services 4 (disabled), Ice 5.
+  for (const index of [4, 0, 2, 3, 5]) {
+    await trigger.click();
+    await page.waitForTimeout(40);
+    const el = page.locator(`[role="listbox"] [data-index="${index}"]`);
+    if (index === 4) {
+      await el.click({ force: true });
+      await page.keyboard.press("Escape");
+    } else await el.click();
+    await page.waitForTimeout(160);
+  }
+  await page.evaluate(() => window.__LEDGER_LAB__.setKnobs("select", { dirty: true, invalid: true }));
+  await page.waitForTimeout(40);
+  check((await maxShift(page, before, sel)) <= SHIFT_LIMIT, `select stable ${label}`);
+  check(
+    (await page.locator('[data-specimen="select"] .lu-sel').first().getAttribute("data-value")) === "ice",
+    `select picks and skips disabled ${label}`,
+  );
+
+  // Segmented: every option.
+  await go(page, "/library/controls/segmented");
+  const seg = '[data-specimen="segmented"] .lu-seg-opt, [data-specimen="segmented"] [data-sibling]';
+  before = await page.evaluate((s) => window.__qa.rects(s), seg);
+  for (const name of ["Day", "Week", "Quarter", "Year", "Month"]) {
+    await page.getByRole("radio", { name, exact: true }).first().click();
+    await page.waitForTimeout(30);
+  }
+  await page.waitForTimeout(200);
+  check((await maxShift(page, before, seg)) <= SHIFT_LIMIT, `segmented stable ${label}`);
+  const thumb = await page.evaluate(() => {
+    const t = document.querySelector('[data-specimen="segmented"] .lu-seg-thumb').getBoundingClientRect();
+    const on = document
+      .querySelector('[data-specimen="segmented"] .lu-seg-opt[data-state="on"]')
+      .getBoundingClientRect();
+    return Math.max(Math.abs(t.x - on.x), Math.abs(t.width - on.width));
+  });
+  check(thumb <= 1, `segmented thumb under the choice ${label}`, thumb.toFixed(2));
+
+  // Checkbox.
+  await go(page, "/library/controls/checkbox");
+  const cb = '[data-specimen="checkbox"] .lu-cb';
+  before = await page.evaluate((s) => window.__qa.rects(s), cb);
+  for (const name of ["Include fixed fees", "Show estimates", "All vendors", "Boat"]) {
+    await page.getByLabel(name, { exact: true }).first().click();
+  }
+  await page.evaluate(() =>
+    window.__LEDGER_LAB__.setKnobs("checkbox", { dirty: true, invalid: true, indeterminate: true }),
+  );
+  await page.waitForTimeout(40);
+  check((await maxShift(page, before, cb)) <= SHIFT_LIMIT, `checkbox stable ${label}`);
+  const box = await page.evaluate(() => window.__qa.rect(document.querySelector(".lu-cb-box")));
+  check(Math.abs(box.w - 15) < 0.01 && Math.abs(box.h - 15) < 0.01, `checkbox box 15x15 ${label}`);
+
+  // Date input: open, step months, pick, clear.
+  await go(page, "/library/controls/date-input");
+  const di = '[data-specimen="date-input"] .lu-date, [data-specimen="date-input"] [data-sibling]';
+  before = await page.evaluate((s) => window.__qa.rects(s), di);
+  await page.getByRole("button", { name: "Choose date" }).first().click();
+  await page.waitForTimeout(60);
+  const heights = [];
+  for (let i = 0; i < 4; i++) {
+    heights.push(
+      await page.evaluate(() => document.querySelector(".lu-cal-grid")?.getBoundingClientRect().height ?? -1),
+    );
+    await page.getByRole("button", { name: "Next month" }).click();
+  }
+  check(new Set(heights.map((h) => h.toFixed(1))).size === 1 && heights[0] > 0, `calendar height fixed ${label}`);
+  check((await page.locator(".lu-cal-cell").count()) === 42, `calendar has 42 cells ${label}`);
+  await page.locator(".lu-cal-cell:not([data-outside])").nth(14).click();
+  await page.waitForTimeout(60);
+  await page.getByRole("button", { name: "Clear date" }).click();
+  await page.waitForTimeout(40);
+  check((await maxShift(page, before, di)) <= SHIFT_LIMIT, `date input stable ${label}`);
+
+  // Toolbar: every control, then the page's own readout.
+  await go(page, "/library/explorations/toolbar-stability");
+  await page.waitForTimeout(120);
+  const bar = page.locator("[data-toolbar]");
+  await bar.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Failed" }).click();
+  await bar.getByRole("radio", { name: "Quarter" }).click();
+  await bar.getByLabel("Fixed fees").click();
+  await bar.getByRole("button", { name: "Choose month" }).click();
+  await page.waitForTimeout(60);
+  await page.keyboard.press("Escape");
+  await bar.getByRole("combobox", { name: "Project" }).click();
+  await page.getByRole("option", { name: "hypr-tiling" }).click();
+  await page.waitForTimeout(250);
+  const shift = Number(await page.locator("[data-shift-max]").getAttribute("data-shift-max"));
+  check(shift <= SHIFT_LIMIT, `toolbar stable ${label}`, `${shift}px`);
+}
+
+async function checkPopups(page, browser, base) {
+  await go(page, "/library/controls/popup");
+  await page.getByTestId("popup-root").click();
+  await page.waitForTimeout(60);
+  await page.getByTestId("popup-child").click();
+  await page.waitForTimeout(220);
+  const z = await page.evaluate(() => {
+    const zi = (id) => Number(getComputedStyle(document.querySelector(`[data-testid="${id}"]`)).zIndex);
+    return { root: zi("popup-root-popup"), child: zi("popup-child-popup") };
+  });
+  check(z.root >= 200 && z.child > z.root, "popup stacking", JSON.stringify(z));
+
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(250);
+  const afterEsc = await page.evaluate(() => ({
+    child: !!document.querySelector('[data-testid="popup-child-popup"]'),
+    root: !!document.querySelector('[data-testid="popup-root-popup"]'),
+    focus: document.activeElement?.getAttribute("data-testid"),
+  }));
+  check(
+    !afterEsc.child && afterEsc.root && afterEsc.focus === "popup-child",
+    "Escape closes the leaf only",
+    JSON.stringify(afterEsc),
+  );
+
+  await page.getByTestId("popup-child").click();
+  await page.waitForTimeout(220);
+  await page.locator('[data-testid="popup-root-popup"] .lab-menu-text').click();
+  await page.waitForTimeout(250);
+  const inside = await page.evaluate(() => ({
+    child: !!document.querySelector('[data-testid="popup-child-popup"]'),
+    root: !!document.querySelector('[data-testid="popup-root-popup"]'),
+  }));
+  check(!inside.child && inside.root, "press in parent closes only the child", JSON.stringify(inside));
+
+  await page.locator(".lab-page-head h1").click();
+  await page.waitForTimeout(250);
+  const outside = await page.evaluate(() => ({
+    root: !!document.querySelector('[data-testid="popup-root-popup"]'),
+    focus: document.activeElement?.getAttribute("data-testid") ?? document.activeElement?.tagName,
+  }));
+  check(
+    !outside.root && outside.focus !== "popup-root",
+    "outside press closes without taking focus",
+    JSON.stringify(outside),
+  );
+
+  // Scope mirroring: the scoped select's list carries the scope's theme.
+  const scoped = await page.evaluate(() => document.querySelector(".lab-scope-demo")?.getAttribute("data-theme"));
+  await page.getByRole("combobox", { name: "Scoped region" }).click();
+  await page.waitForTimeout(220);
+  const mirrored = await page.evaluate(() => {
+    const list = document.querySelector('[role="listbox"]');
+    const layer = list?.closest("[data-ledger-scope]");
+    return { theme: layer?.getAttribute("data-theme"), body: list?.closest("body") !== null };
+  });
+  check(mirrored.theme === scoped && mirrored.body, "popup mirrors its scope", JSON.stringify({ scoped, ...mirrored }));
+  await page.keyboard.press("Escape");
+
+  // Clamp at a short viewport.
+  const short = await browser.newPage({ viewport: { width: 1280, height: 560 } });
+  await short.addInitScript(PAGE_HELPERS);
+  await short.goto(`${base}/library/controls/popup`);
+  await short.getByTestId("popup-edge").scrollIntoViewIfNeeded();
+  await short.getByTestId("popup-edge").click();
+  await short.waitForTimeout(220);
+  const clamp = await short.evaluate(() => {
+    const r = document.querySelector('[data-testid="popup-edge-popup"]').getBoundingClientRect();
+    return { l: r.left, t: r.top, r: innerWidth - r.right, b: innerHeight - r.bottom };
+  });
+  check(
+    Math.min(clamp.l, clamp.t, clamp.r, clamp.b) >= 7.5,
+    "popup clamped 8px inside a short viewport",
+    JSON.stringify(clamp),
+  );
+  await short.close();
+
+  // Reduced motion: zero-length transitions and an unmount in the same task as Escape.
+  const reduced = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+  await reduced.addInitScript(PAGE_HELPERS);
+  await reduced.goto(`${base}/library/controls/select`);
+  await reduced.locator('[data-specimen="select"] .lu-sel').first().click();
+  await reduced.waitForTimeout(60);
+  // React renders the close in a microtask; a timeout of 0 is long before the 110ms exit transition would end.
+  const rm = await reduced.evaluate(async () => {
+    const list = document.querySelector('[role="listbox"]');
+    const duration = list ? getComputedStyle(list).transitionDuration : "missing";
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    return { duration, gone: !document.querySelector('[role="listbox"]') };
+  });
+  check(
+    rm.duration.split(",").every((d) => Number.parseFloat(d) === 0),
+    "reduced motion: 0ms popup transitions",
+    rm.duration,
+  );
+  check(rm.gone, "reduced motion: popup unmounts with Escape");
+  await reduced.close();
+}
+
+async function checkZeroScroll(page, label) {
+  const s = await page.evaluate(() => {
+    const el = document.scrollingElement;
+    const shell = document.querySelector(".lu-shell.lab").getBoundingClientRect();
+    return {
+      y: el.scrollHeight - el.clientHeight,
+      x: el.scrollWidth - el.clientWidth,
+      shellH: Math.abs(shell.height - innerHeight),
+      mainX: (() => {
+        const m = document.querySelector(".lab-main");
+        return m.scrollWidth - m.clientWidth;
+      })(),
+    };
+  });
+  check(s.y <= 0 && s.x <= 0 && s.shellH < 1, `S42 zero page scroll ${label}`, JSON.stringify(s));
+  check(s.mainX <= 1, `no horizontal overflow ${label}`, JSON.stringify(s));
+}
+
+async function screenshots(browser, base, errors) {
+  mkdirSync(OUT, { recursive: true });
+  const shots = [];
+  const pages = [
+    { name: "home", path: "/" },
+    { name: "tokens-matrix", path: "/library/foundations/tokens-matrix" },
+    { name: "look-profiles", path: "/library/foundations/look-profiles", state: { look: "s2-air" } },
+    { name: "select-open", path: "/library/controls/select", open: '[data-specimen="select"] .lu-sel' },
+    { name: "date-open", path: "/library/controls/date-input", open: '[data-specimen="date-input"] .lu-date-btn' },
+    { name: "look-menu-open", path: "/library/controls/look-menu", open: ".lab-top .lu-look-btn" },
+    { name: "toolbar", path: "/library/explorations/toolbar-stability" },
+  ];
+  for (const vp of VIEWPORTS) {
+    const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
+    watch(page, errors);
+    await page.addInitScript(PAGE_HELPERS);
+    for (const theme of ["light", "dark"]) {
+      for (const spec of pages) {
+        if (theme === "dark" && !["home", "tokens-matrix", "select-open", "look-menu-open"].includes(spec.name))
+          continue;
+        await page.goto(`${base}${spec.path}`);
+        await page.evaluate(() => window.__LEDGER_LAB__.resetKnobs());
+        await setState(page, { look: "s2-paper", profile: "compact", ...spec.state, theme });
+        await page.waitForTimeout(120);
+        await checkZeroScroll(page, `${vp.name} ${spec.name} ${theme}`);
+        if (spec.open) {
+          await page.locator(spec.open).first().click();
+          await page.waitForTimeout(260);
+        }
+        const file = join(OUT, `${vp.name}-${spec.name}-${theme}.png`);
+        await page.screenshot({ path: file });
+        shots.push(file);
+        if (spec.open) await page.keyboard.press("Escape");
+      }
+    }
+    if (vp.width < 900) {
+      await page.goto(`${base}/library/controls/select`);
+      await page.getByRole("button", { name: "Open navigation" }).click();
+      await page.waitForTimeout(260);
+      const file = join(OUT, `${vp.name}-nav-open.png`);
+      await page.screenshot({ path: file });
+      shots.push(file);
+    }
+    await page.close();
+  }
+  return shots;
+}
+
+function watch(page, errors) {
+  page.on("console", (msg) => {
+    if (msg.type() === "error" || msg.type() === "warning") errors.push(`${msg.type()}: ${msg.text()}`);
+  });
+  page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+}
+
+// ---------- main ----------
+
+const pw = await loadPlaywright();
+const { server, base } = await startPreview();
+const errors = [];
+let browser;
+try {
+  browser = await launch(pw);
+  let shots = [];
+  if (MODE !== "shots") {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    watch(page, errors);
+    await page.addInitScript(PAGE_HELPERS);
+    await page.goto(`${base}/library/foundations/tokens-matrix`);
+    const lab = await page.evaluate(() => ({
+      paths: window.__LEDGER_LAB__.paths,
+      layers: window.__LEDGER_LAB__.layers,
+    }));
+    check(lab.layers.map((l) => l.id).join() === "foundations,controls,chrome,blocks,patterns", "catalogue layers");
+
+    const states = [];
+    for (const profile of PROFILES)
+      for (const look of LOOKS)
+        for (const theme of THEMES)
+          if (MODE === "full" || (look === "s2-paper" && theme === "light") || (look === "s2-air" && theme === "dark"))
+            states.push({ look, theme, profile });
+    for (const state of states) {
+      await go(page, "/library/foundations/tokens-matrix");
+      await setState(page, state);
+      await page.waitForTimeout(60);
+      await checkContrastAndScopes(page, state);
+    }
+    const stabilityStates =
+      MODE === "full"
+        ? states.filter((s) => ["s2-paper", "s2-ink", "s2-air"].includes(s.look))
+        : [states[0], states[states.length - 1]];
+    for (const state of stabilityStates) {
+      await setState(page, state);
+      await checkStability(page, `${state.look}/${state.theme}/${state.profile}`);
+    }
+    await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
+    await checkPopups(page, browser, base);
+
+    for (const path of lab.paths) {
+      await go(page, path);
+      await page.waitForTimeout(40);
+      check(
+        (await page.locator(".lab-page h1").count()) === 1 && (await page.locator(".lab-specimen").count()) >= 1,
+        `page renders ${path}`,
+      );
+    }
+    await page.close();
+  }
+  shots = await screenshots(browser, base, errors);
+  check(errors.length === 0, "no console or page errors", errors.slice(0, 5).join(" | "));
+  console.log(`qa: ${passes.length} passed, ${failures.length} failed (${MODE})`);
+  for (const f of failures) console.log(`  FAIL ${f}`);
+  console.log(`qa: ${shots.length} screenshots in ${OUT}`);
+} finally {
+  await browser?.close();
+  server.kill();
+}
+process.exit(failures.length === 0 ? 0 : 1);
