@@ -10,8 +10,6 @@
   --lab-series-1: #257de0;
   --lab-series-2: #009b80;
   --lab-series-3: #6a4ce2;
-  --lab-demo-bg: #c2410c;
-  --lab-demo-fg: #ffffff;
   --lab-watch-pct: 26%;
   --lab-over-hi: 32%;
   --lab-over-lo: 14%;
@@ -22,8 +20,6 @@
   --lab-series-1: #338ced;
   --lab-series-2: #00a888;
   --lab-series-3: #9887ef;
-  --lab-demo-bg: #ef9552;
-  --lab-demo-fg: #281004;
   --lab-watch-pct: 30%;
   --lab-over-hi: 36%;
   --lab-over-lo: 18%;
@@ -2334,24 +2330,6 @@
 }
 
 /* ---------- dashboard: the toolbar's workspace tabs, pool toggles and engine note ---------- */
-
-/* A Demo badge at the far left: this page shows sample data, nothing live. */
-.lab-tl-mode {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  height: 20px;
-  padding: 0 7px;
-  border: 0;
-  border-radius: var(--r-chip);
-  background: var(--lab-demo-bg);
-  color: var(--lab-demo-fg);
-  font: 700 var(--fs-xs) / 1 var(--sans);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  user-select: none;
-}
 
 .lab-ws-strip {
   display: flex;

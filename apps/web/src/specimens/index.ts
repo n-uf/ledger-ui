@@ -1,5 +1,7 @@
 import { type ComponentType, lazy } from "react";
+import { DataTableSpecimen } from "./blocks.tsx";
 import { ChartsExploration } from "./charts.tsx";
+import { EnvBadgeSpecimen } from "./chrome.tsx";
 import {
   CheckboxSpecimen,
   DateInputSpecimen,
@@ -32,6 +34,8 @@ export const SPECIMENS: Readonly<Record<string, ComponentType>> = {
   "controls/date-input": DateInputSpecimen,
   "controls/month-input": MonthInputSpecimen,
   "controls/look-menu": LookMenuSpecimen,
+  "chrome/env-badge": EnvBadgeSpecimen,
+  "blocks/data-table": DataTableSpecimen,
 };
 
 export const EXPLORATION_SPECIMENS: Readonly<Record<string, ComponentType>> = {

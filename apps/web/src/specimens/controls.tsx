@@ -3,6 +3,7 @@ import {
   DateInput,
   LookMenu,
   MonthInput,
+  type PickerDraftState,
   type PopupAlign,
   Segmented,
   Select,
@@ -313,12 +314,53 @@ export function SelectSpecimen(): ReactElement {
   );
 }
 
+/** What `onDraftChange` last said, with how often it spoke and how often the form around the field was submitted. */
+function useDraftLog(value: string): {
+  draft: PickerDraftState;
+  onDraftChange: (draft: PickerDraftState) => void;
+  readouts: ReactElement;
+  onSubmit: (event: { preventDefault(): void }) => void;
+} {
+  const [log, setLog] = useState({ draft: { text: value, valid: true, dirty: false } as PickerDraftState, calls: 0 });
+  const [submits, setSubmits] = useState(0);
+  const { draft, calls } = log;
+  const shown = (text: string): string => (text === "" ? "(empty)" : text);
+  return {
+    draft,
+    onDraftChange: (next) => setLog((was) => ({ draft: next, calls: was.calls + 1 })),
+    onSubmit: (event) => {
+      event.preventDefault();
+      setSubmits((n) => n + 1);
+    },
+    readouts: (
+      <div
+        className="lab-draft"
+        data-draft={JSON.stringify(draft)}
+        data-draft-calls={calls}
+        data-submits={submits}
+        data-value={value}
+      >
+        <Readout label="Value">{shown(value)}</Readout>
+        <Readout label="Draft">{shown(draft.text)}</Readout>
+        <Readout label="State">
+          {draft.dirty ? "dirty" : "clean"}, {draft.valid ? "valid" : "invalid"}
+        </Readout>
+        <Readout label="Submitted">{submits}×</Readout>
+      </div>
+    ),
+  };
+}
+
+const DRAFT_NOTE =
+  "Type part of a date: the border turns red while it could not be committed, and Submit waits. Enter commits or reverts a changed field first; pressed again, it submits the form.";
+
 export function DateInputSpecimen(): ReactElement {
   const [knobs, setKnobs] = useKnobs("date-input", { readOnly: false, allowClear: true } as StateKnobs & {
     readOnly: boolean;
     allowClear: boolean;
   });
   const [value, setValue] = useState("2026-12-21");
+  const log = useDraftLog(value);
   return (
     <Specimen
       knobs={
@@ -333,11 +375,12 @@ export function DateInputSpecimen(): ReactElement {
       }
     >
       <div className="lab-stack" data-specimen="date-input">
-        <div className="lab-row">
+        <form className="lab-row" onSubmit={log.onSubmit} aria-label="Billing day">
           <DateInput
             aria-label="Billing day"
             value={value}
             onChange={setValue}
+            onDraftChange={log.onDraftChange}
             today={TODAY}
             size={knobs.size}
             disabled={knobs.disabled}
@@ -346,11 +389,15 @@ export function DateInputSpecimen(): ReactElement {
             dirty={knobs.dirty}
             invalid={knobs.invalid}
           />
+          <button type="submit" className="lu-btn" disabled={!log.draft.valid}>
+            Submit
+          </button>
           <span className="lab-sibling" data-sibling="">
             Sibling
           </span>
-        </div>
-        <Readout label="Value">{value === "" ? "(empty)" : value}</Readout>
+        </form>
+        {log.readouts}
+        <p className="lab-note">{DRAFT_NOTE}</p>
       </div>
     </Specimen>
   );
@@ -359,6 +406,7 @@ export function DateInputSpecimen(): ReactElement {
 export function MonthInputSpecimen(): ReactElement {
   const [knobs, setKnobs] = useKnobs("month-input", { allowClear: true } as StateKnobs & { allowClear: boolean });
   const [value, setValue] = useState("2026-12");
+  const log = useDraftLog(value);
   return (
     <Specimen
       knobs={
@@ -372,11 +420,12 @@ export function MonthInputSpecimen(): ReactElement {
       }
     >
       <div className="lab-stack" data-specimen="month-input">
-        <div className="lab-row">
+        <form className="lab-row" onSubmit={log.onSubmit} aria-label="Statement month">
           <MonthInput
             aria-label="Statement month"
             value={value}
             onChange={setValue}
+            onDraftChange={log.onDraftChange}
             currentMonth={TODAY.slice(0, 7)}
             size={knobs.size}
             disabled={knobs.disabled}
@@ -384,11 +433,15 @@ export function MonthInputSpecimen(): ReactElement {
             dirty={knobs.dirty}
             invalid={knobs.invalid}
           />
+          <button type="submit" className="lu-btn" disabled={!log.draft.valid}>
+            Submit
+          </button>
           <span className="lab-sibling" data-sibling="">
             Sibling
           </span>
-        </div>
-        <Readout label="Value">{value === "" ? "(empty)" : value}</Readout>
+        </form>
+        {log.readouts}
+        <p className="lab-note">{DRAFT_NOTE}</p>
       </div>
     </Specimen>
   );
