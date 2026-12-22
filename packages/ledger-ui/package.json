@@ -51,6 +51,11 @@
       "types": "./dist/chrome/index.d.ts",
       "import": "./dist/chrome/index.js"
     },
+    "./chrome/tiling": {
+      "@n-uf/source": "./src/chrome/tiling/index.ts",
+      "types": "./dist/chrome/tiling/index.d.ts",
+      "import": "./dist/chrome/tiling/index.js"
+    },
     "./blocks": {
       "@n-uf/source": "./src/blocks/index.ts",
       "types": "./dist/blocks/index.d.ts",
@@ -75,6 +80,10 @@
     "./chrome.css": {
       "@n-uf/source": "./src/styles/chrome.css",
       "default": "./dist/styles/chrome.css"
+    },
+    "./tiling.css": {
+      "@n-uf/source": "./src/styles/tiling.css",
+      "default": "./dist/styles/tiling.css"
     },
     "./blocks.css": {
       "@n-uf/source": "./src/styles/blocks.css",
@@ -101,6 +110,10 @@
         "types": "./dist/chrome/index.d.ts",
         "import": "./dist/chrome/index.js"
       },
+      "./chrome/tiling": {
+        "types": "./dist/chrome/tiling/index.d.ts",
+        "import": "./dist/chrome/tiling/index.js"
+      },
       "./blocks": {
         "types": "./dist/blocks/index.d.ts",
         "import": "./dist/blocks/index.js"
@@ -120,6 +133,9 @@
       "./chrome.css": {
         "default": "./dist/styles/chrome.css"
       },
+      "./tiling.css": {
+        "default": "./dist/styles/tiling.css"
+      },
       "./blocks.css": {
         "default": "./dist/styles/blocks.css"
       },
@@ -132,11 +148,18 @@
     "prepack": "pnpm build"
   },
   "peerDependencies": {
+    "@n-uf/hypr-tiling": ">=26.12.13",
     "@n-uf/placement": ">=26.12.17",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
+  "peerDependenciesMeta": {
+    "@n-uf/hypr-tiling": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@n-uf/hypr-tiling": ">=26.12.13",
     "@n-uf/placement": ">=26.12.17",
     "@types/node": "^24.0.0",
     "@types/react": "^19.3.3",

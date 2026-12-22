@@ -1,0 +1,505 @@
+@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks;
+
+/*
+ * @n-uf/ledger-ui tiling chrome: how @n-uf/hypr-tiling's panes look in the kit. Opt-in: styles.css does not include it.
+ * `createTilingTheme` names these classes in the renderer's slots; the app puts the pane classes (`lu-t-pane`,
+ * `lu-t-surf` or `lu-t-bare`, and the states below) on its own panes. What a head or a body holds stays with the app.
+ *
+ * Every transition runs on the --lu-dur-* tokens, which `prefers-reduced-motion: reduce` sets to 0.
+ */
+
+@layer ledger.chrome {
+  /* ---------- the board ---------- */
+
+  .lu-t-host,
+  .lu-t-frame {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* Panel shadows reach into the gutters, so nothing between the page and a pane clips. */
+  .lu-t-root {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: visible;
+    background: transparent;
+    outline: 0;
+  }
+
+  .lu-t-viewport {
+    position: relative;
+    isolation: isolate;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+    overflow: visible;
+    background: transparent;
+  }
+
+  /* ---------- a pane ---------- */
+
+  /* The renderer also puts the surface on the spine of a folded pane and on the card of a workspace swipe. */
+  .lu-t-surf {
+    box-sizing: border-box;
+    border: var(--bw) solid var(--panel-line);
+    border-radius: var(--r-panel);
+    background: var(--panel);
+    box-shadow: var(--panel-shadow);
+  }
+
+  .lu-t-pane {
+    position: relative;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    outline: 0;
+  }
+
+  /* A click leaves the panel line as it is. Only the keyboard draws a ring, inside the edge. */
+  .lu-t-pane:focus-visible {
+    outline: 2px solid var(--lu-focus-ring);
+    outline-offset: -2px;
+  }
+
+  /* A pane without a title bar: its body box draws the panel, so what does not fit scrolls inside the outline. */
+  .lu-t-pane.lu-t-bare {
+    border: 0;
+    border-radius: var(--r-panel);
+    background: transparent;
+    box-shadow: none;
+    overflow: visible;
+  }
+
+  .lu-t-bodybox {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .lu-t-bare .lu-t-bodybox {
+    box-sizing: border-box;
+    border: var(--bw) solid var(--panel-line);
+    border-radius: var(--r-panel);
+    background: var(--panel);
+    box-shadow: var(--panel-shadow);
+    scrollbar-width: thin;
+  }
+
+  .lu-t-content {
+    min-width: 0;
+  }
+
+  .lu-t-bare .lu-t-content {
+    display: flow-root;
+  }
+
+  /* ---------- the title bar ---------- */
+
+  /* Exactly --ph-h with its rule inside, so a collapsed pane is exactly --ph-h + 2 × --bw (`collapsedExtentPx`). */
+  .lu-t-head {
+    position: relative;
+    box-sizing: border-box;
+    flex: none;
+    min-width: 0;
+    height: var(--ph-h);
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: background-color var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-t-held :is(.lu-t-head, .lu-t-grip) {
+    cursor: grabbing;
+  }
+
+  .lu-t-slot,
+  .lu-t-headhost {
+    display: block;
+    min-width: 0;
+  }
+
+  /* Collapsed, the pane's own edge is the rule. The color goes, not the width, so nothing moves. */
+  .lu-t-collapsed .lu-t-head,
+  .lu-t-collapsed .lu-t-head .lu-panel-head {
+    border-bottom-color: transparent;
+  }
+
+  /* The buttons lie over the right end of the bar, there while the pointer or the keyboard is on the pane. */
+  .lu-t-btns {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 4;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 100%;
+    max-height: 28px;
+    padding: 0 5px 0 12px;
+    border-radius: 0 var(--r-panel) 0 0;
+    background: linear-gradient(to right, transparent, var(--panel) 10px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-t-collapsed .lu-t-btns {
+    max-height: none;
+  }
+
+  .lu-t-btn {
+    box-sizing: border-box;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--r-ctl);
+    background: transparent;
+    color: var(--mute);
+    cursor: pointer;
+    transition:
+      background-color var(--lu-dur-fast) var(--lu-ease),
+      border-color var(--lu-dur-fast) var(--lu-ease),
+      color var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-t-btn:hover {
+    border-color: var(--hair2);
+    background: var(--tint);
+    color: var(--ink);
+  }
+
+  .lu-t-btn:focus-visible {
+    outline: 2px solid var(--lu-focus-ring);
+    outline-offset: 1px;
+  }
+
+  .lu-t-btn[aria-pressed="true"] {
+    border-color: var(--lu-solid-line);
+    background: var(--solid);
+    color: var(--solid-ink);
+  }
+
+  /* Picked is quieter than maximized: the tint and an ink rim. Solid is for a state that changes the layout. */
+  .lu-t-btn-pick[aria-pressed="true"] {
+    border-color: var(--ink2);
+    background: var(--tint);
+    color: var(--ink2);
+  }
+
+  .lu-t-btn-pick[aria-pressed="true"]:hover {
+    border-color: var(--ink);
+    color: var(--ink);
+  }
+
+  .lu-t-btn-group {
+    border-color: var(--hair2);
+    background: var(--tint);
+    color: var(--ink2);
+  }
+
+  .lu-t-btn-group:hover {
+    border-color: var(--ink2);
+    color: var(--ink);
+  }
+
+  /* Marked off, still pressable: the press says why. */
+  .lu-t-btn[aria-disabled="true"],
+  .lu-t-btn[aria-disabled="true"]:hover {
+    border-color: transparent;
+    background: transparent;
+    color: var(--mute);
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  /* The corner chip of a pane without a title bar: a grip and the same buttons. */
+  .lu-t-chip {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    z-index: 6;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+    padding: 1px;
+    border: 1px solid var(--hair2);
+    border-radius: var(--r-ctl);
+    background: var(--panel);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-t-pane:is(:hover, :focus-within, .lu-t-maximized, .lu-t-picked) :is(.lu-t-btns, .lu-t-chip) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .lu-t-chip .lu-t-btns {
+    position: static;
+    height: auto;
+    max-height: none;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    opacity: 1;
+    pointer-events: inherit;
+  }
+
+  .lu-t-grip {
+    box-sizing: border-box;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: var(--r-ctl);
+    color: var(--mute);
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    transition:
+      background-color var(--lu-dur-fast) var(--lu-ease),
+      color var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-t-grip:hover {
+    background: var(--tint);
+    color: var(--ink);
+  }
+
+  /* ---------- picked for grouping ---------- */
+
+  /* An overlay, so nothing moves and a sticky column does not paint over the ring. Always there, so it can fade. */
+  .lu-t-pane::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 7;
+    box-sizing: border-box;
+    border: 3px solid var(--ink2);
+    border-radius: inherit;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-t-picked::after {
+    opacity: 1;
+  }
+
+  .lu-t-picked .lu-t-head {
+    background: var(--tint);
+  }
+
+  .lu-t-picked .lu-t-head .lu-t-btns {
+    background: linear-gradient(to right, transparent, var(--tint) 10px);
+  }
+
+  /* ---------- a tab group: one panel, its tab strip on top, no outline around the member ---------- */
+
+  .lu-t-group {
+    position: relative;
+    border-radius: var(--r-panel);
+    background: var(--panel);
+    box-shadow: var(--panel-shadow);
+    overflow: hidden;
+  }
+
+  .lu-t-group::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    box-sizing: border-box;
+    border: var(--bw) solid var(--panel-line);
+    border-radius: var(--r-panel);
+    pointer-events: none;
+    transition:
+      border-color var(--lu-dur-fast) var(--lu-ease),
+      border-width var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-t-group:has(.lu-t-picked)::after {
+    z-index: 7;
+    border: 3px solid var(--ink2);
+  }
+
+  .lu-t-grouped {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .lu-t-grouped::after {
+    display: none;
+  }
+
+  /* ---------- a folded pane's spine ---------- */
+
+  /* Above the divider beside it, whose touch target reaches over it. */
+  .lu-t-spine {
+    z-index: 2;
+    transition: background-color var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-t-spine-live {
+    cursor: pointer;
+  }
+
+  .lu-t-spine-live:is(:hover, :focus-visible) {
+    background: var(--tint);
+  }
+
+  .lu-t-spine-live:focus-visible {
+    outline: 2px solid var(--lu-focus-ring);
+    outline-offset: -2px;
+  }
+
+  .lu-t-spine-t {
+    color: var(--ink2);
+    font: var(--w-strong) var(--fs-xs) / 1 var(--sans);
+    letter-spacing: var(--lbl-ls);
+    text-transform: uppercase;
+  }
+
+  /* ---------- dividers: nothing at rest, a hairline under the pointer or the keyboard ---------- */
+
+  .lu-t-div {
+    box-sizing: border-box;
+    background-color: transparent;
+    background-clip: content-box;
+    outline: 0;
+    transition: background-color var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-t-div-live:hover {
+    background-color: var(--mute2);
+  }
+
+  .lu-t-div-live:focus-visible {
+    background-color: var(--lu-focus-ring);
+  }
+
+  /* ---------- dragging ---------- */
+
+  /* The renderer clips a lifted pane to its title bar inside this wrapper. A drop-shadow filter follows the clipped shape;
+     a box-shadow would draw an empty rectangle under the bar. */
+  .lu-t-lifted {
+    filter: drop-shadow(0 6px 14px var(--shadow));
+  }
+
+  .lu-t-drop {
+    box-sizing: border-box;
+    border: 2px dashed var(--ink2);
+    border-radius: var(--r-panel);
+    background: var(--tint);
+    opacity: 0.8;
+  }
+
+  .lu-t-source {
+    opacity: 0.5;
+  }
+
+  .lu-t-intent {
+    border-width: 1px;
+    border-radius: var(--r-panel);
+  }
+
+  .lu-t-invalid {
+    box-shadow: inset 0 0 0 1px var(--mute2);
+  }
+
+  .lu-t-badge {
+    border: 1px solid var(--hair2);
+    border-radius: var(--r-ctl);
+  }
+
+  .lu-t-badge-ok {
+    border-color: var(--lu-solid-line);
+    background: var(--solid);
+    color: var(--solid-ink);
+  }
+
+  .lu-t-badge-no {
+    border-style: dashed;
+    background: var(--panel);
+    color: var(--mute);
+  }
+
+  .lu-t-badge-n {
+    background: var(--panel);
+    color: var(--ink2);
+  }
+
+  /* ---------- the note a refused press leaves, at the foot of the board ---------- */
+
+  .lu-t-toast {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    z-index: 6;
+    box-sizing: border-box;
+    max-width: calc(100% - 24px);
+    padding: 7px 12px;
+    border-radius: var(--r-ctl);
+    background: var(--solid);
+    box-shadow: 0 4px 14px var(--shadow);
+    color: var(--solid-ink);
+    font-size: var(--fs);
+    pointer-events: none;
+    transform: translateX(-50%);
+    transition: opacity var(--lu-dur-med) var(--lu-ease);
+  }
+
+  .lu-t-toast:empty,
+  .lu-t-toast:has(> [role="status"]:empty) {
+    opacity: 0;
+  }
+
+  /* ---------- touch: nothing hovers, and targets grow ---------- */
+
+  @media (hover: none) {
+    .lu-t-btns {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .lu-t-chip {
+      display: none;
+    }
+  }
+
+  @media (pointer: coarse) {
+    .lu-t-btn,
+    .lu-t-grip {
+      width: 26px;
+      height: 26px;
+    }
+  }
+}
