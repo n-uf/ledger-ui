@@ -64,7 +64,7 @@ export const LIBRARY_LAYERS: readonly LibraryLayer[] = [
   {
     id: "foundations",
     title: "Foundations",
-    lede: "Tokens, profiles, surfaces, type and marks: what every control and app surface is drawn with.",
+    lede: "Tokens, profiles, surfaces and type: what every control and app surface is drawn with.",
     parts: [
       {
         id: "tokens-matrix",

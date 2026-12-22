@@ -190,7 +190,7 @@ export function Kpis(props: { filters: Filters; summary: Summary }): ReactElemen
     },
     {
       id: "avg",
-      label: "Avg a day",
+      label: "Avg / day",
       value: money(s.avg),
       rows: [
         ["Window", `${days}d`],

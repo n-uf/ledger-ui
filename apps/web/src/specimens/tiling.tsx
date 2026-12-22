@@ -268,7 +268,7 @@ const NATURAL: Readonly<Record<string, { width: number; height: number }>> = {
 
 const MIN_BOX: Readonly<Record<string, { widthPx?: number; heightPx?: number }>> = {
   kpis: { heightPx: 132 },
-  curves: { widthPx: 280, heightPx: 136 },
+  curves: { widthPx: 280, heightPx: 150 },
   pools: { widthPx: 260, heightPx: 104 },
   ledger: { widthPx: 280, heightPx: 150 },
   rollups: { widthPx: 300, heightPx: 120 },
