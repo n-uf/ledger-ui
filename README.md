@@ -13,6 +13,10 @@ The monorepo of [`@n-uf/ledger-ui`](packages/ledger-ui): shared foundations for 
 states, control stability, the popup tree and the zero-scroll shell, with screenshots in `/tmp/ledger-ui-qa/`. It needs
 `playwright-core` (installed here, or `PLAYWRIGHT_CORE_PATH`) and a Chromium (`CHROMIUM_PATH`, or the Playwright cache).
 
+`node scripts/render-diff.mjs <before-dir> <after-dir> --out <dir>` compares two such folders: every pixel, and the boxes,
+styles, table columns and overflow of the shots that have a JSON snapshot beside them. The head of the script lists its
+options; `node --test scripts/render-diff.test.mjs` tests it.
+
 ## Agent skill
 
 [`skills/ledger-ui/SKILL.md`](skills/ledger-ui/SKILL.md) is the skill an AI coding agent loads to use, extend and verify
