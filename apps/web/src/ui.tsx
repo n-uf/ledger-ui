@@ -96,10 +96,16 @@ export function PropTable(props: { rows: readonly LibraryProp[] }): ReactElement
         <tbody>
           {props.rows.map((row) => (
             <tr key={row.name}>
-              <td className="lu-mono">{row.name}</td>
-              <td className="lu-mono lab-muted">{row.values}</td>
-              <td className="lu-mono lab-muted">{row.default}</td>
-              <td>{row.does}</td>
+              <td className="lu-mono" data-label="Prop">
+                {row.name}
+              </td>
+              <td className="lu-mono lab-muted" data-label="Values">
+                {row.values}
+              </td>
+              <td className="lu-mono lab-muted" data-label="Default">
+                {row.default}
+              </td>
+              <td data-label="Does">{row.does}</td>
             </tr>
           ))}
         </tbody>
