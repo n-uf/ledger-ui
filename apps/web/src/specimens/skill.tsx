@@ -34,7 +34,8 @@ const CARDS: readonly Card[] = [
     steps: [
       "Install it with @n-uf/placement and React 19; pin the exact YY.M.R version.",
       "Import by subpath: ./dates, ./foundations, ./controls; the app imports ./styles.css itself, once.",
-      "Create the look store (createLookStore, LookProvider, useLook); set look, theme and profile before first paint with applyInitialLook, or getLookBootScript where an inline script is allowed.",
+      'Guard unlayered host resets with :where(:not([class^="lu-"], [class*=" lu-"])) so resets stay (0,1,1) and never clobber .lu-* controls.',
+      "Create the look store (createLookStore, LookProvider, useLook); set look, theme and profile before first paint with applyInitialLook or getLookBootScript.",
       "Preview another look in place with [data-ledger-scope]; link the live source with LOCAL_LIB_REPOS.",
     ],
   },
@@ -47,6 +48,7 @@ const CARDS: readonly Card[] = [
       "59 tokens across 5 Looks × 2 Themes × 2 Profiles; compact is the base, expressive is additive.",
       "Geometry never moves more than 0.5px: reserve widths, keep weights and borders constant.",
       "Match nuf-ui: bare --paper chrome, calm --panel-line panes, 26px pane headers, 4.5:1 text and 3:1 edge contrast.",
+      "Missing element? Build app-locally on kit tokens first; promote only domain-free elements shared across apps.",
     ],
   },
   {

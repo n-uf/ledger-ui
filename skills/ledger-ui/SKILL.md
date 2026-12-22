@@ -40,8 +40,11 @@ Classes are `.lu-*` only.
 
 - Cascade gotcha: unlayered host element resets such as `.app button { color: inherit; font: inherit; }` beat
   `@layer ledger.controls` (CSS Cascade Level 5: unlayered rules win over layered ones) and can clobber a `<Segmented>`
-  active label to 1:1 contrast. Guard the host reset with `:not([class^="lu-"], [class*=" lu-"])`, or put host resets in
-  a lower `@layer` declared before `ledger.controls`.
+  active label to 1:1 contrast. Guard the host reset with `:where(:not([class^="lu-"], [class*=" lu-"]))`, or put host
+  resets in a lower `@layer` declared before `ledger.controls`. Always wrap `:not(...)` in `:where(...)`: plain
+  `:not([class^="lu-"], [class*=" lu-"])` raises specificity from `(0,1,1)` to `(0,2,1)` and overrides unlayered app
+  button classes like `.app .btn-primary` `(0,2,0)`, whereas `:where(...)` keeps specificity at `(0,0,0)` so the reset
+  stays at `(0,1,1)` while still excluding `.lu-*`.
 
 **Look store.**
 
@@ -111,6 +114,31 @@ pane, so a shadow on the unclipped wrapper draws an empty rectangle under the ba
 inside the edge); control rims use `--hair2`; a pane header is one 26px row (`--ph-h`) with an uppercase label left, a
 quiet tabular summary right and hover-revealed 20px icon actions; tables are dense with a sticky 24px `--tint` header.
 Contrast: 4.5:1 for text, 3:1 for interactive edges, in every Look × Theme × Profile.
+
+### Elements not in the kit (Build local → Add vs. Skip)
+
+1. **Check lower tiers first.** `@n-uf/motion` owns motion, `@n-uf/placement` owns geometry and popups, and
+   `@n-uf/hypr-tiling` owns tiling and workspaces. Never re-implement lower-tier mechanics in an app or in
+   `@n-uf/ledger-ui`.
+2. **Build local on kit tokens first.** Never block a feature waiting for a kit release. Compose shipped kit primitives
+   (`.lu-panel`, `.lu-btn`, `.lu-chip`, `usePopup`, `<Segmented>`, `<Select>`) and consume only semantic tokens
+   (`--paper`, `--panel`, `--hair`, `--hair2`, `--ink`, `--ink2`, `--mute`, `--r-*`, `--lu-dur-*`, `--lu-ease`). Use an
+   app-local class prefix (never `.lu-*`), keep host resets guarded with `:where(:not([class^="lu-"], [class*=" lu-"]))`,
+   and verify across all 5 Looks × Light/Dim.
+3. **When to add (promote) to `@n-uf/ledger-ui`** — require all four gates:
+   - **Rule of Two:** needed by both consuming apps (or fills an obvious foundational gap in a shipped layer). Do not
+     pre-extract single-app experiments.
+   - **Domain-agnostic contract:** zero product nouns (no billing cycles, vCPU, e-stop, readers) and zero third-party
+     vendor names or logos.
+   - **Non-trivial invariant worth centralizing:** ARIA/keyboard rules, popup-tree focus/stacking, `<= 0.5px` geometry
+     stability, `5×2` contrast parity, or resize/fit math that would drift if copied twice.
+   - **Full graduation bar:** Council 2-round gate for new public concepts/subpaths → pure logic + unit/property tests →
+     `/library` live specimen + `qa.mjs` checks → cross-family review → `LOCAL_LIB_REPOS` consumer verification →
+     wave-boundary release.
+4. **When to skip (keep app-local permanently):** product-domain views and widgets (app headers, footers, settings,
+   domain analytics), app-specific tiling layout controllers (`Tiles`, `GuardrailsTiles`, `MetricsTiles` — never a
+   god-component `<Tiles>`), third-party marks and app-specific palettes (`--v-*`, `--spent-col`, `--cat-*`), and thin
+   15–30 line tokenized CSS compositions where a generic component adds more prop surface than value.
 
 ## 3. Develop & verify new elements
 
