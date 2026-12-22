@@ -299,6 +299,7 @@ function worstDelta(a, b) {
 async function checkToggleWidths(page, label) {
   const toggles = [
     { name: "profile switch", path: "/library/foundations/tokens-matrix", strip: ".lab-knobs .lu-seg" },
+    { name: "look strip", path: "/library/controls/segmented", strip: ".lab-top .lab-look-seg" },
     { name: "segmented specimen", path: "/library/controls/segmented", strip: '[data-specimen="segmented"] .lu-seg' },
   ];
   for (const toggle of toggles) {
@@ -371,7 +372,7 @@ async function checkNavGeometry(page, viewportLabel, narrow) {
     const t = await page.evaluate(() => {
       const r = (s) => document.querySelector(s).getBoundingClientRect();
       return {
-        look: r(".lab-top .lab-look-select"),
+        look: r(".lab-top .lab-look-picker"),
         theme: r(".lab-top .lab-theme-btn"),
         brand: r(".lab-top .lab-brand"),
         search: r(".lab-top .lab-search-btn"),
@@ -379,8 +380,14 @@ async function checkNavGeometry(page, viewportLabel, narrow) {
       };
     });
     check(
-      t.look.right <= t.theme.left + 1 && t.theme.right < t.brand.left,
-      `top bar: Look + Theme left of the brand ${viewportLabel}`,
+      t.theme.right < t.look.left && t.look.right < t.brand.left,
+      `top bar: Theme, then Look, then the brand ${viewportLabel}`,
+      `theme ${t.theme.right.toFixed(1)} < look ${t.look.left.toFixed(1)}..${t.look.right.toFixed(1)} < brand ${t.brand.left.toFixed(1)}`,
+    );
+    check(
+      t.brand.left - t.look.right >= 40,
+      `top bar: at least 40px of spacer between Look and the brand ${viewportLabel}`,
+      `${(t.brand.left - t.look.right).toFixed(1)}px`,
     );
     check(t.brand.right < t.search.left, `top bar: brand left of the search ${viewportLabel}`);
     const dl = Math.abs(t.search.left - t.nav.left);
@@ -415,7 +422,7 @@ async function checkNavGeometry(page, viewportLabel, narrow) {
 
 // The showcase's top bar: across all 5 looks × 2 profiles × 2 themes its search trigger, Look select and theme toggle
 // never move or resize, and neither does clicking any of them.
-const TOP_BAR = ".lab-top .lab-search-btn, .lab-top .lab-look-select, .lab-top .lab-theme-btn";
+const TOP_BAR = ".lab-top .lab-theme-btn, .lab-top .lab-look-picker, .lab-top .lab-search-btn";
 
 async function checkTopBarStability(page, viewportLabel) {
   const sel = TOP_BAR;
@@ -465,19 +472,31 @@ async function checkTopBarStability(page, viewportLabel) {
     const now = await page.evaluate((s) => window.__qa.rects(s), sel);
     check(worstDelta(base, now) <= SHIFT_LIMIT, `top bar stable after toggling to ${expected} ${viewportLabel}`);
   }
-  // The Look select: two clicks per look, every look, ending on the first.
+  // The Look picker: a strip on a wide bar (one click per look), a select on a narrow one (two clicks), every look,
+  // ending on the first.
+  const lookStrip = page.locator(".lab-top .lab-look-seg");
   const lookSelect = page.locator(".lab-top .lab-look-select");
+  const isStrip = (await lookStrip.count()) === 1;
+  check(
+    isStrip !== ((await lookSelect.count()) === 1),
+    `exactly one Look control is mounted ${viewportLabel}`,
+    `strip ${await lookStrip.count()}, select ${await lookSelect.count()}`,
+  );
   let worstLook = 0;
   for (const label of ["Black ink", "Soft air", "Ice", "Cool hairline", "Warm paper"]) {
-    await lookSelect.click();
-    await page.waitForTimeout(80);
-    await page.getByRole("option", { name: label, exact: true }).click();
+    if (isStrip) {
+      await lookStrip.getByRole("radio", { name: label, exact: true }).click();
+    } else {
+      await lookSelect.click();
+      await page.waitForTimeout(80);
+      await page.getByRole("option", { name: label, exact: true }).click();
+    }
     await page.waitForTimeout(260);
     worstLook = Math.max(worstLook, worstDelta(base, await page.evaluate((s) => window.__qa.rects(s), sel)));
   }
   check(
     (await page.evaluate(() => window.__LEDGER_LAB__.getState().look)) === "s2-paper",
-    `look select picks in two clicks ${viewportLabel}`,
+    `look picker picks ${isStrip ? "in one click" : "in two clicks"} ${viewportLabel}`,
   );
   check(worstLook <= SHIFT_LIMIT, `top bar stable choosing every look ${viewportLabel}`, `${worstLook.toFixed(2)}px`);
 }

@@ -1,4 +1,4 @@
-import { Select } from "@n-uf/ledger-ui/controls";
+import { Segmented, Select } from "@n-uf/ledger-ui/controls";
 import { type LookId, useLook } from "@n-uf/ledger-ui/foundations";
 import { type MouseEvent, type ReactElement, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import {
@@ -56,18 +56,42 @@ function ThemeToggle(): ReactElement {
   );
 }
 
-/** The look, straight from the top bar: two clicks, and a reserved width so no look moves its neighbours. */
-function LookSelect(): ReactElement {
+const COMPACT_LOOK_BAR = "(max-width: 960px)";
+
+/**
+ * The look, straight from the top bar. A wide bar shows all five looks as one strip, one click each; a narrow bar
+ * folds them into a select with a reserved width (two clicks), so no look moves its neighbours. Only one of the two is
+ * mounted at a time.
+ */
+function LookPicker(): ReactElement {
   const { look, setLook, looks } = useLook(lookStore);
-  return (
+  const [compactBar, setCompactBar] = useState(() => matchMedia(COMPACT_LOOK_BAR).matches);
+  useEffect(() => {
+    const media = matchMedia(COMPACT_LOOK_BAR);
+    const onChange = (): void => setCompactBar(media.matches);
+    onChange();
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+  const options = looks.map((meta) => ({ value: meta.id, label: meta.label }));
+  return compactBar ? (
     <Select<LookId>
       aria-label="Look"
       size="sm"
       stableWidth
       align="left"
-      className="lab-look-select"
+      className="lab-look-picker lab-look-select"
       value={look}
-      options={looks.map((meta) => ({ value: meta.id, label: meta.label }))}
+      options={options}
+      onChange={setLook}
+    />
+  ) : (
+    <Segmented<LookId>
+      aria-label="Look"
+      size="sm"
+      className="lab-look-picker lab-look-seg"
+      value={look}
+      options={options}
       onChange={setLook}
     />
   );
@@ -358,8 +382,8 @@ export function App(): ReactElement {
   return (
     <div className="lu-shell lab" data-nav={navOpen ? "open" : "closed"}>
       <header className="lab-top">
-        <LookSelect />
         <ThemeToggle />
+        <LookPicker />
         <span className="lab-top-spacer" />
         <Link href="/library" className="lab-brand">
           <span className="lab-brand-mark" aria-hidden="true" />
