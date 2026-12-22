@@ -69,7 +69,9 @@ export function DarkRedContrast(): ReactElement {
           <DarkRedRow key={look} look={look} />
         ))}
       </div>
-      <p className="lab-note">The kit ships the unified pair in every dark look and both profiles: 6.12:1 on its chip.</p>
+      <p className="lab-note">
+        The kit ships the unified pair in every dark look and both profiles: 6.12:1 on its chip.
+      </p>
     </Specimen>
   );
 }
@@ -99,7 +101,13 @@ export function VendorMarkSilhouettes(): ReactElement {
             </span>
             <span className="lab-sil-set">
               {[14, 16, 24, 48].map((size) => (
-                <Mark key={size} d={SPENDBOARD_PATHS[id]} size={size} label={`spendboard ${id} ${size}px`} fallback="L" />
+                <Mark
+                  key={size}
+                  d={SPENDBOARD_PATHS[id]}
+                  size={size}
+                  label={`spendboard ${id} ${size}px`}
+                  fallback="L"
+                />
               ))}
             </span>
           </div>
@@ -252,8 +260,8 @@ export function ToolbarStability(): ReactElement {
         </span>
       </div>
       <p className="lab-note">
-        Change anything in the bar (values, popups opening and closing, Light and Dim): the readout stays at 0.00px
-        when no control moves. A new look, profile or window size changes metrics on purpose and restarts it.
+        Change anything in the bar (values, popups opening and closing, Light and Dim): the readout stays at 0.00px when
+        no control moves. A new look, profile or window size changes metrics on purpose and restarts it.
       </p>
     </Specimen>
   );

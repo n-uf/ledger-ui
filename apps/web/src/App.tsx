@@ -17,7 +17,14 @@ import { PropTable } from "./ui.tsx";
 
 function Link(props: { href: string; className?: string; children: ReactNode; current?: boolean }): ReactElement {
   const onClick = (event: MouseEvent<HTMLAnchorElement>): void => {
-    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
       return;
     event.preventDefault();
     navigate(props.href);
@@ -97,7 +104,11 @@ function Crumbs(props: { items: readonly { label: string; href?: string }[] }): 
     <div className="lab-crumbs">
       {props.items.map((item, i) => (
         <span key={item.label} className="lab-crumb">
-          {i > 0 ? <span className="lab-crumb-sep" aria-hidden="true">/</span> : null}
+          {i > 0 ? (
+            <span className="lab-crumb-sep" aria-hidden="true">
+              /
+            </span>
+          ) : null}
           {item.href ? <Link href={item.href}>{item.label}</Link> : <span>{item.label}</span>}
         </span>
       ))}
@@ -257,11 +268,13 @@ export function App(): ReactElement {
   const [navOpen, setNavOpen] = useState(false);
   const main = useRef<HTMLElement | null>(null);
 
+  const title = titleOf(route);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new path is the trigger, even with the same title
   useEffect(() => {
     setNavOpen(false);
     main.current?.scrollTo({ top: 0 });
-    document.title = `${titleOf(route)} · @n-uf/ledger-ui`;
-  }, [path]);
+    document.title = `${title} · @n-uf/ledger-ui`;
+  }, [path, title]);
 
   useEffect(() => {
     const media = matchMedia(NARROW);

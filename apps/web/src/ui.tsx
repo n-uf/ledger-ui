@@ -20,7 +20,7 @@ export function Scope(props: {
       data-theme={props.theme}
       data-look-profile={props.profile}
       className={`lab-scope ${props.className ?? ""}`}
-      aria-label={props.label}
+      title={props.label}
     >
       {props.children}
     </div>

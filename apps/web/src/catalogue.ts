@@ -130,7 +130,12 @@ export const LIBRARY_LAYERS: readonly LibraryLayer[] = [
         lede: "A native checkbox in a fixed 15×15 box with a 1.5px border in every state and a drawn-in tick.",
         code: 'import { Checkbox } from "@n-uf/ledger-ui/controls";',
         props: [
-          { name: "checked / onChange", values: "boolean / (checked) => void", default: "—", does: "Controlled value." },
+          {
+            name: "checked / onChange",
+            values: "boolean / (checked) => void",
+            default: "—",
+            does: "Controlled value.",
+          },
           { name: "indeterminate", values: "boolean", default: "false", does: "Shows a dash (aria-checked mixed)." },
           { name: "label", values: "ReactNode", default: "—", does: "Text beside the box; clicking it toggles." },
           ...STATE_PROPS,
@@ -214,9 +219,19 @@ export const LIBRARY_LAYERS: readonly LibraryLayer[] = [
         props: [
           { name: "store", values: "LookStore", default: "the LookProvider's", does: "What it reads and changes." },
           { name: "look / setLook", values: "LookId / (look) => void", default: "from store", does: "Or pass state." },
-          { name: "theme / setTheme", values: "ThemeId / (theme) => void", default: "from store", does: "Or pass state." },
+          {
+            name: "theme / setTheme",
+            values: "ThemeId / (theme) => void",
+            default: "from store",
+            does: "Or pass state.",
+          },
           { name: "lookLabels / themeLabels", values: "Partial<Record<…>>", default: "sentence case", does: "Labels." },
-          { name: "open / onOpenChange", values: "boolean / (open) => void", default: "own state", does: "Control it." },
+          {
+            name: "open / onOpenChange",
+            values: "boolean / (open) => void",
+            default: "own state",
+            does: "Control it.",
+          },
           { name: "align", values: '"left" | "right"', default: '"right"', does: "Popup alignment." },
         ],
       },
@@ -268,7 +283,9 @@ export function libraryRouteOf(pathname: string): LibraryRoute {
   if (parts[1] === "explorations") {
     if (parts.length === 2) return { kind: "home" };
     const exploration = LIBRARY_EXPLORATIONS.find((entry) => entry.id === parts[2]);
-    return exploration && parts.length === 3 ? { kind: "exploration", exploration } : { kind: "missing", path: pathname };
+    return exploration && parts.length === 3
+      ? { kind: "exploration", exploration }
+      : { kind: "missing", path: pathname };
   }
   const layer = LIBRARY_LAYERS.find((entry) => entry.id === parts[1]);
   if (!layer) return { kind: "missing", path: pathname };

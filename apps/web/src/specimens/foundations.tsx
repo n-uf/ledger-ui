@@ -84,6 +84,7 @@ function Ratio(props: { label: string; value: number; min: number }): ReactEleme
 function MatrixCell(props: { look: LookId; theme: ThemeId; profile: LookProfileId }): ReactElement {
   const ref = useRef<HTMLDivElement | null>(null);
   const [measured, setMeasured] = useState<ReturnType<typeof measureScope>>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the scope's attributes are the trigger; it reads the DOM
   useLayoutEffect(() => {
     const scope = ref.current?.querySelector("[data-ledger-scope]");
     if (scope) setMeasured(measureScope(scope));
@@ -167,6 +168,7 @@ function ProfileCard(props: { look: LookId; theme: ThemeId; profile: LookProfile
   const [metrics, setMetrics] = useState<Record<string, string>>({});
   const [period, setPeriod] = useState<"month" | "quarter">("month");
   const [vendor, setVendor] = useState("github");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the scope's attributes are the trigger; it reads the DOM
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;

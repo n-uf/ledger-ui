@@ -12,7 +12,7 @@ import {
 import { type LookId, type ThemeId, useLook } from "@n-uf/ledger-ui/foundations";
 import { type ReactElement, type ReactNode, useRef, useState } from "react";
 import { lookStore, useKnobs } from "../lab.ts";
-import { Readout, Scope, Specimen, type StateKnobs, StateKnobBar } from "../ui.tsx";
+import { Readout, Scope, Specimen, StateKnobBar, type StateKnobs } from "../ui.tsx";
 
 const TODAY = "2026-12-21";
 
@@ -114,7 +114,9 @@ export function PopupSpecimen(): ReactElement {
         <div className="lab-demo lab-demo-edge">
           <span className="lu-lbl">Viewport clamp</span>
           <MenuButton label="Near the edge" align="right" testId="popup-edge">
-            <p className="lab-menu-text">Slid and cut to stay 8px inside the viewport, flipped above when below is short.</p>
+            <p className="lab-menu-text">
+              Slid and cut to stay 8px inside the viewport, flipped above when below is short.
+            </p>
           </MenuButton>
         </div>
       </div>
@@ -322,7 +324,11 @@ export function DateInputSpecimen(): ReactElement {
       knobs={
         <StateKnobBar value={knobs} onChange={setKnobs} size>
           <Checkbox label="Read only" checked={knobs.readOnly} onChange={(readOnly) => setKnobs({ readOnly })} />
-          <Checkbox label="Allow clear" checked={knobs.allowClear} onChange={(allowClear) => setKnobs({ allowClear })} />
+          <Checkbox
+            label="Allow clear"
+            checked={knobs.allowClear}
+            onChange={(allowClear) => setKnobs({ allowClear })}
+          />
         </StateKnobBar>
       }
     >
@@ -357,7 +363,11 @@ export function MonthInputSpecimen(): ReactElement {
     <Specimen
       knobs={
         <StateKnobBar value={knobs} onChange={setKnobs} size>
-          <Checkbox label="Allow clear" checked={knobs.allowClear} onChange={(allowClear) => setKnobs({ allowClear })} />
+          <Checkbox
+            label="Allow clear"
+            checked={knobs.allowClear}
+            onChange={(allowClear) => setKnobs({ allowClear })}
+          />
         </StateKnobBar>
       }
     >

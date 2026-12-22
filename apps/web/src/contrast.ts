@@ -44,9 +44,11 @@ export function contrast(fg: Rgba, bg: Rgba): number {
 export function hex(c: Rgba): string {
   return `#${c
     .slice(0, 3)
-    .map((v) => Math.round(Math.min(255, Math.max(0, v)))
-      .toString(16)
-      .padStart(2, "0"))
+    .map((v) =>
+      Math.round(Math.min(255, Math.max(0, v)))
+        .toString(16)
+        .padStart(2, "0"),
+    )
     .join("")}`;
 }
 

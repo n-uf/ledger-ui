@@ -105,7 +105,10 @@ export function useKnobs<T extends object>(specimen: string, defaults: T): [T, (
   const stored = useSyncExternalStore(
     (listener) => {
       let set = knobListeners.get(specimen);
-      if (!set) knobListeners.set(specimen, (set = new Set()));
+      if (!set) {
+        set = new Set();
+        knobListeners.set(specimen, set);
+      }
       set.add(listener);
       return () => set.delete(listener);
     },
@@ -122,7 +125,11 @@ export interface LedgerLab {
   readonly looks: readonly string[];
   readonly themes: readonly string[];
   readonly profiles: readonly string[];
-  readonly layers: readonly { id: string; title: string; parts: readonly { id: string; title: string; group?: string }[] }[];
+  readonly layers: readonly {
+    id: string;
+    title: string;
+    parts: readonly { id: string; title: string; group?: string }[];
+  }[];
   readonly explorations: readonly { id: string; title: string }[];
   readonly paths: readonly string[];
   getState(): LookState & { path: string };
@@ -151,7 +158,9 @@ const PRESETS: Readonly<Record<string, Readonly<Record<string, Knobs>>>> = {
   "all-invalid": Object.fromEntries(
     ["checkbox", "segmented", "select", "date-input", "month-input"].map((id) => [id, { invalid: true }]),
   ),
-  "all-small": Object.fromEntries(["segmented", "select", "date-input", "month-input"].map((id) => [id, { size: "sm" }])),
+  "all-small": Object.fromEntries(
+    ["segmented", "select", "date-input", "month-input"].map((id) => [id, { size: "sm" }]),
+  ),
 };
 
 export function installLab(): LedgerLab {
