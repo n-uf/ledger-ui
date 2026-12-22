@@ -1,0 +1,179 @@
+"use client";
+
+import {
+  type KeyboardEvent,
+  type ReactElement,
+  type Ref,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { type ControlAriaProps, type ControlSize, ariaOf, cx, stateAttributes } from "./parts.tsx";
+
+export interface SegmentedOption<T extends string = string> {
+  readonly value: T;
+  readonly label: string;
+  readonly disabled?: boolean;
+  readonly title?: string;
+}
+
+export interface SegmentedProps<T extends string = string> extends ControlAriaProps {
+  value: T;
+  options: readonly SegmentedOption<T>[];
+  onChange: (value: T) => void;
+  size?: ControlSize;
+  disabled?: boolean;
+  dirty?: boolean;
+  invalid?: boolean;
+  id?: string;
+  className?: string;
+  ref?: Ref<HTMLDivElement>;
+}
+
+/**
+ * The index a key moves to: arrows step to the next enabled option (wrapping), Home and End go to the first and last
+ * enabled one. Any other key, or no enabled option, keeps `currentIdx`. At most one pass over the options.
+ */
+export function nextSegmentedIndex<T extends string>(
+  options: readonly SegmentedOption<T>[],
+  currentIdx: number,
+  key: string,
+): number {
+  const n = options.length;
+  if (n === 0) return currentIdx;
+  const enabled = (i: number): boolean => options[i] !== undefined && !options[i]!.disabled;
+  if (key === "Home" || key === "End") {
+    for (let k = 0; k < n; k++) {
+      const i = key === "Home" ? k : n - 1 - k;
+      if (enabled(i)) return i;
+    }
+    return currentIdx;
+  }
+  const step = key === "ArrowRight" || key === "ArrowDown" ? 1 : key === "ArrowLeft" || key === "ArrowUp" ? -1 : 0;
+  if (step === 0) return currentIdx;
+  const start = currentIdx >= 0 && currentIdx < n ? currentIdx : step === 1 ? -1 : n;
+  for (let k = 1; k <= n; k++) {
+    const i = (((start + step * k) % n) + n) % n;
+    if (enabled(i)) return i;
+  }
+  return currentIdx;
+}
+
+interface Thumb {
+  readonly x: number;
+  readonly width: number;
+}
+
+/**
+ * A radio group drawn as one strip. The chosen option's label turns bold over an invisible bold copy of itself, so no
+ * width changes; one thumb slides behind the options (not on the first paint).
+ */
+export function Segmented<T extends string = string>(props: SegmentedProps<T>): ReactElement {
+  const { value, options, onChange, size = "md", disabled, dirty, invalid, id, className, ref } = props;
+  const root = useRef<HTMLDivElement | null>(null);
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const [thumb, setThumb] = useState<Thumb | null>(null);
+  const [instant, setInstant] = useState(true);
+  const selected = options.findIndex((option) => option.value === value);
+
+  const setRef = (el: HTMLDivElement | null): void => {
+    root.current = el;
+    if (typeof ref === "function") ref(el);
+    else if (ref) ref.current = el;
+  };
+
+  const measure = useCallback(() => {
+    const button = selected >= 0 ? buttons.current[selected] : null;
+    if (!button) {
+      setThumb(null);
+      return;
+    }
+    const next = { x: button.offsetLeft, width: button.offsetWidth };
+    setThumb((prev) => (prev && prev.x === next.x && prev.width === next.width ? prev : next));
+  }, [selected]);
+
+  useLayoutEffect(() => {
+    measure();
+  }, [measure, options, size]);
+
+  useLayoutEffect(() => {
+    // The first placement is instant; after one frame the thumb slides.
+    const frame = requestAnimationFrame(() => setInstant(false));
+    const el = root.current;
+    const observer = typeof ResizeObserver === "function" && el ? new ResizeObserver(() => measure()) : null;
+    if (el) observer?.observe(el);
+    let alive = true;
+    if (typeof document !== "undefined" && document.fonts) {
+      void document.fonts.ready.then(() => {
+        if (alive) measure();
+      });
+    }
+    return () => {
+      alive = false;
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
+  }, [measure]);
+
+  const focusIndex = selected >= 0 ? selected : nextSegmentedIndex(options, -1, "Home");
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (disabled) return;
+    const from = selected >= 0 ? selected : focusIndex;
+    const next = nextSegmentedIndex(options, from, event.key);
+    if (next === from || !options[next]) return;
+    event.preventDefault();
+    onChange(options[next]!.value);
+    buttons.current[next]?.focus();
+  };
+
+  return (
+    <div
+      ref={setRef}
+      id={id}
+      role="radiogroup"
+      className={cx("lu-seg", className)}
+      aria-disabled={disabled || undefined}
+      aria-invalid={invalid || undefined}
+      onKeyDown={onKeyDown}
+      {...ariaOf(props)}
+      {...stateAttributes({ disabled, dirty, invalid, size })}
+    >
+      <span
+        className="lu-seg-thumb"
+        aria-hidden="true"
+        data-instant={instant ? "" : undefined}
+        data-hidden={thumb ? undefined : ""}
+        style={thumb ? { transform: `translate3d(${thumb.x}px, 0, 0)`, width: thumb.width } : undefined}
+      />
+      {options.map((option, index) => {
+        const on = index === selected;
+        return (
+          <button
+            key={option.value}
+            ref={(el) => {
+              buttons.current[index] = el;
+            }}
+            type="button"
+            role="radio"
+            className="lu-seg-opt"
+            aria-checked={on}
+            data-state={on ? "on" : "off"}
+            title={option.title}
+            disabled={disabled || option.disabled}
+            tabIndex={index === focusIndex ? 0 : -1}
+            onClick={() => {
+              if (!on) onChange(option.value);
+            }}
+          >
+            <span className="lu-seg-txt">{option.label}</span>
+            <span className="lu-seg-spacer" aria-hidden="true">
+              {option.label}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}

@@ -33,6 +33,38 @@ export interface UseLookResult extends LookState {
   themes: readonly ThemeMeta[];
 }
 
+const noSubscription = (): (() => void) => () => {};
+const noState = (): null => null;
+
+/**
+ * Like `useLook`, but null instead of throwing when there is no store and no provider. For controls that also accept
+ * the state as props. Not part of the public API.
+ */
+export function useOptionalLook(store?: LookStore): UseLookResult | null {
+  const provided = useContext(LookContext);
+  const active = store ?? provided;
+  const state = useSyncExternalStore<LookState | null>(
+    active?.subscribe ?? noSubscription,
+    active?.getSnapshot ?? noState,
+    active?.getServerSnapshot ?? noState,
+  );
+  return useMemo(
+    () =>
+      active && state
+        ? {
+            ...state,
+            setLook: active.setLook,
+            setTheme: active.setTheme,
+            setProfile: active.setProfile,
+            toggleTheme: active.toggleTheme,
+            looks: active.looks,
+            themes: active.themes,
+          }
+        : null,
+    [state, active],
+  );
+}
+
 /** The state and setters of `store`, or of the nearest `LookProvider`'s store. Throws when there is neither. */
 export function useLook(store?: LookStore): UseLookResult {
   const provided = useContext(LookContext);
