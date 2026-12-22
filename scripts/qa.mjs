@@ -940,6 +940,11 @@ async function checkTiling(page, label) {
   }
   const least = await page.locator("[data-least]").getAttribute("data-least");
   check(/^\d+x\d+$/.test(least ?? ""), `tiling least size measured ${label}`, String(least));
+  check(
+    (await page.locator(".lab-tl-toolbar .lab-tl-mode").isVisible()) &&
+      (await page.locator(".lab-tl-toolbar .lab-tl-mode").textContent()) === "Demo",
+    `tiling toolbar shows the Demo badge ${label}`,
+  );
   const hyprLink = page.locator('.lab-tl-toolbar a[href="https://hypr-tiling.n-uf.com/"]');
   check(
     (await hyprLink.count()) === 1 && (await hyprLink.isVisible()),

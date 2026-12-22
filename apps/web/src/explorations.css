@@ -1876,6 +1876,18 @@
 
 /* ---------- dashboard: the toolbar's workspace tabs, pool toggles and engine note ---------- */
 
+/* A Demo badge at the far left: this page shows sample data, nothing live. */
+.lab-tl-mode {
+  flex: none;
+  box-sizing: border-box;
+  height: var(--lu-ctl-h-sm);
+  padding: 0 7px;
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
 .lab-ws-strip {
   display: flex;
   flex: 0 1 auto;

@@ -706,6 +706,9 @@ export function TilingDashboard(): ReactElement {
   return (
     <div className="lab-specimen lab-tl" data-tiling-dashboard="">
       <div className="lab-tl-toolbar" data-tl-toolbar="">
+        <span className="lu-chip lab-tl-mode" data-tone="blue" title="Sample data — interactive showcase, nothing live">
+          Demo
+        </span>
         <div className="lab-ws-strip" data-lab-ws-strip="">
           <div {...tablistRest} role="tablist" className="lab-ws-tabs" aria-label="Workspaces">
             {tabs.tabs.map((tab) => {
