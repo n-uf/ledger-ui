@@ -223,7 +223,8 @@ export interface ResizeGripProps<K extends string = string> {
   readonly label: string;
   /**
    * The width the column is drawn at. Without it the grip reads the header cell (a `th`, a `columnheader`, else its
-   * parent) when a drag or a key begins, and has no `aria-valuenow`.
+   * parent) when a drag or a key begins, and has no `aria-valuenow`. WAI-ARIA 1.2 requires that value on a focusable
+   * `role="separator"`, so axe-core reports `aria-required-attr` unless you pass `currentWidth`.
    */
   readonly currentWidth?: number;
   readonly minWidth: number;

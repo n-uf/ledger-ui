@@ -114,7 +114,10 @@ function Costs({ rows }) {
 - A grip's limits come from the fit: `t.commitWidth(col, width, { minWidth: fit.naturalNeeds[col] })`, and
   `fit.nameMin` for the name column. A width at or below the limit goes back to automatic.
 - Name the same table in `<ResetColumnsButton tableId="costs" store={tables} />` anywhere on the page to reset it from
-  there.
+  there. Its optional `title` is the tooltip while the button shows.
+- `ResizeGrip`'s `currentWidth` is optional: without it the grip reads the header cell, but has no `aria-valuenow`. A
+  focusable separator requires one (WAI-ARIA 1.2; axe-core `aria-required-attr`), so pass it where you can.
+- `SortGlyph`'s optional `hintDir` is the way the faint hover mark points on an unsorted column (default `"asc"`).
 
 ## Tiling panes
 
