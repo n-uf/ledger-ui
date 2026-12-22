@@ -1,37 +1,42 @@
 // A live dashboard on @n-uf/hypr-tiling's TilingRenderer, drawn with the kit's tokens: a filter toolbar of kit controls
 // above a bounded workspace of five panes. The start ratios come from fitLayoutToContent (each pane's natural size),
-// and measureLayoutLeastExtent gives the least size the layout works at. The private showcase may use the tiling
-// package; the published @n-uf/ledger-ui never imports it (packages/ledger-ui/test/boundaries.test.ts holds that).
+// and measureLayoutLeastExtent gives the least size the layout works at. The panes' chrome is @n-uf/ledger-ui/chrome/tiling
+// and tiling.css; the `lab-tl-*` classes beside the kit's are this page's own.
 
 import {
   fitLayoutToContent,
   layoutsEquivalent,
   measureLayoutLeastExtent,
-  resolveTilingTheme,
   TILING_WORKSPACES_MAX,
   type TilingCommandHandle,
   TilingDragHandle,
-  type TilingGroupTabStripTheme,
   type TilingLayoutConfig,
   type TilingLayoutEquivalenceOptions,
   type TilingLayoutNode,
-  TilingPaneAction,
   TilingPaneBody,
   TilingPaneRoot,
   TilingPaneTitleBarContent,
   TilingRenderer,
   type TilingRenderTileProps,
-  type TilingTheme,
   type TilingTile,
   type TilingWorkspace,
   type TilingWorkspaceSet,
-  tilingStyleVariables,
   useTilingWorkspaceSetController,
   useTilingWorkspaceTabs,
   WORKSPACE_KEY_BINDINGS,
 } from "@n-uf/hypr-tiling";
 import { EnvBadge } from "@n-uf/ledger-ui/chrome";
+import {
+  clearMultiSelection,
+  createTilingStripTheme,
+  createTilingTheme,
+  PaneButtons,
+  tilingConfigFor,
+  tilingInteraction,
+  tilingVars,
+} from "@n-uf/ledger-ui/chrome/tiling";
 import { Checkbox, DateInput } from "@n-uf/ledger-ui/controls";
+import { useLook } from "@n-uf/ledger-ui/foundations";
 import {
   createContext,
   type ReactElement,
@@ -42,8 +47,8 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
+import { lookStore } from "../lab.ts";
 import { type Period, PeriodSwitch } from "./charts.tsx";
 import {
   activityEvents,
@@ -83,77 +88,22 @@ import {
   type PoolId,
   shortDate,
 } from "./ledger-data.ts";
+import { useIsPhone } from "./use-phone.ts";
 
-// ---------- the look: hypr-tiling's theme channels, filled with lab classes over kit tokens ----------
+// ---------- the look: the kit's tiling theme, each slot also under a class of this page ----------
 
-const base = resolveTilingTheme("clean-flat");
+const THEME = createTilingTheme({ prefix: "lab-tl" });
 
-/** Class strings only (no Tailwind here): app.css gives each class its kit tokens. */
-const LEDGER_THEME: TilingTheme = {
-  ...base,
-  id: "ledger",
-  label: "ledger",
-  root: { container: "lab-tl-root", viewport: "lab-tl-viewport" },
-  paneShell: {
-    surface: "lab-tl-pane",
-    bodyText: "lab-tl-body",
-    subtitleText: "lab-tl-sub",
-    invalidDropRing: "lab-tl-invalid",
-  },
-  paneHeader: {
-    ...base.paneHeader,
-    base: "lab-tl-head",
-    focused: "lab-tl-head-focused",
-    titleText: "lab-tl-title",
-    controlIdle: "lab-tl-ctl",
-    controlFocus: "lab-tl-ctl-focus",
-    controlIdleEnabled: "lab-tl-ctl-live",
-    controlActive: "lab-tl-ctl-on",
-    controlDisabled: "lab-tl-ctl-off",
-    selected: "lab-tl-selected",
-    selectedBadge: "lab-tl-badge",
-  },
-  divider: {
-    base: "lab-tl-div",
-    visibleInteractive: "lab-tl-div-live",
-    visibleStatic: "lab-tl-div-static",
-    hidden: "lab-tl-div-hidden",
-  },
-  dragChrome: {
-    ...base.dragChrome,
-    liftedPane: "lab-tl-lifted",
-    dropIndicator: "lab-tl-drop",
-    sourcePane: "lab-tl-source",
-    // The snap preview (dropIndicator) is the only drop cue: no border lingers around the target pane.
-    dropTarget: "",
-  },
-  group: { frame: "lab-tl-group" },
-  fold: { spine: "lab-tl-spine", spineEnabled: "lab-tl-spine-live" },
-  resolvePaneAccentSurface: () => "",
-  resolveAccentText: () => "lab-tl-accent",
-  // No frame on focus: every pane keeps its calm panel line, and only a keyboard focus ring shows (app CSS).
-  resolveFocusFrame: () => "",
-  resolveTabActive: () => "lab-tl-tab-on",
-};
-
-/** The group and pane tab strips take CSS values, so they take the kit's variables directly. */
-const STRIP: TilingGroupTabStripTheme = {
-  background: "var(--tint)",
-  borderColor: "var(--hair)",
+/** The active tab is a light chip, as in the workspace tabs above the panes. */
+const STRIP = createTilingStripTheme({
   tabColor: "var(--mute)",
   tabHoverColor: "var(--ink2)",
   tabActiveColor: "var(--ink)",
-  tabBackground: "transparent",
   tabActiveBackground: "var(--panel)",
-  accent: "var(--ink2)",
-  fontFamily: "var(--sans)",
   fontSize: "var(--fs-s)",
-  radius: "var(--r-ctl)",
-  controlColor: "var(--mute)",
-  controlHoverColor: "var(--ink)",
-};
+});
 
-const STYLE_VARIABLES = tilingStyleVariables({
+const STYLE_VARIABLES = tilingVars({
   swapColor: "var(--blue)",
   swipeChipColor: "var(--active)",
   swipeChipText: "var(--ink)",
@@ -163,14 +113,11 @@ const STYLE_VARIABLES = tilingStyleVariables({
 
 // ---------- layout ----------
 
-/** A collapsed pane is its 26px title bar plus the pane's two 1px borders. */
-const COLLAPSED_PX = 28;
-
+/** Denser than the kit's defaults: five panes on one screen. */
 const DESKTOP: TilingLayoutConfig = {
   gapPx: 6,
   handleSizePx: 6,
   minPaneSizePx: 96,
-  collapsedExtentPx: COLLAPSED_PX,
   fold: { minPanePx: { width: 260, height: 96 }, spineSizePx: 18 },
 };
 
@@ -178,23 +125,8 @@ const PHONE: TilingLayoutConfig = {
   gapPx: 4,
   handleSizePx: 4,
   minPaneSizePx: 96,
-  collapsedExtentPx: COLLAPSED_PX,
   fold: { minPanePx: { width: 280, height: 120 }, spineSizePx: 16 },
 };
-
-const PHONE_QUERY = "(max-width: 640px)";
-
-function useIsPhone(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      const query = matchMedia(PHONE_QUERY);
-      query.addEventListener("change", onChange);
-      return () => query.removeEventListener("change", onChange);
-    },
-    () => matchMedia(PHONE_QUERY).matches,
-    () => false,
-  );
-}
 
 const leaf = (id: string): TilingLayoutNode => ({ kind: "leaf", id, tileId: id });
 
@@ -372,110 +304,25 @@ function countPanes(node: TilingLayoutNode | null): number {
 /** Each pane's quiet summary on the right of its title bar, from the live filtered data. */
 const PaneMeta = createContext<Readonly<Record<string, string>>>({});
 
-function Glyph(props: { d: string }): ReactElement {
-  return (
-    <svg
-      viewBox="0 0 12 12"
-      width="12"
-      height="12"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.3"
-      aria-hidden="true"
-    >
-      <path d={props.d} strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-const GLYPH = {
-  pick: "M2.5 2.5h7v7h-7z",
-  picked: "M2.5 2.5h7v7h-7zM4.2 6.1 5.5 7.4 7.9 4.6",
-  group: "M1.8 1.8h3.4v3.4H1.8zM6.8 6.8h3.4v3.4H6.8zM5.2 3.5h1.3v3.3",
-  collapse: "M2.5 4.5 6 8l3.5-3.5",
-  expand: "M2.5 7.5 6 4l3.5 3.5",
-  maximize: "M2.2 5V2.2H5M7 2.2h2.8V5M9.8 7v2.8H7M5 9.8H2.2V7",
-  restore: "M4.5 1.8v2.7H1.8M7.5 1.8v2.7h2.7M7.5 10.2V7.5h2.7M4.5 10.2V7.5H1.8",
-} as const;
-
-function PaneActions(props: { args: TilingRenderTileProps; title: string }): ReactElement {
-  const { args, title } = props;
-  const grouped = Boolean(args.group);
-  const groupAction = args.isMultiSelected ? args.multiSelectionAction : null;
-  const canGroup = groupAction?.kind === "group" || groupAction?.kind === "add-to-group";
-  return (
-    <span className="lab-tl-btns">
-      {args.isMultiSelected && groupAction ? (
-        <TilingPaneAction
-          className="lab-tl-btn lab-tl-btn-group"
-          aria-disabled={canGroup ? undefined : true}
-          title={canGroup ? "Group the picked panes (Alt+G)" : "Several groups are picked; groups never merge"}
-          aria-label="Group the picked panes"
-          onClick={() => {
-            if (canGroup) args.onGroupMultiSelection(args.leafId);
-          }}
-        >
-          <Glyph d={GLYPH.group} />
-        </TilingPaneAction>
-      ) : null}
-      {args.isMultiSelectGroupingEnabled ? (
-        <TilingPaneAction
-          className="lab-tl-btn lab-tl-btn-pick"
-          title={args.isMultiSelected ? "Unpick" : "Pick for grouping (Alt+click)"}
-          aria-label={args.isMultiSelected ? `Unpick ${title}` : `Pick ${title} for grouping`}
-          aria-pressed={args.isMultiSelected}
-          onClick={() => args.onToggleMultiSelect()}
-        >
-          <Glyph d={args.isMultiSelected ? GLYPH.picked : GLYPH.pick} />
-        </TilingPaneAction>
-      ) : null}
-      {args.isCollapseEnabled && !grouped ? (
-        <TilingPaneAction
-          className="lab-tl-btn"
-          aria-disabled={args.canToggleCollapse ? undefined : true}
-          title={args.isCollapsed ? `Expand ${title}` : `Collapse ${title}`}
-          aria-label={args.isCollapsed ? `Expand ${title}` : `Collapse ${title}`}
-          aria-expanded={!args.isCollapsed}
-          onClick={() => {
-            if (args.canToggleCollapse) args.onToggleCollapse();
-          }}
-        >
-          <Glyph d={args.isCollapsed ? GLYPH.expand : GLYPH.collapse} />
-        </TilingPaneAction>
-      ) : null}
-      {args.isMaximizeEnabled ? (
-        <TilingPaneAction
-          className="lab-tl-btn"
-          title={args.isMaximized ? "Restore the layout (Esc)" : `Maximize ${title}`}
-          aria-label={args.isMaximized ? `Restore ${title}` : `Maximize ${title}`}
-          aria-pressed={args.isMaximized}
-          onClick={() => args.onToggleMaximize()}
-        >
-          <Glyph d={args.isMaximized ? GLYPH.restore : GLYPH.maximize} />
-        </TilingPaneAction>
-      ) : null}
-    </span>
-  );
-}
-
 /** One pane: its root, the drag-to-swap title bar (title left, summary right, actions on hover), and the body. */
 function Pane(props: { args: TilingRenderTileProps }): ReactElement {
   const { args } = props;
   const meta = useContext(PaneMeta)[args.tile.id];
   const title = String(args.tile.title);
-  const cls = ["lab-tl-pane"];
-  if (args.group) cls.push("lab-tl-grouped");
-  if (args.isCollapsed) cls.push("lab-tl-collapsed");
-  if (args.isMaximized) cls.push("lab-tl-maximized");
+  const grouped = Boolean(args.group);
+  const cls = ["lu-t-pane lu-t-surf lab-tl-pane"];
+  if (grouped) cls.push("lu-t-grouped lab-tl-grouped");
+  if (args.isCollapsed) cls.push("lu-t-collapsed lab-tl-collapsed");
+  if (args.isMaximized) cls.push("lu-t-maximized");
   // hypr-tiling owns the source pane's look (dragChrome.sourcePane); dimming it here would wash out the lifted bar.
-  if (args.isDragSource) cls.push("lab-tl-held");
-  if (args.isInvalidDrop) cls.push("lab-tl-invalid");
-  if (args.isMultiSelected) cls.push("lab-tl-picked");
+  if (args.isDragSource) cls.push("lu-t-held");
+  if (args.isInvalidDrop) cls.push("lu-t-invalid");
+  if (args.isMultiSelected) cls.push("lu-t-picked");
   return (
     <TilingPaneRoot pane={args} className={cls.join(" ")} data-pane={args.tile.id}>
       <TilingDragHandle
         pane={args}
-        className="lu-panel-head lab-tl-head"
+        className="lu-panel-head lu-t-head lab-tl-head"
         data-tile-handle={args.tile.id}
         title="Drag title to swap"
       >
@@ -483,9 +330,23 @@ function Pane(props: { args: TilingRenderTileProps }): ReactElement {
           <span className="lu-lbl lab-tl-title">{title}</span>
           {meta ? <span className="lab-tl-head-meta lu-num">{meta}</span> : null}
         </TilingPaneTitleBarContent>
-        <PaneActions args={args} title={title} />
+        <PaneButtons
+          title={title}
+          prefix="lab-tl"
+          collapsed={args.isCollapsed}
+          canCollapse={args.isCollapseEnabled && !grouped}
+          canExpand={args.canToggleCollapse}
+          maximized={args.isMaximized}
+          picked={args.isMultiSelected}
+          grouped={grouped}
+          groupAction={args.multiSelectionAction}
+          onToggleCollapse={args.onToggleCollapse}
+          onToggleMaximize={args.onToggleMaximize}
+          onTogglePick={args.isMultiSelectGroupingEnabled ? args.onToggleMultiSelect : undefined}
+          onGroup={() => args.onGroupMultiSelection(args.leafId)}
+        />
       </TilingDragHandle>
-      <TilingPaneBody pane={args} className="lab-tl-body">
+      <TilingPaneBody pane={args} className="lu-t-bodybox lab-tl-body">
         {args.tile.content}
       </TilingPaneBody>
     </TilingPaneRoot>
@@ -534,13 +395,20 @@ function PoolToggles(props: { value: readonly PoolId[]; onChange: (next: readonl
 
 export function TilingDashboard(): ReactElement {
   const phone = useIsPhone();
-  const config = phone ? PHONE : DESKTOP;
+  const { look, theme, profile } = useLook(lookStore);
+  // A collapsed pane is as tall as its title bar and borders, which the look and the profile set.
+  const config = useMemo((): TilingLayoutConfig => {
+    void [look, theme, profile];
+    const { collapsedExtentPx } = tilingConfigFor(document.documentElement, { phone });
+    return { ...(phone ? PHONE : DESKTOP), collapsedExtentPx };
+  }, [look, theme, profile, phone]);
   const [selected, setSelected] = useState<readonly PoolId[]>(ALL_POOLS);
   const [period, setPeriod] = useState<Period>("30");
   const [asOf, setAsOf] = useState(AS_OF);
   const [estimates, setEstimates] = useState(true);
   const frame = useRef<HTMLDivElement | null>(null);
   const size = useSize(frame);
+  const [status, setStatus] = useState<HTMLDivElement | null>(null);
   const handleRef = useRef<TilingCommandHandle | null>(null);
   const renameInputRef = useRef<HTMLInputElement | null>(null);
   const [defaults, setDefaults] = useState<TilingWorkspaceSet | null>(null);
@@ -728,7 +596,7 @@ export function TilingDashboard(): ReactElement {
   const canAdd = tabs.tabs.length < TILING_WORKSPACES_MAX;
 
   const reset = (): void => {
-    handleRef.current?.dispatch({ kind: "clear-multi-selection" });
+    clearMultiSelection(handleRef.current);
     handleRef.current?.dispatch({ kind: "restore" });
     setMaximized(null);
     setRenamingId(null);
@@ -875,12 +743,13 @@ export function TilingDashboard(): ReactElement {
               orphanTiles="seat-in-active"
               tiles={tiles}
               config={config}
-              theme={LEDGER_THEME}
+              theme={THEME}
               renderTile={renderTile}
               maximizedLeafId={maximized}
               onMaximizedLeafChange={setMaximized}
               paneIdentity="stable"
               chromeFocusOutline="native"
+              statusContainer={status}
               overlayPortalContainer={() => frame.current ?? document.body}
               renderEmptyWorkspace={(ws) => (
                 <div className="lu-panel lab-tl-empty" data-tl-empty-ws={ws.id}>
@@ -889,22 +758,8 @@ export function TilingDashboard(): ReactElement {
                 </div>
               )}
               {...tabs.rendererProps}
-              interaction={{
-                // Collapse and maximize in each title bar; the pin and grow-toward controls stay off here.
-                paneTitleBarControls: { sizing: false, acquireSpace: false, collapse: true },
-                maximize: { enable: true, keepGroupTabStrip: true },
-                grouping: {
-                  enable: !phone,
-                  groupOnDrop: false,
-                  showGroupTabStrip: true,
-                  groupTabStrip: { height: 28, theme: STRIP },
-                },
-                paneSwitching: {
-                  showTabStrip: false,
-                  showSwitcherOverlay: false,
-                  showContentToggle: false,
-                  multiSelectGrouping: !phone,
-                },
+              interaction={tilingInteraction(phone, {
+                grouping: { groupTabStrip: { theme: STRIP } },
                 keyBindings: { bindings: WORKSPACE_KEY_BINDINGS },
                 workspaces: {
                   enable: true,
@@ -918,10 +773,12 @@ export function TilingDashboard(): ReactElement {
                     endLabels: { first: WORKSPACE_NAMES.overview, last: WORKSPACE_NAMES.fleet },
                   },
                 },
-              }}
+              })}
             />
           </PaneMeta.Provider>
         ) : null}
+        {/* Where the renderer says why a pane cannot open. */}
+        <div ref={setStatus} className="lu-t-toast" />
       </div>
       <div className="lab-tl-status" data-tl-status="">
         <span className="lab-tl-status-left lu-mono">

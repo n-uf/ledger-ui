@@ -242,7 +242,7 @@ export const LIBRARY_LAYERS: readonly LibraryLayer[] = [
   {
     id: "chrome",
     title: "Chrome",
-    lede: "What frames an app rather than fills it. Its stylesheet is opt-in: styles.css does not include it.",
+    lede: "What frames an app rather than fills it. Its stylesheets are opt-in: styles.css does not include them.",
     parts: [
       {
         id: "env-badge",
@@ -255,6 +255,58 @@ export const LIBRARY_LAYERS: readonly LibraryLayer[] = [
           { name: "children", values: "ReactNode", default: "the tone, upper case", does: "What it says." },
           { name: "title", values: "string", default: "—", does: "A longer explanation on hover." },
           ...ARIA_PROPS,
+        ],
+      },
+      {
+        id: "tiling-chrome",
+        title: "Tiling chrome",
+        group: "Panes",
+        lede: "The kit's look for @n-uf/hypr-tiling panes: title bars, buttons, pick ring, tab strip, spines and the held pane.",
+        code: 'import { createTilingTheme, PaneButtons } from "@n-uf/ledger-ui/chrome/tiling"; import "@n-uf/ledger-ui/tiling.css";',
+        props: [
+          {
+            name: "createTilingTheme",
+            values: "{ id?, label?, prefix?, titleTextClass?, dropTargetClass? }",
+            default: "—",
+            does: "The renderer's theme. With a prefix every slot also has the app's own class.",
+          },
+          {
+            name: "createTilingStripTheme / tilingVars",
+            values: "partial overrides",
+            default: "the kit's tokens",
+            does: "The group tab strip, and the style for the element around the renderer.",
+          },
+          {
+            name: "tilingInteraction",
+            values: "phone, overrides?",
+            default: "—",
+            does: "Collapse, maximize, drag and group. No grouping on a phone.",
+          },
+          {
+            name: "tilingConfigFor",
+            values: "host, { phone, …sizes }",
+            default: "—",
+            does: "The renderer's numbers from the host's --bw, --ph-h and --gap. Call it again for a new look.",
+          },
+          {
+            name: "PaneButtons: collapsed / canExpand",
+            values: "boolean / boolean",
+            default: "— / true",
+            does: "Without room to open, the button is marked off but still pressable.",
+          },
+          {
+            name: "PaneButtons: picked / groupAction / groupShortcut",
+            values: "boolean / MultiSelectionAction | null / string | null",
+            default: 'false / null / "Alt+G"',
+            does: "The group button shows while the pane is picked and there is something to group.",
+          },
+          {
+            name: "PaneButtons: prefix / collapseButtonProps",
+            values: "string / button props",
+            default: "—",
+            does: "The app's own classes and data- hooks.",
+          },
+          { name: "PaneGrip", values: "{ className?, title? }", default: "—", does: "For a pane without a title bar." },
         ],
       },
     ],
