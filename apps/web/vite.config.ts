@@ -27,7 +27,7 @@ export default defineConfig({
   // The library from its TypeScript source, as a linked consumer sees it; one React and one popup registry.
   resolve: {
     conditions: ["@n-uf/source", "module", "browser", "development|production"],
-    dedupe: ["react", "react-dom", "@n-uf/placement"],
+    dedupe: ["react", "react-dom", "@n-uf/placement", "@n-uf/motion", "@n-uf/hypr-tiling"],
   },
   appType: "spa",
   build: { outDir: "dist", emptyOutDir: true },

@@ -258,6 +258,16 @@ export const LIBRARY_EXPLORATIONS: readonly LibraryExploration[] = [
     title: "Toolbar stability",
     lede: "A dense ledger filter bar using every control, with a live readout of the largest box shift since load.",
   },
+  {
+    id: "charts",
+    title: "Charts",
+    lede: "A % of cap trend with a crosshair, 30-day sparkbars and zoned cap meters: plain SVG on the kit's tokens.",
+  },
+  {
+    id: "tiling-dashboard",
+    title: "Tiling dashboard",
+    lede: "Five live panes on @n-uf/hypr-tiling under a toolbar of kit controls: resize, swap, collapse, group, fold.",
+  },
 ];
 
 export type LibraryRoute =

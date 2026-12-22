@@ -78,21 +78,31 @@ describe("source", () => {
     expect(importsOf(join(pkgDir, "src/foundations/react.tsx"))).toEqual(["react", "./look.ts", "./store.ts"]);
   });
 
-  it("imports no stylesheet from the library and no tiling anywhere", () => {
+  it("imports no stylesheet from the library, and no tiling into the published package", () => {
     expect(libCode.length).toBeGreaterThan(0);
     for (const file of libCode) {
       for (const specifier of importsOf(file)) expect(specifier, name(file)).not.toMatch(/\.css(\?|$)/);
     }
     // The app imports stylesheets itself: that is the contract, not an exception.
     expect(importsOf(join(repo, "apps/web/src/main.tsx"))).toContain("@n-uf/ledger-ui/styles.css");
-    for (const file of code) {
+    // @n-uf/ledger-ui never depends on the tiling package: not in its code, tests or manifest, nor at the root.
+    const packageFiles = files("packages/ledger-ui/{src,test}/**/*.{ts,tsx}").filter(
+      (file) => !file.endsWith("boundaries.test.ts"),
+    );
+    expect(packageFiles.length).toBeGreaterThan(libCode.length);
+    for (const file of packageFiles) {
       for (const specifier of importsOf(file)) {
         expect(specifier, name(file)).not.toMatch(/^@n-uf\/hypr-tiling(\/|$)/);
       }
-    }
-    for (const file of files("{package.json,packages/*/package.json,apps/*/package.json}")) {
       expect(readFileSync(file, "utf8"), name(file)).not.toContain("@n-uf/hypr-tiling");
     }
+    for (const file of files("{package.json,packages/*/package.json}")) {
+      expect(readFileSync(file, "utf8"), name(file)).not.toContain("@n-uf/hypr-tiling");
+    }
+    // The private showcase may use it, and pins it exactly.
+    const web = JSON.parse(readFileSync(join(repo, "apps/web/package.json"), "utf8"));
+    expect(web.private).toBe(true);
+    expect(web.dependencies["@n-uf/hypr-tiling"]).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
   it("names real files in relative imports, inside the package", () => {

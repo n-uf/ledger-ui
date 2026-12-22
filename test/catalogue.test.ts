@@ -46,6 +46,8 @@ describe("library catalogue", () => {
       "dark-red-contrast",
       "vendor-mark-silhouettes",
       "toolbar-stability",
+      "charts",
+      "tiling-dashboard",
     ]);
   });
 
@@ -101,7 +103,7 @@ describe("library catalogue", () => {
     ]) {
       expect(libraryRouteOf(path).kind, path).toBe("missing");
     }
-    expect(libraryPaths()).toHaveLength(12 + 3);
+    expect(libraryPaths()).toHaveLength(12 + 5);
   });
 });
 
@@ -136,5 +138,8 @@ describe("library search", () => {
     expect(searchLibrary(entries, "select nothing-like-this")).toEqual([]);
     expect(searchLibrary(entries, "zzz")).toEqual([]);
     expect(searchLibrary(entries, "toolbar")[0]?.kind).toBe("exploration");
+    expect(searchLibrary(entries, "charts")[0]?.href).toBe("/library/explorations/charts");
+    expect(searchLibrary(entries, "tiling")[0]?.href).toBe("/library/explorations/tiling-dashboard");
+    expect(searchLibrary(entries, "").map((e) => e.id)).toEqual(QUICK_JUMP_IDS);
   });
 });

@@ -13,7 +13,8 @@ pnpm monorepo: the library `@n-uf/ledger-ui` (`packages/ledger-ui`) and its show
   `publishConfig.exports`, which replaces `exports` in the tarball.
 - No `.ts` or `.tsx` file imports `.css`. Apps import stylesheets themselves, so cascade order never depends on a bundler.
 - `./dates` is pure: no React, no DOM, no import from another layer.
-- Nothing imports `@n-uf/hypr-tiling`.
+- Nothing in `packages/ledger-ui` imports or depends on `@n-uf/hypr-tiling`. The private showcase (`apps/web`) may,
+  pinned to an exact version.
 - Relative imports inside `src` name the real file (`./iso.ts`); the build rewrites them to `.js`.
 
 ## Versions and registries

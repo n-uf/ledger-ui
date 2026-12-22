@@ -1,4 +1,5 @@
-import type { ComponentType } from "react";
+import { type ComponentType, lazy } from "react";
+import { ChartsExploration } from "./charts.tsx";
 import {
   CheckboxSpecimen,
   DateInputSpecimen,
@@ -10,6 +11,9 @@ import {
 } from "./controls.tsx";
 import { DarkRedContrast, ToolbarStability, VendorMarkSilhouettes } from "./explorations.tsx";
 import { LookProfiles, SurfacesShell, TokensMatrix, Typography, VendorMarks } from "./foundations.tsx";
+
+// The tiling dashboard brings @n-uf/hypr-tiling: its own chunk, loaded when the page opens.
+const TilingDashboard = lazy(() => import("./tiling.tsx").then((module) => ({ default: module.TilingDashboard })));
 
 /** One live specimen per catalogue part, keyed `<layer>/<part>`. The catalogue test holds the two in bijection. */
 export const SPECIMENS: Readonly<Record<string, ComponentType>> = {
@@ -31,4 +35,6 @@ export const EXPLORATION_SPECIMENS: Readonly<Record<string, ComponentType>> = {
   "dark-red-contrast": DarkRedContrast,
   "vendor-mark-silhouettes": VendorMarkSilhouettes,
   "toolbar-stability": ToolbarStability,
+  charts: ChartsExploration,
+  "tiling-dashboard": TilingDashboard,
 };

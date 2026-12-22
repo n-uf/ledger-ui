@@ -1,6 +1,6 @@
 import { Segmented, Select } from "@n-uf/ledger-ui/controls";
 import { type LookId, type LookProfileId, useLook } from "@n-uf/ledger-ui/foundations";
-import { type MouseEvent, type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
+import { type MouseEvent, type ReactElement, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import {
   explorationPath,
   LIBRARY_EXPLORATIONS,
@@ -297,7 +297,11 @@ function ExplorationPage(props: { route: Extract<LibraryRoute, { kind: "explorat
         <h1>{exploration.title}</h1>
         <p className="lab-lede">{exploration.lede}</p>
       </header>
-      {Live ? <Live /> : null}
+      {Live ? (
+        <Suspense fallback={<div className="lab-specimen lu-panel lab-loading" aria-busy="true" />}>
+          <Live />
+        </Suspense>
+      ) : null}
     </article>
   );
 }

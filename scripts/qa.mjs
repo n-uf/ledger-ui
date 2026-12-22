@@ -439,6 +439,20 @@ async function checkSearch(page, label) {
       (await page.evaluate(() => document.activeElement?.classList.contains("lab-search-btn"))),
     `search Escape closes and returns focus ${label}`,
   );
+  // The new explorations are found by name.
+  for (const [query, title] of [
+    ["charts", "Charts"],
+    ["tiling", "Tiling dashboard"],
+  ]) {
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.waitForTimeout(200);
+    await page.keyboard.type(query);
+    await page.waitForTimeout(60);
+    const first = await page.locator(".lab-search-opt-title").first().textContent();
+    check(first === title, `search finds ${title} ${label}`, String(first));
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(220);
+  }
   // "/" typed into a text field stays a character.
   await go(page, "/library/controls/date-input");
   const field = page.locator('[data-specimen="date-input"] .lu-date-input').first();
@@ -600,6 +614,97 @@ async function checkDarkCheckbox(page) {
   await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
 }
 
+// Charts: the crosshair answers keys, a series toggles in place, the period changes the window.
+async function checkCharts(page, label) {
+  await go(page, "/library/explorations/charts");
+  const plot = page.locator('[data-chart="trend"] .lab-chart-plot');
+  await plot.focus();
+  await page.keyboard.press("Home");
+  await page.waitForTimeout(40);
+  check((await plot.getAttribute("aria-valuenow")) === "0", `chart crosshair Home ${label}`);
+  await page.keyboard.press("PageDown");
+  await page.keyboard.press("ArrowRight");
+  check((await plot.getAttribute("aria-valuenow")) === "8", `chart crosshair keys ${label}`);
+  const readout = await page.locator('[data-chart="trend"] .lab-readout-value').first().textContent();
+  check(/^\d+\.\d%$/.test(readout ?? ""), `chart readout in tabular percent ${label}`, String(readout));
+  const sel = '[data-chart="trend"] .lab-chart-controls, [data-chart="trend"] .lab-chart-controls .lu-cb';
+  const before = await page.evaluate((s) => window.__qa.rects(s), sel);
+  await page.locator('[data-chart="trend"]').getByLabel("GitHub").click();
+  await page.waitForTimeout(220);
+  check(
+    (await page.locator('[data-chart="trend"] .lab-line[data-slot="1"][data-off]').count()) === 1,
+    `chart series toggles off ${label}`,
+  );
+  await page.locator('[data-chart="trend"]').getByLabel("GitHub").click();
+  await page.locator('[data-chart="trend"]').getByRole("radio", { name: "7d" }).click();
+  await page.waitForTimeout(260);
+  check((await plot.getAttribute("aria-valuemax")) === "6", `chart period 7d ${label}`);
+  await page.locator('[data-chart="trend"]').getByRole("radio", { name: "90d" }).click();
+  await page.waitForTimeout(260);
+  check((await plot.getAttribute("aria-valuemax")) === "89", `chart period 90d ${label}`);
+  check((await maxShift(page, before, sel)) <= SHIFT_LIMIT, `chart controls stable ${label}`);
+  const spark = page.locator('[data-chart="spark"] .lab-spark-plot').first();
+  await spark.hover({ position: { x: 5, y: 20 } });
+  await page.waitForTimeout(40);
+  check((await spark.getAttribute("aria-valuenow")) === "0", `sparkbars follow the pointer ${label}`);
+  check((await page.locator(".lab-meter").count()) === 6, `cap meters drawn ${label}`);
+}
+
+// The tiling dashboard: the renderer and its five panes, the least size, and a reset that is off until the layout
+// moves.
+async function checkTiling(page, label) {
+  await go(page, "/library/explorations/tiling-dashboard");
+  await page.locator(".lab-tl-root").waitFor({ timeout: 5000 });
+  await page.waitForTimeout(200);
+  const titles = await page.locator(".lab-tl-title").allTextContents();
+  check(
+    ["KPIs", "Cap curves", "Pools & 30d", "Ledger", "Activity"].every((t) => titles.includes(t)),
+    `tiling has five panes ${label}`,
+    titles.join(" | "),
+  );
+  const least = await page.locator("[data-least]").getAttribute("data-least");
+  check(/^\d+x\d+$/.test(least ?? ""), `tiling least size measured ${label}`, String(least));
+  const reset = page.getByRole("button", { name: "Reset layout" });
+  check(await reset.isDisabled(), `tiling reset off at the start layout ${label}`);
+  // Drag the first vertical gutter (KPIs / body) down: the layout diverges and Reset turns on, then puts it back.
+  const kpis = await page.locator('.lab-tl-pane:has(.lab-tl-title:text-is("KPIs"))').first().boundingBox();
+  if (kpis) {
+    const x = kpis.x + kpis.width / 2;
+    const y = kpis.y + kpis.height + 3;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 40, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForTimeout(260);
+  }
+  check(!(await reset.isDisabled()), `tiling reset on after a resize ${label}`);
+  await reset.click();
+  await page.waitForTimeout(260);
+  check(await reset.isDisabled(), `tiling reset restores the start layout ${label}`);
+  // Filters reach the panes.
+  await page.locator("[data-tl-toolbar]").getByRole("combobox", { name: "Pool" }).click();
+  await page.getByRole("option", { name: "Boat", exact: true }).click();
+  await page.waitForTimeout(160);
+  check(
+    (await page.locator('.lab-tl-pools .lab-meter[data-variant="zoned"]').count()) === 1,
+    `tiling pool filter ${label}`,
+  );
+  await page.locator("[data-tl-toolbar]").getByRole("combobox", { name: "Pool" }).click();
+  await page.getByRole("option", { name: "All pools", exact: true }).click();
+  // Sorting the ledger by amount.
+  await page.locator(".lab-ledger").getByRole("button", { name: "Amount" }).click();
+  await page.waitForTimeout(60);
+  const sorted = await page.evaluate(() =>
+    [...document.querySelectorAll(".lab-ledger tbody td.lu-num")].map((td) =>
+      Number(td.textContent.replace(/[$,]/g, "")),
+    ),
+  );
+  check(
+    sorted.length > 3 && sorted.every((v, i) => i === 0 || sorted[i - 1] >= v),
+    `tiling ledger sorts by amount ${label}`,
+  );
+}
+
 async function checkPopups(page, browser, base) {
   await go(page, "/library/controls/popup");
   await page.getByTestId("popup-root").click();
@@ -718,7 +823,16 @@ async function checkZeroScroll(page, label) {
   check(s.mainX <= 1, `no horizontal overflow ${label}`, JSON.stringify(s));
 }
 
-const DARK_SHOTS = ["home", "tokens-matrix", "select-open", "look-menu-open", "search-open"];
+const DARK_SHOTS = [
+  "home",
+  "tokens-matrix",
+  "select-open",
+  "date-open",
+  "look-menu-open",
+  "search-open",
+  "charts",
+  "tiling-dashboard",
+];
 
 async function screenshots(browser, base, errors) {
   mkdirSync(OUT, { recursive: true });
@@ -732,6 +846,8 @@ async function screenshots(browser, base, errors) {
     { name: "look-menu-open", path: "/library/controls/look-menu", open: '[data-specimen="look-menu"] .lu-look-btn' },
     { name: "search-open", path: "/library/controls/select", open: ".lab-top .lab-search-btn", type: "se" },
     { name: "toolbar", path: "/library/explorations/toolbar-stability" },
+    { name: "charts", path: "/library/explorations/charts" },
+    { name: "tiling-dashboard", path: "/library/explorations/tiling-dashboard", ready: ".lab-tl-root" },
   ];
   for (const vp of VIEWPORTS) {
     const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
@@ -743,8 +859,13 @@ async function screenshots(browser, base, errors) {
         await page.goto(`${base}${spec.path}`);
         await page.evaluate(() => window.__LEDGER_LAB__.resetKnobs());
         await setState(page, { look: "s2-paper", profile: "compact", ...spec.state, theme });
-        await page.waitForTimeout(120);
+        if (spec.ready) await page.locator(spec.ready).waitFor({ timeout: 5000 });
+        await page.waitForTimeout(spec.ready ? 320 : 120);
         await checkZeroScroll(page, `${vp.name} ${spec.name} ${theme}`);
+        if (spec.name === "tiling-dashboard" && vp.width < 640) {
+          const spines = await page.locator(".lab-tl-spine").count();
+          check(spines > 0, `tiling folds into spines on a phone ${vp.name} ${theme}`, String(spines));
+        }
         if (spec.open) {
           await page.locator(spec.open).first().click();
           await page.waitForTimeout(260);
@@ -841,6 +962,12 @@ try {
     await checkSearch(page, "light");
     await setState(page, { look: "s2-ice", theme: "dark", profile: "expressive" });
     await checkSearch(page, "dark");
+    await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
+    await checkCharts(page, "light");
+    await checkTiling(page, "light");
+    await setState(page, { look: "s2-ink", theme: "dark", profile: "expressive" });
+    await checkCharts(page, "dark");
+    await checkTiling(page, "dark");
     await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
     await checkPopups(page, browser, base);
 
