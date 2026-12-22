@@ -251,6 +251,43 @@ describe("useTableFit", () => {
     expect(fit.naturalNeeds.spend).toBe(90);
   });
 
+  // Hidden, the content grows, and the only thing the reveal brings is a new width.
+  it("a measurement missed while hidden is made up for on reveal, whatever asked for it", async () => {
+    const again = async (): Promise<void> => act(async () => void window.dispatchEvent(new Event("again")));
+    const causes: [string, () => Promise<void>][] = [
+      ["measureKey", () => render(<Table key="measureKey" remeasureEvent="again" measureKey={2} />)],
+      ["remeasureEvent", again],
+    ];
+    for (const [name, ask] of causes) {
+      content = { ...NEEDS };
+      room = 400;
+      await render(<Table key={name} remeasureEvent="again" measureKey={1} />);
+      expect(fit, name).toMatchObject({ hidden: [], naturalNeeds: NEEDS });
+
+      laidOut = false;
+      await resize(0);
+      content.change = 170;
+      await ask();
+      expect(fit.naturalNeeds, name).toEqual(NEEDS);
+      // On its way in: there is room, but a column still measures nothing. The request stays open.
+      laidOut = true;
+      content.spend = 0;
+      await resize(400);
+      expect(fit.naturalNeeds, name).toEqual(NEEDS);
+      content.spend = NEEDS.spend;
+      await resize(399);
+      expect(fit, name).toMatchObject({ hidden: ["tag"], naturalNeeds: { ...NEEDS, change: 170 } });
+      await resize(340);
+      expect(fit.hidden, name).toEqual(["change", "tag"]);
+
+      // Made up for once: the next width only chooses again.
+      const seen = passes.length;
+      await resize(1000);
+      expect(passes.length, name).toBe(seen);
+      expect(fit.hidden, name).toEqual([]);
+    }
+  });
+
   it("first shown while hidden, it measures once it has room", async () => {
     laidOut = false;
     await render(<Table />);

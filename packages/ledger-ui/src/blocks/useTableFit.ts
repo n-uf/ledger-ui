@@ -70,7 +70,7 @@ const MEASURE_CLASS = "lu-tbl-fit-measure";
  *
  * It measures on mount, when `measureKey` changes, on a new look, theme or profile, when fonts load and on
  * `remeasureEvent`; a new width alone only chooses again. A table that is detached or not laid out (a hidden tab, a
- * collapsed pane) keeps the widths it had.
+ * collapsed pane) keeps the widths it had, and makes up for a measurement it missed as soon as it has room again.
  */
 export function useTableFit<K extends string>(options: UseTableFitOptions<K>): UseTableFitResult<K> {
   const { order, neverDrop, nameCol, cap, userWidths, classPrefix = "lu", measureKey, remeasureEvent } = options;
@@ -78,6 +78,9 @@ export function useTableFit<K extends string>(options: UseTableFitOptions<K>): U
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const tableRef = useRef<HTMLTableElement | null>(null);
   const needsRef = useRef<Partial<Record<K, number>> | null>(null);
+  // A measurement was asked for and has not succeeded yet: the table was hidden, detached or not laid out. The next run
+  // that can measure does it, even one that only brings a new width.
+  const pendingRemeasureRef = useRef(false);
   const [measured, setMeasured] = useState<{ needs: Partial<Record<K, number>>; width: number } | null>(null);
 
   // Lists as strings, so an array written inline does not measure on every render.
@@ -86,13 +89,16 @@ export function useTableFit<K extends string>(options: UseTableFitOptions<K>): U
 
   const run = useCallback(
     (remeasure: boolean): void => {
+      if (remeasure) pendingRemeasureRef.current = true;
       const wrap = wrapRef.current;
       const table = tableRef.current;
       if (!wrap || !table) return;
       const width = wrap.clientWidth;
       if (!(width > 0)) return;
       const columns = split(columnsKey) as K[];
-      const fresh = remeasure || !needsRef.current ? measureColumns(wrap, table, columns, classPrefix) : null;
+      const needFresh = pendingRemeasureRef.current || !needsRef.current;
+      const fresh = needFresh ? measureColumns(wrap, table, columns, classPrefix) : null;
+      if (fresh !== null) pendingRemeasureRef.current = false;
       const needs = fresh ?? needsRef.current;
       if (!needs) return;
       needsRef.current = needs;
