@@ -70,16 +70,14 @@ function Nav(props: { path: string }): ReactElement {
           {groupRuns(layer.parts).map((run) => (
             <div key={`${layer.id}/${run.group ?? ""}/${run.parts[0]?.id}`} className="lab-nav-run">
               {run.group ? <span className="lab-nav-group">{run.group}</span> : null}
-              <div className="lab-nav-items">
-                {run.parts.map((part) => {
-                  const href = libraryPath(layer.id, part.id);
-                  return (
-                    <Link key={part.id} href={href} className="lab-nav-item" current={props.path === href}>
-                      {part.title}
-                    </Link>
-                  );
-                })}
-              </div>
+              {run.parts.map((part) => {
+                const href = libraryPath(layer.id, part.id);
+                return (
+                  <Link key={part.id} href={href} className="lab-nav-item" current={props.path === href}>
+                    {part.title}
+                  </Link>
+                );
+              })}
             </div>
           ))}
         </div>
@@ -87,16 +85,14 @@ function Nav(props: { path: string }): ReactElement {
       <div className="lab-nav-layer">
         <span className="lab-nav-layer-title lab-nav-static">Explorations</span>
         <div className="lab-nav-run">
-          <div className="lab-nav-items">
-            {LIBRARY_EXPLORATIONS.map((entry) => {
-              const href = explorationPath(entry.id);
-              return (
-                <Link key={entry.id} href={href} className="lab-nav-item" current={props.path === href}>
-                  {entry.title}
-                </Link>
-              );
-            })}
-          </div>
+          {LIBRARY_EXPLORATIONS.map((entry) => {
+            const href = explorationPath(entry.id);
+            return (
+              <Link key={entry.id} href={href} className="lab-nav-item" current={props.path === href}>
+                {entry.title}
+              </Link>
+            );
+          })}
         </div>
       </div>
     </nav>
