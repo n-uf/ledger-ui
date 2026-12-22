@@ -214,8 +214,11 @@ export interface ResizeGripProps<K extends string = string> {
   readonly tableId?: string;
   /** The column's name, for the grip's label: "Resize …". */
   readonly label: string;
-  /** The width the column is drawn at. */
-  readonly currentWidth: number;
+  /**
+   * The width the column is drawn at. Without it the grip reads the header cell (a `th`, a `columnheader`, else its
+   * parent) when a drag or a key begins, and has no `aria-valuenow`.
+   */
+  readonly currentWidth?: number;
   readonly minWidth: number;
   /** Default: 900. */
   readonly maxWidth?: number;
@@ -228,6 +231,14 @@ export interface ResizeGripProps<K extends string = string> {
   /** A double click: back to the automatic width. */
   readonly onReset: () => void;
   readonly className?: string;
+}
+
+/** The width a drag or a key starts from: the given one, else the header cell's as drawn, else `fallback`. */
+function liveWidthOf(grip: HTMLElement, explicit: number | undefined, fallback: number): number {
+  if (explicit !== undefined && Number.isFinite(explicit)) return explicit;
+  const head = grip.closest("th, [role='columnheader']") ?? grip.parentElement;
+  const measured = head?.getBoundingClientRect().width ?? 0;
+  return measured > 0 ? measured : fallback;
 }
 
 /** A drag keeps everything it began with, so it can only ever change the column it began on. */
@@ -296,20 +307,21 @@ export function ResizeGrip<K extends string = string>(props: ResizeGripProps<K>)
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {}
+    const startWidth = liveWidthOf(event.currentTarget, currentWidth, minWidth);
     drag.current = {
       pointerId: event.pointerId,
       col,
       tableId,
       owner,
       startX: event.clientX,
-      startWidth: currentWidth,
+      startWidth,
       minWidth,
       maxWidth,
       onPreview: props.onPreview,
       onCommit: props.onCommit,
       onCancel: props.onCancel,
       moved: false,
-      width: currentWidth,
+      width: startWidth,
     };
     setActive(true);
   };
@@ -350,8 +362,9 @@ export function ResizeGrip<K extends string = string>(props: ResizeGripProps<K>)
     event.preventDefault();
     if (drag.current) return;
     const clamp = (width: number): number => clampWidth(width, minWidth, maxWidth);
-    const next = home ? clamp(minWidth) : clamp(currentWidth + step);
-    if (home || next !== clamp(currentWidth)) props.onCommit(next);
+    const now = liveWidthOf(event.currentTarget, currentWidth, minWidth);
+    const next = home ? clamp(minWidth) : clamp(now + step);
+    if (home || next !== clamp(now)) props.onCommit(next);
   };
 
   return (
@@ -366,7 +379,11 @@ export function ResizeGrip<K extends string = string>(props: ResizeGripProps<K>)
       aria-label={`Resize ${label}`}
       aria-valuemin={Math.round(minWidth)}
       aria-valuemax={Math.round(Math.max(minWidth, maxWidth))}
-      aria-valuenow={clampWidth(currentWidth, minWidth, maxWidth)}
+      aria-valuenow={
+        currentWidth !== undefined && Number.isFinite(currentWidth)
+          ? clampWidth(currentWidth, minWidth, maxWidth)
+          : undefined
+      }
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
