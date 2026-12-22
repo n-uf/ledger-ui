@@ -10,6 +10,11 @@
   --lab-series-1: #257de0;
   --lab-series-2: #009b80;
   --lab-series-3: #6a4ce2;
+  --lab-demo-bg: #c2410c;
+  --lab-demo-fg: #ffffff;
+  --lab-watch-pct: 26%;
+  --lab-over-hi: 32%;
+  --lab-over-lo: 14%;
 }
 
 :root[data-theme="dark"],
@@ -17,6 +22,11 @@
   --lab-series-1: #338ced;
   --lab-series-2: #00a888;
   --lab-series-3: #9887ef;
+  --lab-demo-bg: #ef9552;
+  --lab-demo-fg: #281004;
+  --lab-watch-pct: 30%;
+  --lab-over-hi: 36%;
+  --lab-over-lo: 18%;
 }
 
 [data-slot="1"] {
@@ -268,6 +278,13 @@
   fill: var(--ink);
 }
 
+.lab-spark-ref {
+  stroke: var(--hair2);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  shape-rendering: crispEdges;
+}
+
 .lab-spark-base {
   stroke: var(--hair2);
   stroke-width: 1;
@@ -352,11 +369,19 @@
 
 .lab-meter-track {
   position: relative;
-  height: 10px;
-  margin: 6px 0 2px;
+  height: 8px;
+  margin: 8px 0 3px;
   border-radius: 3px;
-  background: var(--tint);
-  box-shadow: inset 0 0 0 1px var(--hair);
+  background: color-mix(in srgb, var(--hair) 75%, var(--tint));
+  box-shadow: inset 0 0 0 1px var(--hair2);
+}
+
+/* The zone tints clip to the rounded track; ticks and the pace caret sit outside this clip. */
+.lab-meter-bands {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
 }
 
 .lab-meter[data-variant="bullet"] .lab-meter-track {
@@ -379,26 +404,33 @@
 }
 
 .lab-zone[data-zone="calm"] {
-  border-radius: 3px 0 0 3px;
+  background: transparent;
 }
 
 .lab-zone[data-zone="watch"] {
-  background: var(--orange-soft);
+  background: color-mix(in srgb, var(--orange) var(--lab-watch-pct), var(--panel));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--orange) 24%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--orange) 24%, transparent);
 }
 
 .lab-zone[data-zone="over"] {
-  border-radius: 0 3px 3px 0;
-  background: var(--red-soft);
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--red) var(--lab-over-hi), var(--panel)) 0 3px,
+    color-mix(in srgb, var(--red) var(--lab-over-lo), var(--panel)) 3px 6px
+  );
 }
 
 .lab-meter-fill {
   position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: 2px;
-  max-width: calc(100% - 4px);
+  top: 1px;
+  bottom: 1px;
+  left: 1px;
+  max-width: calc(100% - 2px);
   border-radius: 2px;
-  background: var(--ink2);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--panel) 65%, transparent);
+  background: var(--fixed);
   transition:
     width var(--lu-dur-med) var(--lu-ease),
     background-color var(--lu-dur-fast) var(--lu-ease);
@@ -419,22 +451,25 @@
 
 .lab-meter-tick {
   position: absolute;
-  top: -3px;
-  bottom: -3px;
+  top: -2px;
+  bottom: auto;
+  height: calc(100% + 4px);
   width: 1px;
-  background: var(--mute2);
+  background: color-mix(in srgb, var(--orange) 75%, var(--ink2));
 }
 
 .lab-meter-tick[data-at="100"] {
+  top: -3px;
+  height: calc(100% + 6px);
   width: 2px;
   margin-left: -0.5px;
-  background: var(--ink2);
+  background: var(--ink);
 }
 
-/* The pace marker: a small caret above the track. */
+/* The pace marker: a crisp pointer just above the track. */
 .lab-meter-pace {
   position: absolute;
-  top: -6px;
+  top: -7px;
   width: 0;
   height: 0;
   margin-left: -4px;
@@ -1155,8 +1190,8 @@
 }
 
 .lab-tl-pools .lab-meter-track {
-  height: 7px;
-  margin: 5px 0 1px;
+  height: 8px;
+  margin: 10px 0 2px;
 }
 
 .lab-tl-pools .lab-meter-foot {
@@ -1686,10 +1721,230 @@
 }
 
 .lab-daily {
+  container: lab-daily / size;
   display: flex;
   flex-direction: column;
   gap: 6px;
   height: 100%;
+  min-height: 0;
+}
+
+/* A short pane keeps its chart: the pool tiles step aside. */
+@container lab-daily (max-height: 230px) {
+  .lab-daily-tiles {
+    display: none;
+  }
+}
+
+.lab-daily-tiles .lab-daily-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Daily spend chart: a readout line over a framed plot of stacked bars. */
+.lab-dsc {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+
+.lab-dsc-readout {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 12px;
+  row-gap: 2px;
+  min-height: 18px;
+  color: var(--ink2);
+  font-size: var(--fs-s);
+}
+
+.lab-dsc-day {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lab-dsc-day .lab-readout-value {
+  min-width: 6ch;
+}
+
+.lab-dsc-split {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  color: var(--mute);
+}
+
+.lab-dsc-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lab-dsc-readout .lab-readout-total {
+  white-space: nowrap;
+}
+
+.lab-dsc-plot {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 72px;
+  overflow: hidden;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-ctl);
+  background: var(--sub);
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.lab-dsc-plot:focus-visible {
+  outline: 2px solid var(--lu-focus-ring);
+  outline-offset: 2px;
+}
+
+.lab-dsc-plot svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.lab-dsc-grid line {
+  stroke: var(--hair);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.lab-dsc-base {
+  stroke: var(--hair2);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.lab-dsc-axis text {
+  fill: var(--mute);
+  font: 400 10px / 1 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-dsc-hl {
+  fill: var(--hover);
+  opacity: 0;
+  transition: opacity var(--lu-dur-fast) var(--lu-ease);
+}
+
+.lab-dsc-hl[data-live],
+.lab-dsc-plot:focus-visible .lab-dsc-hl {
+  opacity: 1;
+}
+
+.lab-dsc-day-bars {
+  transition: opacity var(--lu-dur-fast) var(--lu-ease);
+}
+
+.lab-dsc-day-bars[data-dim] {
+  opacity: 0.55;
+}
+
+.lab-dsc-seg {
+  fill: var(--lab-series);
+  fill-opacity: 0.86;
+}
+
+.lab-dsc-avg line {
+  stroke: var(--mute2);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  shape-rendering: crispEdges;
+}
+
+.lab-dsc-avg text {
+  fill: var(--mute);
+  font: 500 10px / 1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  paint-order: stroke;
+  stroke: var(--sub);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-dsc-hl,
+  .lab-dsc-day-bars {
+    transition: none;
+  }
+}
+
+/* Cap forecast & watchlist: the trajectory beside the items to watch, stacked when narrow. */
+.lab-tl-body:has(> .lab-forecast) {
+  padding: 0;
+  overflow: hidden;
+}
+
+.lab-forecast {
+  container: lab-forecast / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  height: 100%;
+  min-height: 0;
+}
+
+@container lab-forecast (min-width: 720px) {
+  .lab-forecast {
+    grid-template-columns: 56fr 44fr;
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
+
+.lab-forecast-trend,
+.lab-forecast-watch {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.lab-forecast-trend {
+  padding: 8px 10px;
+}
+
+.lab-forecast-watch {
+  border-top: 1px solid var(--hair);
+}
+
+@container lab-forecast (min-width: 720px) {
+  .lab-forecast-watch {
+    border-top: 0;
+    border-left: 1px solid var(--hair);
+  }
+}
+
+.lab-forecast-title {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  margin: 0;
+}
+
+.lab-forecast-watch .lab-forecast-title {
+  padding: 0 12px;
+  border-bottom: 1px solid var(--hair);
+}
+
+.lab-forecast-trend .lab-forecast-title {
+  height: 18px;
+}
+
+.lab-forecast-plot {
+  flex: 1 1 0;
   min-height: 0;
 }
 
@@ -1737,7 +1992,7 @@
   gap: 6px;
 }
 
-@container lab-runways (min-width: 760px) {
+@container lab-runways (min-width: 980px) {
   .lab-runways {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -1890,14 +2145,20 @@
 
 /* A Demo badge at the far left: this page shows sample data, nothing live. */
 .lab-tl-mode {
+  display: inline-flex;
+  align-items: center;
   flex: none;
-  box-sizing: border-box;
-  height: var(--lu-ctl-h-sm);
+  height: 20px;
   padding: 0 7px;
-  font-size: var(--fs-xs);
-  font-weight: 650;
-  letter-spacing: 0.06em;
+  border: 0;
+  border-radius: var(--r-chip);
+  background: var(--lab-demo-bg);
+  color: var(--lab-demo-fg);
+  font: 700 var(--fs-xs) / 1 var(--sans);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
+  white-space: nowrap;
+  user-select: none;
 }
 
 .lab-ws-strip {
@@ -2090,50 +2351,72 @@
   padding: 2px;
   border: var(--lu-ctl-bw) solid var(--lu-ctl-line);
   border-radius: var(--r-ctl);
-  background: var(--panel);
+  background: var(--tint);
 }
 
 .lab-pool-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   height: 100%;
-  padding: 0 7px;
+  padding: 0 8px;
   border: 0;
   border-radius: max(2px, calc(var(--r-ctl) - 1px));
   background: transparent;
-  color: var(--ink2);
+  box-shadow: none;
+  color: var(--mute);
   font: 500 var(--fs-s) / 1 var(--sans);
   white-space: nowrap;
   cursor: pointer;
   transition:
     background-color var(--lu-dur-fast) var(--lu-ease),
+    box-shadow var(--lu-dur-fast) var(--lu-ease),
     color var(--lu-dur-fast) var(--lu-ease);
 }
 
 .lab-pool-toggle:hover {
   background: var(--hover);
+  color: var(--ink2);
 }
 
 .lab-pool-toggle[aria-pressed="true"],
 .lab-pool-toggle[aria-pressed="true"]:hover {
-  background: var(--solid);
-  color: var(--solid-ink);
-  font-weight: 650;
+  background: var(--panel);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--lab-series) 32%, var(--hair2)),
+    0 1px 1px color-mix(in srgb, var(--shadow, #000) 16%, transparent);
+}
+
+.lab-pool-toggle[aria-pressed="true"]:hover {
+  background: var(--hover);
 }
 
 .lab-pool-dot {
   flex: none;
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: var(--lab-series);
-  opacity: 0.55;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--lab-series);
+  opacity: 0.6;
+  transition:
+    background-color var(--lu-dur-fast) var(--lu-ease),
+    opacity var(--lu-dur-fast) var(--lu-ease);
 }
 
 .lab-pool-toggle[aria-pressed="true"] .lab-pool-dot {
+  background: var(--lab-series);
+  box-shadow: none;
   opacity: 1;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--solid-ink) 70%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-pool-toggle,
+  .lab-pool-dot {
+    transition: none;
+  }
 }
 
 /* The bold label's width is reserved by an invisible copy, so a toggle never changes the strip's width. */

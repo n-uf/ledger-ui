@@ -95,7 +95,7 @@ export function monotonePath(points: readonly (readonly [number, number])[]): st
 }
 
 /** Keys a scrubber answers: arrows one step, Page keys a week, Home and End the ends. Null for others. */
-function scrub(key: string, current: number, last: number): number | null {
+export function scrub(key: string, current: number, last: number): number | null {
   const step: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, PageUp: -7, PageDown: 7 };
   if (key === "Home") return 0;
   if (key === "End") return last;
@@ -291,8 +291,8 @@ export function SparkBars(props: SparkBarsProps): ReactElement {
   const last = data.length - 1;
   const at = active === null ? last : Math.min(active, last);
   const max = Math.max(1, ...data.map((d) => d.total));
-  const gap = width / data.length > 6 ? 2 : 1;
-  const barW = Math.max(1, (width - gap * last) / data.length);
+  const slotW = width / data.length;
+  const barW = Math.max(1, Math.min(14, slotW * 0.65));
   const base = height - 1;
   const total = data.reduce((sum, d) => sum + d.total, 0);
 
@@ -303,7 +303,7 @@ export function SparkBars(props: SparkBarsProps): ReactElement {
   };
 
   const bar = (i: number, value: number): string => {
-    const x0 = i * (barW + gap);
+    const x0 = i * slotW + (slotW - barW) / 2;
     const top = base - Math.max(1.5, (value / max) * (height - 6));
     const r = Math.min(2, barW / 2, base - top);
     return `M${x0},${base}V${top + r}Q${x0},${top} ${x0 + r},${top}H${x0 + barW - r}Q${x0 + barW},${top} ${x0 + barW},${top + r}V${base}Z`;
@@ -342,6 +342,15 @@ export function SparkBars(props: SparkBarsProps): ReactElement {
         style={{ height }}
       >
         <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+          {height >= 64 ? (
+            <line
+              className="lab-spark-ref"
+              x1={0}
+              x2={width}
+              y1={Math.round(base - (height - 6) / 2) + 0.5}
+              y2={Math.round(base - (height - 6) / 2) + 0.5}
+            />
+          ) : null}
           {data.map((d, i) => (
             <path
               key={d.date}
@@ -400,7 +409,7 @@ export function CapMeter(props: { usage: PoolUsage; variant?: "zoned" | "bullet"
         aria-valuetext={`${percent(usage.pct)} of cap, ${percent(usage.projectedPct)} at this pace by month end`}
       >
         {variant === "zoned" ? (
-          <>
+          <span className="lab-meter-bands" aria-hidden="true">
             <span className="lab-zone" data-zone="calm" style={{ left: 0, width: pos(WARN_PCT) }} />
             <span
               className="lab-zone"
@@ -408,7 +417,7 @@ export function CapMeter(props: { usage: PoolUsage; variant?: "zoned" | "bullet"
               style={{ left: pos(WARN_PCT), width: `${(20 / METER_MAX) * 100}%` }}
             />
             <span className="lab-zone" data-zone="over" style={{ left: pos(CAP_PCT), right: 0 }} />
-          </>
+          </span>
         ) : null}
         <span className="lab-meter-fill" style={{ width: pos(usage.pct) }} />
         <span className="lab-meter-tick" data-at="80" style={{ left: pos(WARN_PCT) }} />
