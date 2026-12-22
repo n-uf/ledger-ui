@@ -1,10 +1,10 @@
+export { Checkbox, type CheckboxProps } from "./Checkbox.tsx";
 export {
   resolveDateGridFocus,
   resolveMonthGridFocus,
   syncDateFocusToMonth,
   syncMonthFocusToYear,
 } from "./calendar.ts";
-export { Checkbox, type CheckboxProps } from "./Checkbox.tsx";
 export { DateInput, type DateInputProps, MonthInput, type MonthInputProps } from "./DateInput.tsx";
 export { LookMenu, type LookMenuProps } from "./LookMenu.tsx";
 export type { ControlAriaProps, ControlSize } from "./parts.tsx";

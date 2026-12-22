@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactElement, type ReactNode, type Ref, useEffect, useRef } from "react";
-import { type ControlAriaProps, ariaOf, cx, stateAttributes } from "./parts.tsx";
+import { ariaOf, type ControlAriaProps, cx, stateAttributes } from "./parts.tsx";
 
 export interface CheckboxProps extends ControlAriaProps {
   checked: boolean;
@@ -20,7 +20,19 @@ export interface CheckboxProps extends ControlAriaProps {
 
 /** A native checkbox in a fixed 15×15 box: one border width in every state, the tick drawn in, not swapped. */
 export function Checkbox(props: CheckboxProps): ReactElement {
-  const { checked, indeterminate = false, onChange, label, title, disabled, dirty, invalid, id, className, ref } = props;
+  const {
+    checked,
+    indeterminate = false,
+    onChange,
+    label,
+    title,
+    disabled,
+    dirty,
+    invalid,
+    id,
+    className,
+    ref,
+  } = props;
   const inner = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -35,7 +47,12 @@ export function Checkbox(props: CheckboxProps): ReactElement {
 
   const state = indeterminate ? "indeterminate" : checked ? "checked" : "unchecked";
   return (
-    <label className={cx("lu-cb", className)} title={title} data-state={state} {...stateAttributes({ disabled, dirty, invalid })}>
+    <label
+      className={cx("lu-cb", className)}
+      title={title}
+      data-state={state}
+      {...stateAttributes({ disabled, dirty, invalid })}
+    >
       <span className="lu-cb-control">
         <input
           ref={setRef}
@@ -50,7 +67,7 @@ export function Checkbox(props: CheckboxProps): ReactElement {
           {...ariaOf(props)}
         />
         <span className="lu-cb-box" aria-hidden="true">
-          <svg className="lu-cb-tick" viewBox="0 0 12 12" focusable="false">
+          <svg className="lu-cb-tick" viewBox="0 0 12 12" focusable="false" aria-hidden="true">
             <path className="lu-cb-check" d="M2.2 6.4 4.8 8.9 9.8 3.4" />
             <path className="lu-cb-dash" d="M2.5 6h7" />
           </svg>

@@ -65,7 +65,12 @@ export function CalendarIcon(): ReactElement {
   return (
     <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false">
       <rect x="1.75" y="2.75" width="10.5" height="9.5" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
-      <path d="M1.75 5.75h10.5M4.5 1.25v2.5M9.5 1.25v2.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+      <path
+        d="M1.75 5.75h10.5M4.5 1.25v2.5M9.5 1.25v2.5"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }

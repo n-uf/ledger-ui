@@ -4,7 +4,7 @@ import { type ReactElement, type Ref, useId, useRef, useState } from "react";
 import { LOOK_IDS, type LookId, THEME_IDS, type ThemeId } from "../foundations/look.ts";
 import { useOptionalLook } from "../foundations/react.tsx";
 import type { LookStore } from "../foundations/store.ts";
-import { ChevronIcon, type ControlAriaProps, ariaOf, cx, cycleTab } from "./parts.tsx";
+import { ariaOf, ChevronIcon, type ControlAriaProps, cx, cycleTab } from "./parts.tsx";
 import { usePopup } from "./popup.tsx";
 import type { PopupAlign } from "./popup-model.ts";
 import { Segmented } from "./Segmented.tsx";

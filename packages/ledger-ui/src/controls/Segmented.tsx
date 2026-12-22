@@ -1,15 +1,7 @@
 "use client";
 
-import {
-  type KeyboardEvent,
-  type ReactElement,
-  type Ref,
-  useCallback,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
-import { type ControlAriaProps, type ControlSize, ariaOf, cx, stateAttributes } from "./parts.tsx";
+import { type KeyboardEvent, type ReactElement, type Ref, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { ariaOf, type ControlAriaProps, type ControlSize, cx, stateAttributes } from "./parts.tsx";
 
 export interface SegmentedOption<T extends string = string> {
   readonly value: T;
@@ -93,6 +85,7 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
     setThumb((prev) => (prev && prev.x === next.x && prev.width === next.width ? prev : next));
   }, [selected]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new options or a new size move the buttons; re-measure
   useLayoutEffect(() => {
     measure();
   }, [measure, options, size]);
@@ -150,6 +143,7 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
       {options.map((option, index) => {
         const on = index === selected;
         return (
+          // biome-ignore lint/a11y/useSemanticElements: a button styled as a segment; a native radio cannot hold the bold spacer
           <button
             key={option.value}
             ref={(el) => {

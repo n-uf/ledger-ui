@@ -32,11 +32,11 @@ import {
 } from "./calendar.ts";
 import {
   ArrowIcon,
+  ariaOf,
   CalendarIcon,
   type ControlAriaProps,
   type ControlSize,
   CrossIcon,
-  ariaOf,
   cx,
   cycleTab,
   stateAttributes,
@@ -167,10 +167,9 @@ function Picker(props: PickerProps & { kind: Kind; mark: string }): ReactElement
 
   const commit = (): void => {
     const text = draft.trim();
-    if (text === value) return setDraft(value);
-    if (text === "") return allowClear ? onChange("") : setDraft(value);
-    if (rules.valid(text)) return onChange(text);
-    setDraft(value);
+    if (text !== value && text === "" && allowClear) onChange("");
+    else if (text !== value && text !== "" && rules.valid(text)) onChange(text);
+    else setDraft(value);
   };
 
   const openDialog = (): void => {
@@ -210,7 +209,8 @@ function Picker(props: PickerProps & { kind: Kind; mark: string }): ReactElement
   };
 
   const onGridKey = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const next = kind === "date" ? dateKey(focus, event.key, event.shiftKey) : monthKey(focus, event.key, event.shiftKey);
+    const next =
+      kind === "date" ? dateKey(focus, event.key, event.shiftKey) : monthKey(focus, event.key, event.shiftKey);
     if (next === null) return;
     event.preventDefault();
     step(next);
@@ -420,7 +420,14 @@ function dateKey(focus: string, key: string, shift: boolean): string | null {
 function monthKey(focus: string, key: string, _shift: boolean): string | null {
   const parts = splitIsoMonth(focus);
   if (!parts) return null;
-  const delta: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3, PageUp: -12, PageDown: 12 };
+  const delta: Record<string, number> = {
+    ArrowLeft: -1,
+    ArrowRight: 1,
+    ArrowUp: -3,
+    ArrowDown: 3,
+    PageUp: -12,
+    PageDown: 12,
+  };
   if (key === "Home") return formatIsoMonth(parts.year, 1);
   if (key === "End") return formatIsoMonth(parts.year, 12);
   const d = delta[key];
@@ -442,6 +449,7 @@ function DayGrid(props: {
   const cells = monthGrid(props.year, props.month);
   const focus = resolveDateGridFocus(cells, props.focus);
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: arrow keys from the focused day button bubble here
     <div className="lu-cal-grid" data-kind="date" onKeyDown={props.onKeyDown}>
       {WEEKDAYS.map((day) => (
         <span key={day} className="lu-cal-dow" aria-hidden="true">
@@ -479,6 +487,7 @@ function MonthGrid(props: {
 }): ReactElement {
   const focus = resolveMonthGridFocus(props.year, props.focus);
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: arrow keys from the focused month button bubble here
     <div className="lu-cal-grid" data-kind="month" onKeyDown={props.onKeyDown}>
       {MONTHS_SHORT.map((label, index) => {
         const iso = formatIsoMonth(props.year, index + 1);

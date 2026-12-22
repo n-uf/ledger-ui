@@ -99,8 +99,11 @@ function onKeyDown(event: KeyboardEvent): void {
     if (!entry) return;
     event.preventDefault();
     event.stopPropagation();
+    // Out of the tree now, before React renders the close: a second Escape in the same task reaches the parent.
+    registry.delete(entry.id);
     entry.close();
     entry.focusReturn()?.focus({ preventScroll: true });
+    syncListeners();
     return;
   }
   if (event.key === "Tab") {
@@ -116,7 +119,10 @@ function onKeyDown(event: KeyboardEvent): void {
 
 function onPointerDown(event: PointerEvent): void {
   const close = resolvePopupOutsidePointer(snapshots(), popupHolding(event.target), anchorHolding(event.target));
-  for (const id of close) registry.get(id)?.close();
+  const entries = close.map((id) => registry.get(id)).filter((entry) => entry !== undefined);
+  for (const entry of entries) registry.delete(entry.id);
+  for (const entry of entries) entry.close();
+  syncListeners();
 }
 
 function syncListeners(): void {
@@ -360,8 +366,7 @@ export function usePopup(options: UsePopupOptions): UsePopupResult {
     if (!mounted || typeof document === "undefined") return null;
     const anchor = anchorRef.current;
     const custom = options.portalContainer;
-    const container =
-      (typeof custom === "function" ? (anchor ? custom(anchor) : null) : custom) ?? document.body;
+    const container = (typeof custom === "function" ? (anchor ? custom(anchor) : null) : custom) ?? document.body;
     const scope = anchor?.closest("[data-ledger-scope]");
     const attributes: Record<string, string> = {};
     if (scope && !container.closest("[data-ledger-scope]")?.isSameNode(scope)) {

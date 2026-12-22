@@ -2,11 +2,11 @@
 
 import { type KeyboardEvent, type ReactElement, type Ref, useId, useLayoutEffect, useRef, useState } from "react";
 import {
+  ariaOf,
   CheckIcon,
   ChevronIcon,
   type ControlAriaProps,
   type ControlSize,
-  ariaOf,
   cx,
   stateAttributes,
 } from "./parts.tsx";
@@ -245,6 +245,8 @@ export function Select<T extends string = string>(props: SelectProps<T>): ReactE
           onMouseDown={(event) => event.preventDefault()}
         >
           {options.map((option, index) => (
+            // biome-ignore lint/a11y/useFocusableInteractive: focus stays on the trigger (aria-activedescendant)
+            // biome-ignore lint/a11y/useKeyWithClickEvents: the trigger handles the keys for every option
             <div
               key={option.value}
               id={optionId(index)}
