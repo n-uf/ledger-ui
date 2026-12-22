@@ -33,12 +33,18 @@
     transition: none !important;
   }
 
+  .lu-tbl-fit-measure :is(col, th, td) {
+    width: auto !important;
+  }
+
   /*
    * A measurement reads each box right after changing it, and a transition would still report the old size. A host that
    * gives everything a near-zero `transition-duration` for reduced motion would make each column narrower each time.
+   * Only while measuring: `!important` in a layer also beats a host's own, so what is in a cell gets its transitions back.
    */
-  .lu-tbl-fit-measure :is(col, th, td) {
-    width: auto !important;
+  .lu-tbl-fit-measure *,
+  .lu-tbl-fit-measure *::before,
+  .lu-tbl-fit-measure *::after {
     transition: none !important;
   }
 
@@ -65,15 +71,10 @@
     width: auto !important;
   }
 
-  /*
-   * Also nothing moves once the measuring classes come off, and nothing in a cell is still on its way to a new look's
-   * size when the table is measured under it.
-   */
+  /* Also the table, its columns and its cells do not move once the measuring classes come off. */
   @media (prefers-reduced-motion: reduce) {
     .lu-tbl,
-    .lu-tbl *,
-    .lu-tbl *::before,
-    .lu-tbl *::after {
+    .lu-tbl :is(col, th, td) {
       transition: none !important;
     }
   }
@@ -89,7 +90,9 @@
 
   .lu-tbl-measuring,
   .lu-tbl-measuring .lu-tbl-measuring-row,
-  .lu-tbl-measuring .lu-tbl-measuring-row > * {
+  .lu-tbl-measuring .lu-tbl-measuring-row *,
+  .lu-tbl-measuring .lu-tbl-measuring-row *::before,
+  .lu-tbl-measuring .lu-tbl-measuring-row *::after {
     transition: none !important;
   }
 
