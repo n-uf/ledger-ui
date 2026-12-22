@@ -803,6 +803,7 @@ async function checkTiling(page, label) {
     `tiling has five panes ${label}`,
     titles.join(" | "),
   );
+  await checkTilingFills(page, `${label} (checkTiling)`);
   const least = await page.locator("[data-least]").getAttribute("data-least");
   check(/^\d+x\d+$/.test(least ?? ""), `tiling least size measured ${label}`, String(least));
   const reset = page.getByRole("button", { name: "Reset layout" });
@@ -946,6 +947,33 @@ async function checkPopups(page, browser, base) {
   await reduced.close();
 }
 
+// The tiling dashboard fills the viewport under the top bar: .lab-main never scrolls, and on a desktop the toolbar and
+// the workspace line up with the sidebar card's top and bottom.
+async function checkTilingFills(page, label) {
+  const m = await page.evaluate(() => {
+    const main = document.querySelector(".lab-main");
+    const rect = (s) => document.querySelector(s)?.getBoundingClientRect();
+    const nav = rect(".lab-nav-wrap");
+    const bar = rect(".lab-tl-toolbar");
+    const frame = rect(".lab-tl-frame");
+    const wide = innerWidth > 900;
+    return {
+      y: main.scrollHeight - main.clientHeight,
+      x: main.scrollWidth - main.clientWidth,
+      wide,
+      top: wide && nav && bar ? Math.abs(bar.top - nav.top) : 0,
+      bottom: wide && nav && frame ? Math.abs(frame.bottom - nav.bottom) : 0,
+      h1: document.querySelectorAll(".lab-page h1").length,
+    };
+  });
+  check(m.y <= 1 && m.x <= 1, `tiling dashboard has no outer scroll ${label}`, JSON.stringify(m));
+  check(m.h1 === 1, `tiling dashboard keeps its h1 ${label}`, String(m.h1));
+  if (m.wide) {
+    check(m.top <= 1, `tiling toolbar top lines up with the sidebar ${label}`, `${m.top.toFixed(2)}px`);
+    check(m.bottom <= 1, `tiling workspace bottom lines up with the sidebar ${label}`, `${m.bottom.toFixed(2)}px`);
+  }
+}
+
 async function checkZeroScroll(page, label) {
   const s = await page.evaluate(() => {
     const el = document.scrollingElement;
@@ -1003,6 +1031,7 @@ async function screenshots(browser, base, errors) {
         if (spec.ready) await page.locator(spec.ready).waitFor({ timeout: 5000 });
         await page.waitForTimeout(spec.ready ? 320 : 120);
         await checkZeroScroll(page, `${vp.name} ${spec.name} ${theme}`);
+        if (spec.name === "tiling-dashboard") await checkTilingFills(page, `${vp.name} ${theme}`);
         if (spec.name === "tiling-dashboard" && vp.width < 640) {
           const spines = await page.locator(".lab-tl-spine").count();
           check(spines > 0, `tiling folds into spines on a phone ${vp.name} ${theme}`, String(spines));

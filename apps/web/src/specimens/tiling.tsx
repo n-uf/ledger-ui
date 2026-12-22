@@ -27,7 +27,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Readout, Specimen } from "../ui.tsx";
 import { CapMeter, CapTrendChart, type Period, PeriodSwitch, SparkBars } from "./charts.tsx";
 import {
   AS_OF,
@@ -546,83 +545,68 @@ export function TilingDashboard(): ReactElement {
   const diverged = start !== null && (maximized !== null || !layoutsEquivalent(layout, start));
 
   return (
-    <Specimen
-      knobs={
-        <>
-          <Readout label="Least size">
-            <span data-least={`${least.width}x${least.height}`}>
-              {least.width} × {least.height}px
-            </span>
-          </Readout>
-          <Readout label="Frame">
-            <span>
-              {size.width} × {size.height}px
-            </span>
-          </Readout>
-        </>
-      }
-    >
-      <div className="lab-tl" data-tiling-dashboard="">
-        <div className="lab-toolbar lu-panel lab-tl-toolbar" data-tl-toolbar="">
-          <span className="lu-lbl">Filters</span>
-          <Select<PoolFilter>
-            aria-label="Pool"
-            size="sm"
-            value={poolFilter}
-            options={POOL_FILTER.map((o) => ({ value: o.value, label: o.label }))}
-            onChange={setPoolFilter}
-          />
-          <PeriodSwitch value={period} onChange={setPeriod} />
-          <DateInput
-            aria-label="As of"
-            size="sm"
-            value={asOf}
-            onChange={(v) => setAsOf(v || AS_OF)}
-            today={AS_OF}
-            allowClear={false}
-          />
-          <Checkbox label="Estimates" checked={estimates} onChange={setEstimates} />
-          <button
-            type="button"
-            className="lu-btn lab-tl-reset"
-            data-variant="ghost"
-            disabled={!diverged}
-            onClick={() => {
-              const next = fitted(size, config, phone);
-              setStart(next);
-              setLayout(next);
-              setMaximized(null);
-            }}
-          >
-            Reset layout
-          </button>
-        </div>
-        <div ref={frame} className="lab-tl-frame" style={STYLE_VARIABLES}>
-          {start ? (
-            <TilingRenderer
-              layout={layout}
-              onLayoutChange={setLayout}
-              tiles={tiles}
-              config={config}
-              theme={LEDGER_THEME}
-              maximizedLeafId={maximized}
-              onMaximizedLeafChange={setMaximized}
-              interaction={{
-                // Collapse and maximize in each title bar; the pin and grow-toward controls stay off here.
-                paneTitleBarControls: { sizing: false, acquireSpace: false, collapse: true },
-                grouping: { enable: !phone, groupTabStrip: { theme: STRIP } },
-                // The pane tabs show only while one pane is maximized, to switch between them.
-                paneSwitching: { showTabStrip: "maximized", tabStrip: { theme: STRIP } },
-              }}
-            />
-          ) : null}
-        </div>
-        <p className="lab-note">
-          Drag a title bar to swap panes, drag a gutter to resize, collapse Activity from its title bar, maximize a pane
-          (Escape restores), select panes with Alt and press Alt+G to group them as tabs. Under 640px the workspace
-          folds: the pane in focus stays open and the others become spines. Sample data.
-        </p>
+    <div className="lab-specimen lab-tl" data-tiling-dashboard="">
+      <div className="lab-toolbar lu-panel lab-tl-toolbar" data-tl-toolbar="">
+        <span className="lu-lbl">Filters</span>
+        <Select<PoolFilter>
+          aria-label="Pool"
+          size="sm"
+          value={poolFilter}
+          options={POOL_FILTER.map((o) => ({ value: o.value, label: o.label }))}
+          onChange={setPoolFilter}
+        />
+        <PeriodSwitch value={period} onChange={setPeriod} />
+        <DateInput
+          aria-label="As of"
+          size="sm"
+          value={asOf}
+          onChange={(v) => setAsOf(v || AS_OF)}
+          today={AS_OF}
+          allowClear={false}
+        />
+        <Checkbox label="Estimates" checked={estimates} onChange={setEstimates} />
+        <span
+          className="lab-tl-meta lu-mono"
+          data-least={`${least.width}x${least.height}`}
+          title="Drag title bars to swap, drag gutters to resize, Alt-click + Alt+G to group"
+        >
+          min {least.width}×{least.height} · {size.width}×{size.height}
+        </span>
+        <button
+          type="button"
+          className="lu-btn lab-tl-reset"
+          data-variant="ghost"
+          disabled={!diverged}
+          onClick={() => {
+            const next = fitted(size, config, phone);
+            setStart(next);
+            setLayout(next);
+            setMaximized(null);
+          }}
+        >
+          Reset layout
+        </button>
       </div>
-    </Specimen>
+      <div ref={frame} className="lab-tl-frame" style={STYLE_VARIABLES}>
+        {start ? (
+          <TilingRenderer
+            layout={layout}
+            onLayoutChange={setLayout}
+            tiles={tiles}
+            config={config}
+            theme={LEDGER_THEME}
+            maximizedLeafId={maximized}
+            onMaximizedLeafChange={setMaximized}
+            interaction={{
+              // Collapse and maximize in each title bar; the pin and grow-toward controls stay off here.
+              paneTitleBarControls: { sizing: false, acquireSpace: false, collapse: true },
+              grouping: { enable: !phone, groupTabStrip: { theme: STRIP } },
+              // The pane tabs show only while one pane is maximized, to switch between them.
+              paneSwitching: { showTabStrip: "maximized", tabStrip: { theme: STRIP } },
+            }}
+          />
+        ) : null}
+      </div>
+    </div>
   );
 }

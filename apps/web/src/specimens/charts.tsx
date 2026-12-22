@@ -413,7 +413,7 @@ export function CapMeter(props: { usage: PoolUsage; variant?: "zoned" | "bullet"
         <span className="lab-meter-fill" style={{ width: pos(usage.pct) }} />
         <span className="lab-meter-tick" data-at="80" style={{ left: pos(WARN_PCT) }} />
         <span className="lab-meter-tick" data-at="100" style={{ left: pos(CAP_PCT) }} />
-        <span className="lab-meter-pace" style={{ left: pos(usage.projectedPct) }} />
+        <span className="lab-meter-pace" style={{ left: `clamp(4px, ${pos(usage.projectedPct)}, calc(100% - 4px))` }} />
       </div>
       <div className="lab-meter-foot">
         <span className="lu-num">{percent(usage.pct)}</span>
