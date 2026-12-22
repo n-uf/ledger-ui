@@ -20,12 +20,15 @@ let content: Record<string, number>;
 let room: number;
 let laidOut: boolean;
 /** The table's state at each measurement. */
-let passes: { className: string; minWidth: string }[];
+let passes: { className: string; minWidth: string; transition: string }[];
 let resized: (() => void)[];
 let fonts: EventTarget & { ready: Promise<unknown> };
 let container: HTMLElement;
 let root: Root | undefined;
 let fit: UseTableFitResult<Col>;
+/** An element's inline `transition` with its priority. */
+const inlineTransition = (el: HTMLElement): string =>
+  `${el.style.getPropertyValue("transition")} !${el.style.getPropertyPriority("transition")}`;
 
 beforeEach(() => {
   (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -60,7 +63,7 @@ beforeEach(() => {
     const table = this.closest("table");
     if (!laidOut || !table) return new DOMRect(0, 0, 0, 0);
     if (this === table) {
-      passes.push({ className: table.className, minWidth: table.style.minWidth });
+      passes.push({ className: table.className, minWidth: table.style.minWidth, transition: inlineTransition(table) });
       return new DOMRect(0, 0, 400, 100);
     }
     const col = this.getAttribute("data-lu-col") ?? /\b\w+-h-(\w+)/.exec(this.className)?.[1] ?? "";
@@ -136,6 +139,33 @@ describe("useTableFit", () => {
       expect(pass.className).toContain("lu-tbl-fit-measure");
       expect(pass.className).not.toMatch(/unfit|unmeasured|-x-/);
     }
+  });
+
+  it("measures with no transition on the table, and gives back the one it had", async () => {
+    await render(<Table remeasureEvent="again" />);
+    const again = async (): Promise<void> => act(async () => void window.dispatchEvent(new Event("again")));
+    const during = (): void => {
+      expect(passes.length).toBeGreaterThan(0);
+      for (const pass of passes) expect(pass.transition).toMatch(/^none\b.* !important$/);
+      passes = [];
+    };
+    during();
+    expect(table().style.getPropertyValue("transition")).toBe("");
+
+    for (const priority of ["", "important"]) {
+      table().style.setProperty("transition", "opacity 2s", priority);
+      const before = inlineTransition(table());
+      await again();
+      during();
+      expect(inlineTransition(table())).toBe(before);
+    }
+
+    // Also when a column cannot be measured.
+    const before = inlineTransition(table());
+    content.spend = 0;
+    await again();
+    during();
+    expect(inlineTransition(table())).toBe(before);
   });
 
   it("drops columns as the room shrinks, in both sets of classes, and brings them back", async () => {
@@ -372,6 +402,43 @@ describe("measureGridColLeast", () => {
     });
     expect(() => measure(el)).toThrow("no layout");
     expect(classes()).toEqual(before);
+  });
+
+  it("reads with no transition on the container, and gives back the one it had", () => {
+    const el = grid({ declared: 150, natural: [60, 91.2, 70] });
+    const read = vi.mocked(Element.prototype.getBoundingClientRect).getMockImplementation()!;
+    const seen: string[] = [];
+    vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+      seen.push(inlineTransition(el));
+      return read.call(this);
+    });
+    const during = (): void => {
+      // The declared width and each row's cell.
+      expect(seen).toHaveLength(4);
+      for (const transition of seen) expect(transition).toMatch(/^none\b.* !important$/);
+      seen.length = 0;
+    };
+    expect(measure(el)).toBe(92);
+    during();
+    expect(el.style.getPropertyValue("transition")).toBe("");
+
+    for (const priority of ["", "important"]) {
+      el.style.setProperty("transition", "opacity 2s", priority);
+      const before = inlineTransition(el);
+      expect(measure(el)).toBe(92);
+      during();
+      expect(inlineTransition(el)).toBe(before);
+    }
+
+    // Also when the reading itself fails.
+    const before = inlineTransition(el);
+    vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(() => {
+      expect(inlineTransition(el)).toMatch(/^none\b.* !important$/);
+      throw new Error("no layout");
+    });
+    expect(() => measure(el)).toThrow("no layout");
+    expect(inlineTransition(el)).toBe(before);
+    expect(el.style.getPropertyValue("--c1")).toBe("320px");
   });
 
   it("falls back when there is nothing to measure", () => {
