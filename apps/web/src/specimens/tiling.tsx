@@ -56,6 +56,8 @@ import {
 import {
   Activity,
   Bar,
+  Breakdown,
+  breakdownRows,
   Curves,
   Daily,
   Forecast,
@@ -209,7 +211,14 @@ const ROLLUPS_START: TilingLayoutNode = {
     first: leaf("rollups"),
     second: leaf("shares"),
   },
-  second: leaf("daily"),
+  second: {
+    kind: "split",
+    id: "rollups-bottom",
+    axis: "horizontal",
+    ratio: 0.58,
+    first: leaf("daily"),
+    second: leaf("breakdown"),
+  },
 };
 
 /** The Fleet workspace: the runway per pool beside the posting mix, and the cap forecast and watchlist across the bottom. */
@@ -270,7 +279,8 @@ const NATURAL: Readonly<Record<string, { width: number; height: number }>> = {
   activity: { width: 360, height: 208 },
   rollups: { width: 560, height: 262 },
   shares: { width: 460, height: 262 },
-  daily: { width: 960, height: 250 },
+  daily: { width: 580, height: 320 },
+  breakdown: { width: 460, height: 320 },
   headroom: { width: 560, height: 324 },
   posting: { width: 520, height: 324 },
   forecast: { width: 960, height: 320 },
@@ -284,6 +294,7 @@ const MIN_BOX: Readonly<Record<string, { widthPx?: number; heightPx?: number }>>
   rollups: { widthPx: 300, heightPx: 120 },
   shares: { widthPx: 240, heightPx: 120 },
   daily: { widthPx: 280, heightPx: 140 },
+  breakdown: { widthPx: 260, heightPx: 140 },
   headroom: { widthPx: 260, heightPx: 140 },
   posting: { widthPx: 260, heightPx: 140 },
   forecast: { widthPx: 280, heightPx: 140 },
@@ -555,6 +566,7 @@ export function TilingDashboard(): ReactElement {
   const windowTotal = dailyTotals(filters.pools, filters.days, end).reduce((sum, d) => sum + d.total, 0);
   const headroomAt7d = runways(filters).reduce((sum, r) => sum + (r.pool.cap - r.proj7), 0);
   const watchCount = watchlistRows(filters).length;
+  const breakdown = breakdownRows(filters);
   const meta: Record<string, string> = {
     kpis: `${money(summary.spent, 0)} MTD${estimates ? ` · ${money(summary.projected, 0)} proj` : ""}`,
     curves: `${filters.days}d · % of cap`,
@@ -567,6 +579,10 @@ export function TilingDashboard(): ReactElement {
     headroom: `${money(headroomAt7d, 0)} at 7d pace`,
     posting: `${rows.length} lines`,
     forecast: `${watchCount} to watch`,
+    breakdown: `${breakdown.length} items · ${money(
+      breakdown.reduce((sum, row) => sum + row.amount, 0),
+      0,
+    )}`,
   };
 
   const tiles: TilingTile[] = [
@@ -624,6 +640,13 @@ export function TilingDashboard(): ReactElement {
       description: "Spend a day, in total and by pool",
       content: <Daily filters={filters} />,
       minBBoxPx: MIN_BOX.daily,
+    },
+    {
+      id: "breakdown",
+      title: "Workload breakdown",
+      description: "Spend by item and repo across pools",
+      content: <Breakdown filters={filters} />,
+      minBBoxPx: MIN_BOX.breakdown,
     },
     {
       id: "headroom",

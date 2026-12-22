@@ -397,8 +397,7 @@ export function PoolsPane(props: { filters: Filters }): ReactElement {
         <MixRow label="Category" parts={byCategory} />
       </div>
       <div className="lab-tl-spark">
-        <span className="lu-lbl">Last 30 days</span>
-        <SparkBars data={totals} label="Daily spend, last 30 days" height={40} />
+        <DailySpendChart data={totals} pools={chosen} label="Daily spend, last 30 days" heading="Last 30 days" />
       </div>
     </div>
   );
@@ -676,8 +675,14 @@ const DAILY_M = { l: 40, r: 16, t: 12, b: 22 } as const;
  * date ticks, a dashed window-average line and a readout above it. Pointer or arrow keys scrub a day: its column is
  * highlighted and the other days dim a little. Bars stay slim however wide the pane is.
  */
-export function DailySpendChart(props: { data: readonly DayTotal[]; pools: readonly Pool[]; label: string }): ReactElement {
-  const { data, pools, label } = props;
+export function DailySpendChart(props: {
+  data: readonly DayTotal[];
+  pools: readonly Pool[];
+  label: string;
+  /** A quiet caption at the start of the readout line. */
+  heading?: string;
+}): ReactElement {
+  const { data, pools, label, heading } = props;
   const plot = useRef<HTMLDivElement | null>(null);
   const { width, height } = useSize(plot);
   const [active, setActive] = useState<number | null>(null);
@@ -689,7 +694,7 @@ export function DailySpendChart(props: { data: readonly DayTotal[]; pools: reado
   const plotW = Math.max(40, width - DAILY_M.l - DAILY_M.r);
   const plotH = Math.max(20, height - DAILY_M.t - DAILY_M.b);
   const slot = plotW / Math.max(1, data.length);
-  const barW = Math.max(1, Math.min(16, slot * 0.56));
+  const barW = Math.max(2, Math.min(18, slot * 0.62));
   const y = (v: number): number => DAILY_M.t + (1 - v / top) * plotH;
   const baseY = y(0);
   const ticks = Math.max(2, Math.min(5, Math.floor(plotW / 90)));
@@ -705,6 +710,7 @@ export function DailySpendChart(props: { data: readonly DayTotal[]; pools: reado
   return (
     <div className="lab-dsc">
       <div className="lab-dsc-readout" aria-hidden="true">
+        {heading ? <span className="lu-lbl lab-dsc-heading">{heading}</span> : null}
         <span className="lab-dsc-day">
           <span className="lab-readout-date lu-mono">{day ? dayDate(day.date) : ""}</span>
           <span className="lab-readout-value lu-num">{day ? money(day.total) : ""}</span>
@@ -833,6 +839,108 @@ export function Daily(props: { filters: Filters }): ReactElement {
             </span>
           </div>
         ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------- Workload breakdown ----------
+
+export interface BreakdownRow {
+  readonly item: string;
+  readonly repo: string;
+  readonly lines: number;
+  readonly amount: number;
+  readonly pct: number;
+}
+
+/** The ledger lines grouped by workload, biggest spend first. */
+export function breakdownRows(filters: Filters): readonly BreakdownRow[] {
+  const rows = filteredRows(filters);
+  const total = rows.reduce((sum, row) => sum + row.amount, 0);
+  const groups = new Map<string, { lines: number; amount: number }>();
+  for (const row of rows) {
+    const group = groups.get(row.item) ?? { lines: 0, amount: 0 };
+    group.lines += 1;
+    group.amount += row.amount;
+    groups.set(row.item, group);
+  }
+  return [...groups.entries()]
+    .map(([item, g]) => ({
+      item,
+      repo: REPO_OF_ITEM[item] ?? "n-uf",
+      lines: g.lines,
+      amount: g.amount,
+      pct: total > 0 ? (g.amount / total) * 100 : 0,
+    }))
+    .sort((a, b) => b.amount - a.amount || (a.item < b.item ? -1 : 1));
+}
+
+const isWeekend = (iso: string): boolean => {
+  const day = new Date(`${iso}T00:00:00Z`).getUTCDay();
+  return day === 0 || day === 6;
+};
+
+export function Breakdown(props: { filters: Filters }): ReactElement {
+  const { filters } = props;
+  const list = breakdownRows(filters);
+  const days = dailyTotals(filters.pools, filters.days, filters.end);
+  const peak = days.reduce((best, d) => (d.total > best.total ? d : best), days[0]!);
+  const sorted = days.map((d) => d.total).sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const median = sorted.length === 0 ? 0 : sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+  const avgOf = (set: readonly DayTotal[]): number =>
+    set.length ? set.reduce((sum, d) => sum + d.total, 0) / set.length : 0;
+  const weekday = avgOf(days.filter((d) => !isWeekend(d.date)));
+  const weekend = avgOf(days.filter((d) => isWeekend(d.date)));
+  return (
+    <div className="lab-breakdown">
+      <div className="lab-breakdown-strip lu-num">
+        <span>
+          Peak day <b>{peak ? shortDate(peak.date) : "—"}</b> {peak ? money(peak.total, 0) : ""}
+        </span>
+        <span>
+          Median <b>{money(median, 0)}</b>/d
+        </span>
+        <span>
+          Weekday <b>{money(weekday, 0)}</b> vs weekend <b>{money(weekend, 0)}</b>
+        </span>
+      </div>
+      <div className="lab-ledger-wrap">
+        <table className="lab-ledger">
+          <thead>
+            <tr>
+              <th>Workload</th>
+              <th data-align="end">Lines</th>
+              <th data-align="end">Share</th>
+              <th data-align="end">Amount</th>
+              <th data-align="end">Avg</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((row) => (
+              <tr key={row.item}>
+                <td>
+                  <span className="lab-wl-name">
+                    {row.item}
+                    <span className="lab-wl-repo">{row.repo}</span>
+                  </span>
+                </td>
+                <td className="lu-num">{row.lines}</td>
+                <td className="lu-num">
+                  <span className="lab-wl-share">
+                    <span className="lab-wl-bar" aria-hidden="true">
+                      <span style={{ width: `${Math.min(100, row.pct)}%` }} />
+                    </span>
+                    {percent0(row.pct)}
+                  </span>
+                </td>
+                <td className="lu-num">{money(row.amount, 0)}</td>
+                <td className="lu-num">{money(row.amount / row.lines)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );

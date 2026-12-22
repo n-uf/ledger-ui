@@ -1116,12 +1116,12 @@ async function checkTilingWorkspaces(page, reset, label) {
     );
   let tabs = await tabState();
   check(
-    tabs.map((t) => `${t.name}:${t.count}`).join() === "Overview:5,Rollups:3,Fleet:3" && tabs[0]?.active,
-    `tiling workspaces: Overview 5, Rollups 3, Fleet 3 ${label}`,
+    tabs.map((t) => `${t.name}:${t.count}`).join() === "Overview:5,Rollups:4,Fleet:3" && tabs[0]?.active,
+    `tiling workspaces: Overview 5, Rollups 4, Fleet 3 ${label}`,
     JSON.stringify(tabs),
   );
   for (const [id, expected] of [
-    ["rollups", ["Pool rollups", "Share mix", "Daily spend"]],
+    ["rollups", ["Pool rollups", "Share mix", "Daily spend", "Workload breakdown"]],
     ["fleet", ["Cap headroom", "Posting mix", "Cap forecast & watchlist"]],
     ["overview", ["KPIs", "Cap curves", "Pools & 30d", "Ledger", "Activity"]],
   ]) {
@@ -1156,10 +1156,50 @@ async function checkTilingWorkspaces(page, reset, label) {
           daily.avg &&
           daily.ticks.filter((t) => /^\$\d+$/.test(t)).length === 3 &&
           daily.ticks.filter((t) => /^[A-Z][a-z]{2} \d+$/.test(t)).length >= 2 &&
-          daily.maxBar <= 16.5 &&
+          daily.maxBar <= 18.5 &&
           daily.scrub === "slider",
         `Daily spend draws stacked bars, gridlines, ticks and an average line ${label}`,
         JSON.stringify(daily),
+      );
+    }
+    if (id === "rollups") {
+      const wl = await page.evaluate(() => {
+        const pane = document.querySelector('[data-pane="breakdown"]');
+        const head = pane?.querySelector(".lab-ledger thead th");
+        return pane
+          ? {
+              rows: pane.querySelectorAll("tbody tr").length,
+              head: head?.getBoundingClientRect().height,
+              strip: pane.querySelector(".lab-breakdown-strip")?.textContent ?? "",
+              repos: [...pane.querySelectorAll(".lab-wl-repo")].every((el) => /^n-uf\//.test(el.textContent)),
+            }
+          : null;
+      });
+      check(
+        !!wl && wl.rows >= 5 && Math.abs(wl.head - 24) <= 0.5 && wl.repos && /Peak day.*Median.*Weekday.*weekend/.test(wl.strip),
+        `Workload breakdown lists workloads with a summary strip ${label}`,
+        JSON.stringify(wl),
+      );
+    }
+    if (id === "overview") {
+      const pools = await page.evaluate(() => {
+        const mix = document.querySelector(".lab-tl-pools .lab-mix");
+        const spark = document.querySelector(".lab-tl-pools .lab-tl-spark");
+        const body = document.querySelector('[data-pane="pools"] .lab-tl-body');
+        if (!mix || !spark || !body) return null;
+        const bodyRect = body.getBoundingClientRect();
+        const sparkRect = spark.getBoundingClientRect();
+        return {
+          border: getComputedStyle(mix).borderTopWidth,
+          chart: !!spark.querySelector(".lab-dsc-plot svg"),
+          slack: bodyRect.bottom - sparkRect.bottom,
+          sparkH: sparkRect.height,
+        };
+      });
+      check(
+        !!pools && pools.border === "1px" && pools.chart && pools.slack <= 12 && pools.sparkH >= 100,
+        `Pools & 30d frames the mix and fills the pane with the daily chart ${label}`,
+        JSON.stringify(pools),
       );
     }
     if (id === "fleet") {

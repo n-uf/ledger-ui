@@ -1132,12 +1132,15 @@
   container: lab-pools / inline-size;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
 }
 
 /* The pool meters pack to the pane's width: three compact mini-cards across, two, or one. */
 .lab-tl-pools .lab-meters {
   display: grid;
+  flex: none;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
@@ -1200,8 +1203,105 @@
 
 .lab-tl-spark {
   display: flex;
+  flex: 1 1 0;
   flex-direction: column;
+  gap: 4px;
+  min-height: 112px;
+}
+
+/* The mix rows sit in a sub-card like the meter cards above them. */
+.lab-tl-pools .lab-mix {
+  flex: none;
   gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-ctl);
+  background: var(--paper);
+}
+
+.lab-tl-pools .lab-mixbar {
+  height: 6px;
+}
+
+.lab-tl-pools .lab-mixtop {
+  color: var(--ink2);
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-tl-pools .lab-mixtop .lu-num {
+  color: var(--ink);
+}
+
+.lab-dsc-heading {
+  margin-right: auto;
+}
+
+/* Workload breakdown: a summary strip over a dense, scrolling table. */
+.lab-tl-body:has(> .lab-breakdown) {
+  padding: 0;
+  overflow: hidden;
+}
+
+.lab-breakdown {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.lab-breakdown-strip {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 24px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--hair);
+  color: var(--mute);
+  font-size: var(--fs-xs);
+}
+
+.lab-breakdown-strip b {
+  color: var(--ink);
+  font-weight: var(--w-strong);
+}
+
+.lab-wl-name {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0;
+  line-height: 1.2;
+}
+
+.lab-wl-repo {
+  color: var(--mute);
+  font-size: 9.5px;
+}
+
+.lab-breakdown .lab-ledger td {
+  height: 30px;
+}
+
+.lab-wl-share {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.lab-wl-bar {
+  width: 38px;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--hair);
+}
+
+.lab-wl-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--lab-series-1);
 }
 
 /* Ledger */
