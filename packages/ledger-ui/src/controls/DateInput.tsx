@@ -1,15 +1,6 @@
 "use client";
 
-import {
-  type KeyboardEvent,
-  type ReactElement,
-  type Ref,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type KeyboardEvent, type ReactElement, type Ref, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   currentMonthLocal,
   formatIsoMonth,
@@ -188,19 +179,21 @@ function Picker(props: PickerProps & { kind: Kind; mark: string }): ReactElement
   };
 
   // A new value from outside, or the render after a commit: the field shows what the owner holds. An owner that turned
-  // the change down keeps its old value, and the field goes back to it before anything is painted.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs for a new value or a commit, not for every keystroke
-  useLayoutEffect(() => {
-    const { state } = stepPickerDraft(draft, { type: "sync" }, draftRules);
-    setField((was) => (was.text === state.text ? was : { ...was, text: state.text }));
-    tell(state);
-  }, [value, field.settled]);
-
-  // The same text can turn valid or invalid when the rule for a blank field changes.
+  // the change down keeps its old value, and the field goes back to it before anything is painted. The same text can also
+  // turn valid or invalid when the rule for a blank field changes; one effect does both, because a rule that changes
+  // together with the value must not report the draft from before that value.
+  const synced = useRef({ value, settled: field.settled });
   // biome-ignore lint/correctness/useExhaustiveDependencies: typing already reported itself
-  useEffect(() => {
-    if (draft.dirty) tell(draft);
-  }, [allowClear]);
+  useLayoutEffect(() => {
+    if (synced.current.value !== value || synced.current.settled !== field.settled) {
+      synced.current = { value, settled: field.settled };
+      const { state } = stepPickerDraft(draft, { type: "sync" }, draftRules);
+      setField((was) => (was.text === state.text ? was : { ...was, text: state.text }));
+      tell(state);
+    } else if (draft.dirty) {
+      tell(draft);
+    }
+  }, [value, field.settled, allowClear]);
 
   const popup = usePopup({
     open,
