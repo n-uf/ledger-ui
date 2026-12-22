@@ -180,13 +180,20 @@ export function sortHeadProps<K extends string>(
 export interface SortGlyphProps {
   /** Null: the column is not sorted. The glyph keeps its place and shows faintly when the head is hovered. */
   dir: SortDir | null;
+  /** While unsorted, which way the faint hover mark points: the column's first direction. Default: `"asc"`. */
+  readonly hintDir?: SortDir;
   className?: string;
 }
 
 /** The direction mark in a sortable header cell. Its box never changes, whatever it shows. */
-export function SortGlyph({ dir, className }: SortGlyphProps): ReactElement {
+export function SortGlyph({ dir, hintDir, className }: SortGlyphProps): ReactElement {
   return (
-    <span className={cx("lu-sg", className)} data-dir={dir ?? undefined} aria-hidden="true">
+    <span
+      className={cx("lu-sg", className)}
+      data-dir={dir ?? undefined}
+      data-hint-dir={dir === null && hintDir === "desc" ? "desc" : undefined}
+      aria-hidden="true"
+    >
       <svg viewBox="0 0 8 8" aria-hidden="true" focusable="false">
         <path d="M1.5 5.5 4 2.5l2.5 3z" fill="currentColor" />
       </svg>
