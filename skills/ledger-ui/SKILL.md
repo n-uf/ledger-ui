@@ -86,8 +86,9 @@ Submit while `!valid`. Enter settles a changed field without submitting the form
   (`fit.nameMin` for the name column) and pass the same as `commitWidth(col, width, { minWidth })`.
 - `measureKey` stands for the cells' content (a row count, a signature): without it new content is not measured.
 - Moving an app's own table over: `classPrefix` keeps its `<prefix>-x-<col>` and `<prefix>-unfit` classes, `storagePrefix`
-  or a per-table `storageKey` keeps what people saved. `<prefix>-unfit` is on whenever the table scrolls sideways, not only
-  before the first measurement (`lu-tbl-unmeasured` says that).
+  or a per-table `storageKey` keeps what people saved. `<prefix>-unfit` is on only until the first measurement, so an
+  app's `table-layout: auto; col { width: auto !important }` under it never undoes the widths of a measured table.
+  `lu-tbl-unfit` also says a measured table scrolls sideways.
 
 **Live source while developing the kit.** `LOCAL_LIB_REPOS=/path/to/ledger-ui pnpm dev` links the app to the package's
 TypeScript source (the `@n-uf/source` export condition) for hot reload, without touching `package.json` or the lockfile.

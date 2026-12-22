@@ -148,13 +148,31 @@ describe("useTableFit", () => {
     expect(fit.colClass("change", "cell")).toBe("cell");
     expect(fit.colClass("change")).toBe("");
     await resize(170);
-    expect(classes()).toEqual(
-      expect.arrayContaining(["lu-x-change", "s2-x-change", "lu-tbl-unfit", "s2-unfit", "lu-x-tag"]),
-    );
+    expect(classes()).toEqual(expect.arrayContaining(["lu-x-change", "s2-x-change", "lu-tbl-unfit", "lu-x-tag"]));
     expect(classes()).not.toContain("lu-tbl-unmeasured");
     expect(fit).toMatchObject({ unfit: true, minWidthPx: 180 });
     await resize(340);
     expect(fit).toMatchObject({ unfit: false, hidden: [] });
+  });
+
+  // Apps style `<prefix>-unfit` as `table-layout: auto; col { width: auto !important }`. On a measured table that scrolls
+  // sideways that would drop every width, so the class is only for the time before the first measurement.
+  it("the app's unfit class is on before the first measurement and never after it, even when the table scrolls", async () => {
+    laidOut = false;
+    await render(<Table classPrefix="s2" />);
+    expect(fit.unfit).toBe(true);
+    expect(classes()).toEqual(expect.arrayContaining(["s2-unfit", "lu-tbl-unfit", "lu-tbl-unmeasured"]));
+    laidOut = true;
+    await resize(100);
+    expect(fit.unfit).toBe(true);
+    expect(classes()).toContain("lu-tbl-unfit");
+    expect(classes()).not.toContain("s2-unfit");
+    expect(classes()).not.toContain("lu-tbl-unmeasured");
+    // A wide enough column does the same in a roomy table, and measuring again does not bring the class back.
+    await resize(1000);
+    await render(<Table classPrefix="s2" userWidths={{ spend: 900 }} activeResizeCol="spend" measureKey="again" />);
+    expect(fit.unfit).toBe(true);
+    expect(classes()).not.toContain("s2-unfit");
   });
 
   it("a new measurement while it does not fit still finds the true widths", async () => {
