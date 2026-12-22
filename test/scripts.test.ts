@@ -37,16 +37,18 @@ describe("local-lib-links", () => {
       "@n-uf/ledger-ui/foundations": join(src, "foundations/index.ts"),
       "@n-uf/ledger-ui/controls": join(src, "controls/index.ts"),
       "@n-uf/ledger-ui/chrome": join(src, "chrome/index.ts"),
+      "@n-uf/ledger-ui/chrome/tiling": join(src, "chrome/tiling/index.ts"),
       "@n-uf/ledger-ui/blocks": join(src, "blocks/index.ts"),
       "@n-uf/ledger-ui/tokens.css": join(src, "styles/tokens.css"),
       "@n-uf/ledger-ui/surfaces.css": join(src, "styles/surfaces.css"),
       "@n-uf/ledger-ui/controls.css": join(src, "styles/controls.css"),
       "@n-uf/ledger-ui/styles.css": join(src, "styles/styles.css"),
       "@n-uf/ledger-ui/chrome.css": join(src, "styles/chrome.css"),
+      "@n-uf/ledger-ui/tiling.css": join(src, "styles/tiling.css"),
       "@n-uf/ledger-ui/blocks.css": join(src, "styles/blocks.css"),
     });
     expect(links.packages).toEqual(["@n-uf/ledger-ui"]);
-    expect(links.dedupe).toEqual(["react", "react-dom", "@n-uf/placement"]);
+    expect(links.dedupe).toEqual(["react", "react-dom", "@n-uf/placement", "@n-uf/hypr-tiling"]);
     const { alias } = viteLinkConfig(links).resolve!;
     const hits = (id: string) => alias.filter(({ find }) => find.test(id)).length;
     expect(["@n-uf/ledger-ui/dates", "@n-uf/ledger-ui/dates/x", "@n-uf/ledger-ui"].map(hits)).toEqual([1, 0, 0]);

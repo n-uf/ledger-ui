@@ -20,8 +20,8 @@ import path from "node:path";
  */
 
 const SOURCE = "@n-uf/source";
-/** One copy each, the app's: a second React breaks hooks, a second placement splits popup state. */
-const SINGLETONS = ["react", "react-dom", "@n-uf/placement"];
+/** One copy each, the app's: a second React breaks hooks, a second placement splits popup state, a second tiling its panes. */
+const SINGLETONS = ["react", "react-dom", "@n-uf/placement", "@n-uf/hypr-tiling"];
 const REQUIRED = new Set(["react", "react-dom"]);
 
 export function localLibLinks(appDir, monorepoRoot, repos = process.env.LOCAL_LIB_REPOS ?? "") {
