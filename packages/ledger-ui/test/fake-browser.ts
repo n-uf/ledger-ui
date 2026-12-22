@@ -52,13 +52,15 @@ export class FakeTab {
     this.storage = {
       getItem(key) {
         if (tab.getThrows) throw new Error("SecurityError");
-        return browser.data.get(key) ?? null;
+        // A real Storage turns every key into a string: getItem(null) reads the key "null".
+        return browser.data.get(String(key)) ?? null;
       },
       setItem(key, value) {
         if (tab.setThrows) throw new Error("QuotaExceededError");
-        if (browser.data.get(key) === value) return;
-        browser.data.set(key, value);
-        for (const other of browser.tabs) if (other !== tab) other.fireStorage(key);
+        const name = String(key);
+        if (browser.data.get(name) === value) return;
+        browser.data.set(name, value);
+        for (const other of browser.tabs) if (other !== tab) other.fireStorage(name);
       },
     };
     this.media = this.counted(new EventTarget(), "media:") as EventTarget & { matches: boolean };

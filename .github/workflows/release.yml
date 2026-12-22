@@ -142,6 +142,7 @@ jobs:
     # The npm trusted publisher names this environment; only main may use it
     environment: npm
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write # the v<version> tag
       packages: write # GitHub Packages

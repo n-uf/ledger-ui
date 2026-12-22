@@ -1,5 +1,6 @@
 export { applyInitialLook, getLookBootScript } from "./initial.ts";
 export {
+  type InitialLookOptions,
   isLookId,
   isLookProfileId,
   isThemeId,

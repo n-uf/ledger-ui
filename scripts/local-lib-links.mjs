@@ -67,7 +67,13 @@ export function localLibLinks(appDir, monorepoRoot, repos = process.env.LOCAL_LI
     return false;
   });
 
-  return { enabled: true, root: [monorepoRoot, ...checkouts].reduce(commonAncestor), entries, packages, dedupe };
+  return {
+    enabled: true,
+    root: [path.resolve(monorepoRoot), ...checkouts].reduce(commonAncestor),
+    entries,
+    packages,
+    dedupe,
+  };
 }
 
 /** The Vite settings for a set of links; empty when nothing is linked. */

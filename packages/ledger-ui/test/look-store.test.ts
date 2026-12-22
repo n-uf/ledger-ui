@@ -286,6 +286,22 @@ describe("listeners", () => {
     store.subscribe(() => {});
     expect(store.getSnapshot().look).toBe("s2-ink");
   });
+
+  it("catching up does not undo a theme that storage refused, before subscribing and on the page event", () => {
+    const browser = new FakeBrowser();
+    browser.data.set(SB.themeKey, "dark");
+    const tab = browser.openTab();
+    tab.setThrows = true;
+    const store = tab.run(() => createLookStore({ ...SB, eventName: "sb-look", defaultTheme: "light" }));
+    expect(store.getSnapshot().theme).toBe("dark");
+    store.setTheme("light");
+    expect(store.getSnapshot().theme).toBe("light");
+    store.subscribe(() => {});
+    expect(store.getSnapshot().theme).toBe("light");
+    tab.window.dispatchEvent(new Event("sb-look"));
+    expect(store.getSnapshot().theme).toBe("light");
+    expect(browser.data.get(SB.themeKey)).toBe("dark");
+  });
 });
 
 describe("several tabs and stores", () => {
@@ -403,7 +419,8 @@ describe("on a server", () => {
     });
     Object.defineProperty(globalThis, "localStorage", { configurable: true, get: read });
     try {
-      const store = createLookStore({ ...SB, defaultLook: "s2-ice", profile: "expressive" });
+      // With an event name too: a server has no window to dispatch it on.
+      const store = createLookStore({ ...SB, eventName: "sb-look", defaultLook: "s2-ice", profile: "expressive" });
       const state = { look: "s2-ice", theme: "light", profile: "expressive" };
       expect(store.getSnapshot()).toEqual(state);
       expect(store.getServerSnapshot()).toEqual(state);

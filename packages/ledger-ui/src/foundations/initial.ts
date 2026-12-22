@@ -19,8 +19,8 @@ import {
 export function applyInitialLook(options: InitialLookOptions = {}): LookState {
   const win = browserWindow();
   const storage = browserStorage(win);
-  const read = (key: string | undefined): string | null => {
-    if (key === undefined) return null;
+  const read = (key: unknown): string | null => {
+    if (typeof key !== "string") return null;
     try {
       return storage?.getItem(key) ?? null;
     } catch {
@@ -49,8 +49,9 @@ export function applyInitialLook(options: InitialLookOptions = {}): LookState {
 export function getLookBootScript(options: InitialLookOptions = {}): string {
   const defaults = lookDefaults(options);
   const config = scriptLiteral({
-    lookKey: options.lookKey ?? null,
-    themeKey: options.themeKey ?? null,
+    // A key that is not a string (possible from JavaScript) means no key, as in applyInitialLook.
+    lookKey: typeof options.lookKey === "string" ? options.lookKey : null,
+    themeKey: typeof options.themeKey === "string" ? options.themeKey : null,
     look: defaults.look,
     theme: defaults.theme,
     profile: defaults.profile,
@@ -60,7 +61,7 @@ export function getLookBootScript(options: InitialLookOptions = {}): string {
   });
   return (
     `(function(c){` +
-    `function r(k,a,d){try{var v=k===null?null:localStorage.getItem(k);return a.indexOf(v)===-1?d:v}catch(e){return d}}` +
+    `function r(k,a,d){try{var v=k==null?null:localStorage.getItem(k);return a.indexOf(v)===-1?d:v}catch(e){return d}}` +
     `var l=r(c.lookKey,c.looks,c.look),t=r(c.themeKey,c.themes,c.theme),h=document.documentElement;` +
     `if(t==="system"){try{t=matchMedia(c.dark).matches?"dark":"light"}catch(e){t="light"}}` +
     `h.setAttribute("data-look",l);h.setAttribute("data-theme",t);h.setAttribute("data-look-profile",c.profile)` +
