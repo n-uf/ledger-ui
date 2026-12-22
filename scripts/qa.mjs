@@ -574,7 +574,7 @@ async function checkSearch(page, label) {
   // The new explorations are found by name.
   for (const [query, title] of [
     ["charts", "Charts"],
-    ["tiling", "Tiling dashboard"],
+    ["tiling dash", "Tiling dashboard"],
   ]) {
     await page.keyboard.press("ControlOrMeta+k");
     await page.waitForTimeout(200);
@@ -832,6 +832,247 @@ async function checkEnvBadges(page, label) {
   );
   const shift = Math.max(...badges.map((b) => b.shift));
   check(shift <= SHIFT_LIMIT, `environment badge keeps its box in every tone ${label}`, `${shift.toFixed(2)}px`);
+}
+
+const CHROME = '[data-specimen="tiling-chrome"]';
+const BOARD = "[data-demo-board]";
+
+async function openTilingChrome(page) {
+  await go(page, "/library/chrome/tiling-chrome");
+  await page.evaluate(() => window.__LEDGER_LAB__.resetKnobs("tiling-chrome"));
+  await page.locator(`${BOARD} .lu-t-pane`).first().waitFor({ timeout: 5000 });
+  await page.waitForTimeout(260);
+}
+
+// The pane buttons and the grip in one state: every icon reads at 3:1 on what is behind it, a head alone is exactly the
+// collapsed height the renderer is told, and the kit's layer wins over the renderer's own `@layer base`.
+async function checkPaneButtons(page, label) {
+  await openTilingChrome(page);
+  const got = await page.evaluate(
+    ({ root, board }) => {
+      const qa = window.__qa;
+      const behind = (el) => {
+        for (let at = el; at; at = at.parentElement) {
+          const bg = qa.parse(getComputedStyle(at).backgroundColor);
+          if (bg && bg[3] === 1) return bg;
+        }
+        return [255, 255, 255, 1];
+      };
+      const parts = [...document.querySelectorAll(`${root} [data-demo-state] .lu-t-btn, ${root} .lu-t-grip`)];
+      const icons = parts
+        .filter((el) => el.getAttribute("aria-disabled") !== "true")
+        .map((el) => ({
+          name: el.getAttribute("aria-label") ?? el.className,
+          ratio: qa.ratio(qa.parse(getComputedStyle(el).color), behind(el)),
+        }));
+      const t = qa.tokens(document.querySelector(board), ["--ink", "--ink2", "--mute", "--tint", "--panel"]);
+      const style = getComputedStyle(document.documentElement);
+      const px = (name) => Number.parseFloat(style.getPropertyValue(name));
+      const config = JSON.parse(document.querySelector("[data-demo-config]").dataset.demoConfig);
+      const cards = [...document.querySelectorAll(`${root} [data-demo-state]`)].map((el) => qa.rect(el).h);
+      const pane = getComputedStyle(document.querySelector(`${board} .lu-t-surf`));
+      const line = qa.tokens(document.querySelector(board), ["--panel-line"])["--panel-line"];
+      return {
+        count: icons.length,
+        worst: icons.reduce((a, b) => (b.ratio < a.ratio ? b : a)),
+        hover: Math.min(qa.ratio(t["--ink"], t["--tint"]), qa.ratio(t["--mute"], t["--tint"])),
+        ring: Math.min(qa.ratio(t["--ink2"], t["--panel"]), qa.ratio(t["--ink2"], t["--tint"])),
+        want: px("--ph-h") + 2 * px("--bw"),
+        gap: px("--gap"),
+        config,
+        cards,
+        overflow: getComputedStyle(document.querySelector(`${board} .lu-t-viewport`)).overflow,
+        line:
+          qa.parse(pane.borderTopColor).every((v, i) => Math.abs(v - line[i]) <= 1) || pane.borderTopWidth === "0px",
+      };
+    },
+    { root: CHROME, board: BOARD },
+  );
+  check(got.count >= 25, `pane buttons and grips present ${label}`, String(got.count));
+  check(
+    got.worst.ratio >= 3,
+    `contrast pane buttons and grip ${label}`,
+    `${got.worst.name} ${got.worst.ratio.toFixed(2)}`,
+  );
+  check(got.hover >= 3, `contrast pane buttons under the pointer ${label}`, got.hover.toFixed(2));
+  check(got.ring >= 3, `contrast pick ring and focus ring ${label}`, got.ring.toFixed(2));
+  check(
+    got.config.collapsedExtentPx === got.want && got.config.gapPx + got.config.handleSizePx === got.gap,
+    `tiling numbers follow --ph-h, --bw and --gap ${label}`,
+    JSON.stringify(got.config),
+  );
+  check(
+    got.cards.every((h) => Math.abs(h - got.want) <= SHIFT_LIMIT),
+    `a pane head alone is the collapsed height ${label}`,
+    `${got.cards.map((h) => h.toFixed(2)).join()} for ${got.want}`,
+  );
+  check(got.overflow === "visible", `the kit's layer wins over the renderer's base layer ${label}`, got.overflow);
+  check(got.line, `panes keep the calm --panel-line border ${label}`);
+}
+
+// The tiling chrome in use: presses move no button, a pane lifts with both theme classes and lands back on cancel, a
+// collapsed pane is exactly its head, only the keyboard draws a ring, panes group, fold and survive a host's reset.
+async function checkTilingChrome(page, label) {
+  await openTilingChrome(page);
+  // Any toggle, in any state: the buttons are held to the right end, so none moves.
+  let worst = 0;
+  for (const id of ["open", "collapsed", "maximized", "group"]) {
+    const card = `${CHROME} [data-demo-state="${id}"]`;
+    const read = () =>
+      page.evaluate((s) => {
+        const names = ["Maximize", "Show", "Collapse", "Pick", "Unpick"];
+        const out = [window.__qa.rect(document.querySelector(s))];
+        for (const el of document.querySelectorAll(`${s} .lu-t-btn`)) {
+          if (names.some((n) => el.getAttribute("aria-label").startsWith(`${n} `))) out.push(window.__qa.rect(el));
+        }
+        return out;
+      }, card);
+    const start = await read();
+    for (const name of [/^Maximize /, /^(Show|Collapse) /, /^(Pick|Unpick) /]) {
+      for (let press = 0; press < 2; press++) {
+        await page.locator(card).getByRole("button", { name }).first().click();
+        await page.waitForTimeout(140);
+        worst = Math.max(worst, worstDelta(start, await read()));
+      }
+    }
+  }
+  check(worst <= SHIFT_LIMIT, `pane buttons stay in place through every toggle ${label}`, `${worst.toFixed(2)}px`);
+
+  const panes = () => page.evaluate((s) => window.__qa.rects(`${s} .lu-t-pane`), BOARD);
+  const rest = await panes();
+  const lift = () =>
+    page.evaluate((s) => {
+      const el = document.querySelector(`${s} .lu-t-lifted`);
+      if (!el) return null;
+      const { filter, boxShadow } = getComputedStyle(el);
+      return { both: el.classList.contains("demo-t-lifted"), filter, boxShadow };
+    }, BOARD);
+  // By a title bar, and by the grip of a pane without one.
+  for (const id of ["accounts", "total"]) {
+    await page.locator(`${BOARD} [data-pane="${id}"]`).hover();
+    await page.waitForTimeout(160);
+    const handle = await page.locator(`${BOARD} [data-tile-handle="${id}"]`).boundingBox();
+    const x = handle.x + Math.min(60, handle.width / 2);
+    const y = handle.y + handle.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 130, y + 24, { steps: 8 });
+    await page.waitForTimeout(220);
+    const held = await lift();
+    check(
+      held?.both && held.filter.includes("drop-shadow") && held.boxShadow === "none",
+      `${id} lifts with the kit's and the prefix class, on a drop-shadow filter ${label}`,
+      JSON.stringify(held),
+    );
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await page.waitForTimeout(450);
+    const back = worstDelta(rest, await panes());
+    check(
+      (await lift()) === null && back <= SHIFT_LIMIT,
+      `${id} lands back in place when the drag is cancelled ${label}`,
+      `${back.toFixed(2)}px`,
+    );
+  }
+
+  const accounts = page.locator(`${BOARD} [data-pane="accounts"]`);
+  await accounts.hover();
+  await accounts.getByRole("button", { name: "Collapse Accounts" }).click();
+  await page.waitForTimeout(500);
+  const folded = await page.evaluate((s) => {
+    const pane = document.querySelector(`${s} [data-pane="accounts"]`);
+    const { collapsedExtentPx } = JSON.parse(document.querySelector("[data-demo-config]").dataset.demoConfig);
+    const rule = getComputedStyle(pane.querySelector(".lu-panel-head")).borderBottomColor;
+    return { h: window.__qa.rect(pane).h, want: collapsedExtentPx, rule };
+  }, BOARD);
+  check(
+    Math.abs(folded.h - folded.want) <= SHIFT_LIMIT && folded.rule === "rgba(0, 0, 0, 0)",
+    `a collapsed pane is exactly its head, without a second rule ${label}`,
+    JSON.stringify(folded),
+  );
+  await accounts.getByRole("button", { name: "Show Accounts" }).click();
+  await page.waitForTimeout(500);
+  const opened = worstDelta(rest, await panes());
+  check(opened <= SHIFT_LIMIT, `it opens to where it was ${label}`, `${opened.toFixed(2)}px`);
+
+  const outline = () =>
+    page.evaluate(() => {
+      const { outlineStyle, outlineWidth } = getComputedStyle(document.activeElement);
+      const inside = !!document.activeElement.closest("[data-demo-board]");
+      return { inside, drawn: outlineStyle !== "none" && outlineWidth === "2px" };
+    });
+  await page.locator(`${BOARD} [data-pane="notes"] .lu-t-content`).click();
+  await page.waitForTimeout(160);
+  const clicked = await outline();
+  check(!clicked.inside || !clicked.drawn, `a click draws no ring ${label}`, JSON.stringify(clicked));
+  await page.locator(`${BOARD} [data-pane="notes"] .lu-t-btn`).last().focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.waitForTimeout(160);
+  const tabbed = await outline();
+  check(tabbed.inside && tabbed.drawn, `the keyboard draws the focus ring ${label}`, JSON.stringify(tabbed));
+
+  for (const name of ["Accounts", "Postings"]) {
+    await page.locator(`${BOARD} [data-pane="${name.toLowerCase()}"]`).hover();
+    await page
+      .locator(BOARD)
+      .getByRole("button", { name: `Pick ${name} for grouping` })
+      .click();
+  }
+  await page.waitForTimeout(160);
+  check((await page.locator(`${BOARD} .lu-t-picked`).count()) === 2, `two panes are picked ${label}`);
+  await page.locator(CHROME).getByRole("button", { name: "Group picked panes" }).first().click();
+  await page.waitForTimeout(500);
+  const group = await page.evaluate((s) => {
+    const el = document.querySelector(`${s} .lu-t-group`);
+    return el && { both: el.classList.contains("demo-t-group"), tabs: el.querySelectorAll('[role="tab"]').length };
+  }, BOARD);
+  check(group?.both && group.tabs === 2, `picked panes become one tab group ${label}`, JSON.stringify(group));
+  await page.locator(CHROME).getByRole("button", { name: "Reset layout" }).click();
+  await page.waitForTimeout(500);
+  const reset = worstDelta(rest, await panes());
+  check(reset <= SHIFT_LIMIT, `Reset layout brings the board back ${label}`, `${reset.toFixed(2)}px`);
+
+  // A guarded host reset, as the skill writes it, leaves the kit's buttons alone.
+  const look = () =>
+    page.evaluate((s) => {
+      return [...document.querySelectorAll(`${s} .lu-t-btn`)].map((el) => {
+        const { color, backgroundColor, borderTopColor, cursor } = getComputedStyle(el);
+        return JSON.stringify({ color, backgroundColor, borderTopColor, cursor, ...window.__qa.rect(el) });
+      });
+    }, `${CHROME} [data-demo-state]`);
+  const calm = (await look()).join();
+  const host = await page.addStyleTag({
+    content: 'button:where(:not([class^="lu-"], [class*=" lu-"])) { all: unset }',
+  });
+  check((await look()).join() === calm, `host reset: the pane buttons are untouched ${label}`);
+  await host.evaluate((el) => el.remove());
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const still = await page.evaluate((s) => {
+    const parts = document.querySelectorAll(`${s} :is(.lu-t-btn, .lu-t-btns, .lu-t-grip, .lu-t-head)`);
+    return [...parts].every((el) =>
+      getComputedStyle(el)
+        .transitionDuration.split(", ")
+        .every((d) => d === "0s"),
+    );
+  }, CHROME);
+  await page.emulateMedia({ reducedMotion: null });
+  check(still, `reduced motion: nothing in the tiling chrome animates ${label}`);
+
+  await page.evaluate(() => window.__LEDGER_LAB__.setKnobs("tiling-chrome", { phone: true }));
+  await page.waitForTimeout(700);
+  const spine = await page.evaluate((s) => {
+    const el = document.querySelector(`${s} .lu-t-spine`);
+    if (!el) return null;
+    const bg = window.__qa.parse(getComputedStyle(el).backgroundColor);
+    const panel = window.__qa.tokens(el, ["--panel"])["--panel"];
+    return {
+      both: el.classList.contains("demo-t-spine") && el.classList.contains("lu-t-surf"),
+      panel: !!bg && bg.every((v, i) => Math.abs(v - panel[i]) <= 1),
+    };
+  }, BOARD);
+  check(spine?.both && spine.panel, `a phone's folded panes are spines on --panel ${label}`, JSON.stringify(spine));
+  await page.evaluate(() => window.__LEDGER_LAB__.resetKnobs("tiling-chrome"));
 }
 
 // The live draft of both pickers: a half-typed date turns the border red at the same width, moves nothing and reports
@@ -1471,12 +1712,13 @@ async function checkTiling(page, label) {
       const style = wrap ? getComputedStyle(wrap) : null;
       return {
         found: !!wrap,
+        kit: !!wrap?.classList.contains("lu-t-lifted"),
         boxShadow: style?.boxShadow,
         filter: style?.filter,
         opacity: pane ? getComputedStyle(pane).opacity : null,
       };
     });
-    check(lifted.found, `tiling lifts a pane while dragging ${label}`);
+    check(lifted.found && lifted.kit, `tiling lifts a pane while dragging, in the kit's class and its own ${label}`);
     check(
       lifted.boxShadow === "none" && (lifted.filter ?? "").includes("drop-shadow"),
       `lifted pane uses a drop-shadow filter, no box-shadow ${label}`,
@@ -1485,7 +1727,9 @@ async function checkTiling(page, label) {
     check(lifted.opacity === "1", `lifted pane is not dimmed ${label}`, String(lifted.opacity));
     await page.keyboard.press("Escape");
     await page.mouse.up();
-    await page.waitForTimeout(300);
+    // The pane glides home for about 320ms and stays lifted until it is there.
+    await page.waitForTimeout(600);
+    check((await page.locator(".lab-tl-lifted").count()) === 0, `tiling puts a cancelled pane down ${label}`);
   }
   const reset = page.getByRole("button", { name: "Reset layout" });
   check(await reset.isDisabled(), `tiling reset off at the start layout ${label}`);
@@ -1899,6 +2143,8 @@ const DARK_SHOTS = [
   "look-menu-open",
   "search-open",
   "env-badge",
+  "tiling-chrome",
+  "tiling-chrome-states",
   "data-table",
   "charts",
   "tiling-dashboard",
@@ -1922,6 +2168,13 @@ async function screenshots(browser, base, errors) {
       type: "9",
     },
     { name: "env-badge", path: "/library/chrome/env-badge" },
+    { name: "tiling-chrome", path: "/library/chrome/tiling-chrome", ready: `${BOARD} .lu-t-root` },
+    {
+      name: "tiling-chrome-states",
+      path: "/library/chrome/tiling-chrome",
+      ready: `${BOARD} .lu-t-root`,
+      scroll: "[data-demo-grip]",
+    },
     {
       name: "data-table",
       path: "/library/blocks/data-table",
@@ -1963,6 +2216,7 @@ async function screenshots(browser, base, errors) {
           await page.locator(spec.click).click();
           await page.waitForTimeout(700);
         }
+        if (spec.scroll) await page.locator(spec.scroll).scrollIntoViewIfNeeded();
         await page.waitForTimeout(spec.ready ? 320 : 120);
         await checkZeroScroll(page, `${vp.name} ${spec.name} ${theme}`);
         if (spec.name === "tiling-dashboard") await checkTilingFills(page, `${vp.name} ${theme}`);
@@ -2038,6 +2292,7 @@ try {
       await page.waitForTimeout(60);
       await checkContrastAndScopes(page, state);
       await checkEnvBadges(page, `${state.look}/${state.theme}/${state.profile}`);
+      await checkPaneButtons(page, `${state.look}/${state.theme}/${state.profile}`);
       await checkTableStability(page, `${state.look}/${state.theme}/${state.profile}`);
     }
     const stabilityStates =
@@ -2080,6 +2335,7 @@ try {
       await checkDrafts(page, label);
       await checkDataTable(page, label);
       await checkHostileHost(page, label);
+      await checkTilingChrome(page, label);
     }
     await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
     await checkSearch(page, "light");
