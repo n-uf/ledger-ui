@@ -46,6 +46,16 @@
       "types": "./dist/controls/index.d.ts",
       "import": "./dist/controls/index.js"
     },
+    "./chrome": {
+      "@n-uf/source": "./src/chrome/index.ts",
+      "types": "./dist/chrome/index.d.ts",
+      "import": "./dist/chrome/index.js"
+    },
+    "./blocks": {
+      "@n-uf/source": "./src/blocks/index.ts",
+      "types": "./dist/blocks/index.d.ts",
+      "import": "./dist/blocks/index.js"
+    },
     "./tokens.css": {
       "@n-uf/source": "./src/styles/tokens.css",
       "default": "./dist/styles/tokens.css"
@@ -61,6 +71,14 @@
     "./styles.css": {
       "@n-uf/source": "./src/styles/styles.css",
       "default": "./dist/styles/styles.css"
+    },
+    "./chrome.css": {
+      "@n-uf/source": "./src/styles/chrome.css",
+      "default": "./dist/styles/chrome.css"
+    },
+    "./blocks.css": {
+      "@n-uf/source": "./src/styles/blocks.css",
+      "default": "./dist/styles/blocks.css"
     },
     "./package.json": "./package.json"
   },
@@ -79,6 +97,14 @@
         "types": "./dist/controls/index.d.ts",
         "import": "./dist/controls/index.js"
       },
+      "./chrome": {
+        "types": "./dist/chrome/index.d.ts",
+        "import": "./dist/chrome/index.js"
+      },
+      "./blocks": {
+        "types": "./dist/blocks/index.d.ts",
+        "import": "./dist/blocks/index.js"
+      },
       "./tokens.css": {
         "default": "./dist/styles/tokens.css"
       },
@@ -90,6 +116,12 @@
       },
       "./styles.css": {
         "default": "./dist/styles/styles.css"
+      },
+      "./chrome.css": {
+        "default": "./dist/styles/chrome.css"
+      },
+      "./blocks.css": {
+        "default": "./dist/styles/blocks.css"
       },
       "./package.json": "./package.json"
     }
