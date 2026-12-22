@@ -206,7 +206,7 @@ describe("roving indexes", () => {
       }),
     );
     const list = [
-      { value: "a", label: "Amazon", disabled: true },
+      { value: "a", label: "Archived", disabled: true },
       { value: "b", label: "alpha" },
     ];
     expect(findTypeaheadOptionIndex(list, "A")).toBe(1);

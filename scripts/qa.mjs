@@ -691,7 +691,7 @@ async function checkStability(page, label) {
   const sel = '[data-specimen="select"] .lu-sel, [data-specimen="select"] [data-sibling]';
   let before = await page.evaluate((s) => window.__qa.rects(s), sel);
   const trigger = page.locator('[data-specimen="select"] .lu-sel').first();
-  // By index: GitHub 0, Blacksmith 1, Boat 2, Local 3, Amazon Web Services 4 (disabled), Ice 5.
+  // By index: n-uf Burst 0, n-uf Fleet 1, n-uf Edge 2, Local 3, Legacy pool 4 (disabled), Ice 5.
   for (const index of [4, 0, 2, 3, 5]) {
     await trigger.click();
     await page.waitForTimeout(40);
@@ -735,7 +735,7 @@ async function checkStability(page, label) {
   await go(page, "/library/controls/checkbox");
   const cb = '[data-specimen="checkbox"] .lu-cb';
   before = await page.evaluate((s) => window.__qa.rects(s), cb);
-  for (const name of ["Include fixed fees", "Show estimates", "All vendors", "Boat"]) {
+  for (const name of ["Include fixed fees", "Show estimates", "All pools", "n-uf Edge"]) {
     await page.getByLabel(name, { exact: true }).first().click();
   }
   await page.evaluate(() =>
@@ -859,13 +859,13 @@ async function checkCharts(page, label) {
   check(/^\d+\.\d%$/.test(readout ?? ""), `chart readout in tabular percent ${label}`, String(readout));
   const sel = '[data-chart="trend"] .lab-chart-controls, [data-chart="trend"] .lab-chart-controls .lu-cb';
   const before = await page.evaluate((s) => window.__qa.rects(s), sel);
-  await page.locator('[data-chart="trend"]').getByLabel("GitHub").click();
+  await page.locator('[data-chart="trend"]').getByLabel("n-uf Burst").click();
   await page.waitForTimeout(220);
   check(
     (await page.locator('[data-chart="trend"] .lab-line[data-slot="1"][data-off]').count()) === 1,
     `chart series toggles off ${label}`,
   );
-  await page.locator('[data-chart="trend"]').getByLabel("GitHub").click();
+  await page.locator('[data-chart="trend"]').getByLabel("n-uf Burst").click();
   await page.locator('[data-chart="trend"]').getByRole("radio", { name: "7d" }).click();
   await page.waitForTimeout(260);
   check((await plot.getAttribute("aria-valuemax")) === "6", `chart period 7d ${label}`);
@@ -991,7 +991,7 @@ async function checkTiling(page, label) {
   check(await reset.isDisabled(), `tiling reset restores the start layout ${label}`);
   // Filters reach the panes.
   await page.locator("[data-tl-toolbar]").getByRole("combobox", { name: "Pool" }).click();
-  await page.getByRole("option", { name: "Boat", exact: true }).click();
+  await page.getByRole("option", { name: "n-uf Edge", exact: true }).click();
   await page.waitForTimeout(160);
   check(
     (await page.locator('.lab-tl-pools .lab-meter[data-variant="zoned"]').count()) === 1,

@@ -93,13 +93,6 @@ export const LIBRARY_LAYERS: readonly LibraryLayer[] = [
         group: "Surfaces",
         lede: "Sans, display and mono faces, the size scale, labels and tabular figures.",
       },
-      {
-        id: "vendor-marks",
-        title: "Vendor marks",
-        group: "Marks",
-        lede: "Raw 24×24 monochrome path data for compute vendors; the app chooses size, color and labels.",
-        code: 'import { VENDOR_SVG_PATHS } from "@n-uf/ledger-ui/foundations";',
-      },
     ],
   },
   {
@@ -246,12 +239,7 @@ export const LIBRARY_EXPLORATIONS: readonly LibraryExploration[] = [
   {
     id: "dark-red-contrast",
     title: "Dark red contrast",
-    lede: "The unified dark red (#f39a95 on #48282a) against the earlier Spendboard pair (#f08f8a on #472b2d), on every dark look.",
-  },
-  {
-    id: "vendor-mark-silhouettes",
-    title: "Vendor mark silhouettes",
-    lede: "The chosen integer-grid marks beside Spendboard's paths, at 14, 16, 24 and 48 pixels.",
+    lede: "The unified dark red (#f39a95 on #48282a) against the earlier pair (#f08f8a on #472b2d), on every dark look.",
   },
   {
     id: "toolbar-stability",

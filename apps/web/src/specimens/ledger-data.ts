@@ -2,15 +2,15 @@
 // generated from a fixed seed so every run, screenshot and check sees the same figures. The pages say "sample data".
 
 import { shiftIsoDate, splitIsoDate } from "@n-uf/ledger-ui/dates";
-import type { VendorMarkId } from "@n-uf/ledger-ui/foundations";
+import type { PoolMarkId } from "./pool-marks.ts";
 
-export type PoolId = "github" | "blacksmith" | "boat";
+export type PoolId = "burst" | "fleet" | "edge";
 export type PoolState = "calm" | "watch" | "over";
 
 export interface Pool {
   readonly id: PoolId;
   readonly label: string;
-  readonly vendor: VendorMarkId;
+  readonly mark: PoolMarkId;
   /** The monthly cap in dollars. */
   readonly cap: number;
   /** Its categorical slot, 1–3: color follows the pool, never its rank. */
@@ -18,9 +18,9 @@ export interface Pool {
 }
 
 export const POOLS: readonly Pool[] = [
-  { id: "github", label: "GitHub", vendor: "github", cap: 480, slot: 1 },
-  { id: "blacksmith", label: "Blacksmith", vendor: "blacksmith", cap: 320, slot: 2 },
-  { id: "boat", label: "Boat", vendor: "boat", cap: 180, slot: 3 },
+  { id: "burst", label: "n-uf Burst", mark: "burst", cap: 480, slot: 1 },
+  { id: "fleet", label: "n-uf Fleet", mark: "fleet", cap: 320, slot: 2 },
+  { id: "edge", label: "n-uf Edge", mark: "edge", cap: 180, slot: 3 },
 ];
 
 /** The last day of the sample. */
@@ -68,9 +68,9 @@ function weekday(iso: string): number {
 
 /** Each pool's base daily spend, its drift over the sample, and how noisy it is. */
 const SHAPES: Readonly<Record<PoolId, { base: number; drift: number; noise: number; seed: number }>> = {
-  github: { base: 12.4, drift: 0.55, noise: 0.32, seed: 11 },
-  blacksmith: { base: 8.6, drift: -0.08, noise: 0.28, seed: 23 },
-  boat: { base: 4.1, drift: 0.85, noise: 0.45, seed: 37 },
+  burst: { base: 12.4, drift: 0.55, noise: 0.32, seed: 11 },
+  fleet: { base: 8.6, drift: -0.08, noise: 0.28, seed: 23 },
+  edge: { base: 4.1, drift: 0.85, noise: 0.45, seed: 37 },
 };
 
 /** Daily spend in dollars, HISTORY_DAYS long, per pool. */
@@ -85,8 +85,8 @@ const DAILY: Readonly<Record<PoolId, readonly number[]>> = Object.fromEntries(
       const trend = 1 + shape.drift * (i / HISTORY_DAYS);
       const wave = 1 + 0.12 * Math.sin((i / 9) * Math.PI);
       const noise = 1 + shape.noise * (rand() * 2 - 1);
-      // A release crunch in the last two weeks for Boat.
-      const spike = pool.id === "boat" && i > HISTORY_DAYS - 15 ? 1.35 : 1;
+      // A release crunch in the last two weeks for Edge.
+      const spike = pool.id === "edge" && i > HISTORY_DAYS - 15 ? 1.35 : 1;
       values.push(Math.round(shape.base * week * trend * wave * noise * spike * 100) / 100);
     }
     return [pool.id, values];
@@ -176,18 +176,19 @@ export type LedgerStatus = "posted" | "pending" | "estimate" | "over";
 export interface LedgerRow {
   readonly id: string;
   readonly date: string;
-  readonly vendor: VendorMarkId;
+  /** The pool's mark; `local` for a line that belongs to no pool. */
+  readonly mark: PoolMarkId;
   readonly pool: PoolId | null;
   readonly item: string;
   readonly amount: number;
   readonly status: LedgerStatus;
 }
 
-const ITEMS: Readonly<Record<VendorMarkId, readonly string[]>> = {
-  github: ["Actions minutes", "Larger runners", "Packages storage"],
-  blacksmith: ["Runner hours", "Docker layer cache", "ARM runners"],
-  boat: ["Build fleet", "Preview deploys", "Burst capacity"],
-  local: ["Self-hosted runner", "Power and cooling"],
+const ITEMS: Readonly<Record<PoolMarkId, readonly string[]>> = {
+  burst: ["Check runs", "Browser QA", "Build cache"],
+  fleet: ["Mutant sweep", "Preview builds", "Package store"],
+  edge: ["ARM workers", "Burst jobs", "Preview builds"],
+  local: ["Local runner", "Power and cooling"],
 };
 
 /** About three weeks of ledger lines up to `end`, newest first. */
@@ -196,10 +197,10 @@ export function ledgerRows(end = HISTORY_DAYS - 1): readonly LedgerRow[] {
   const rows: LedgerRow[] = [];
   for (let back = 0; back < 21; back++) {
     const i = end - back;
-    const vendors: VendorMarkId[] = back % 3 === 0 ? ["github", "blacksmith", "local"] : ["github", "boat"];
-    for (const vendor of vendors) {
-      const pool = vendor === "local" ? null : (vendor as PoolId);
-      const items = ITEMS[vendor];
+    const marks: PoolMarkId[] = back % 3 === 0 ? ["burst", "fleet", "local"] : ["burst", "edge"];
+    for (const mark of marks) {
+      const pool = mark === "local" ? null : (mark as PoolId);
+      const items = ITEMS[mark];
       const item = items[Math.floor(rand() * items.length)]!;
       const amount = pool ? dailySpend(pool, i) * (0.55 + rand() * 0.6) : 3 + rand() * 4;
       const status: LedgerStatus =
@@ -210,7 +211,7 @@ export function ledgerRows(end = HISTORY_DAYS - 1): readonly LedgerRow[] {
             : pool && rollingPct(POOLS.find((p) => p.id === pool)!, i) > CAP_PCT
               ? "over"
               : "posted";
-      rows.push({ id: `${dateAt(i)}-${vendor}`, date: dateAt(i), vendor, pool, item, amount, status });
+      rows.push({ id: `${dateAt(i)}-${mark}`, date: dateAt(i), mark, pool, item, amount, status });
     }
   }
   return rows;

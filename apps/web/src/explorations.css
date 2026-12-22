@@ -1205,7 +1205,7 @@
   transform: rotate(180deg);
 }
 
-.lab-vendor {
+.lab-poolcell {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1221,7 +1221,7 @@
   list-style: none;
 }
 
-/* Dense single-line rows: dot, mono date, vendor mark, text, and the amount on the right. */
+/* Dense single-line rows: dot, mono date, pool mark, text, and the amount on the right. */
 .lab-activity li {
   display: grid;
   grid-template-columns: 8px 44px 12px minmax(0, 1fr) auto;

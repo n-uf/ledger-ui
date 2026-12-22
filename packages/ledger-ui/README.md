@@ -14,7 +14,7 @@ The package is ESM only and has no root entry. Import the part you need:
 | Import | What it has | Needs |
 |---|---|---|
 | `@n-uf/ledger-ui/dates` | ISO day and month math | nothing |
-| `@n-uf/ledger-ui/foundations` | The look and theme store, vendor marks | React 19 |
+| `@n-uf/ledger-ui/foundations` | The look and theme store | React 19 |
 | `@n-uf/ledger-ui/controls` | Popup engine, Checkbox, Segmented, Select, DateInput, MonthInput, LookMenu | React 19, `@n-uf/placement` |
 | `@n-uf/ledger-ui/styles.css` | Tokens, surfaces and controls (or `tokens.css`, `surfaces.css`, `controls.css` alone) | nothing |
 

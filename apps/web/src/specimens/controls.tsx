@@ -163,13 +163,13 @@ export function CheckboxSpecimen(): ReactElement {
         />
         <div className="lab-group">
           <Checkbox
-            label="All vendors"
+            label="All pools"
             checked={all}
             indeterminate={some && !all}
             onChange={(on) => setRows(rows.map(() => on))}
             disabled={knobs.disabled}
           />
-          {["GitHub", "Blacksmith", "Boat"].map((name, i) => (
+          {["n-uf Burst", "n-uf Fleet", "n-uf Edge"].map((name, i) => (
             <Checkbox
               key={name}
               label={name}
@@ -243,12 +243,12 @@ export function SegmentedSpecimen(): ReactElement {
   );
 }
 
-const VENDORS: readonly SelectOption[] = [
-  { value: "github", label: "GitHub", note: "Actions" },
-  { value: "blacksmith", label: "Blacksmith", note: "2cpu" },
-  { value: "boat", label: "Boat", note: "Runners" },
+const POOL_OPTIONS: readonly SelectOption[] = [
+  { value: "burst", label: "n-uf Burst", note: "Check runs" },
+  { value: "fleet", label: "n-uf Fleet", note: "2cpu" },
+  { value: "edge", label: "n-uf Edge", note: "Workers" },
   { value: "local", label: "Local" },
-  { value: "aws", label: "Amazon Web Services", note: "retired", disabled: true },
+  { value: "legacy", label: "Legacy pool", note: "retired", disabled: true },
   { value: "ice", label: "Ice" },
 ];
 
@@ -263,7 +263,7 @@ export function SelectSpecimen(): ReactElement {
     stableWidth: boolean;
     right: boolean;
   });
-  const [vendor, setVendor] = useState("ice");
+  const [pool, setPool] = useState("ice");
   const [project, setProject] = useState("");
   return (
     <Specimen
@@ -281,10 +281,10 @@ export function SelectSpecimen(): ReactElement {
       <div className="lab-stack" data-specimen="select">
         <div className="lab-row">
           <Select
-            aria-label="Vendor"
-            value={vendor}
-            options={VENDORS}
-            onChange={setVendor}
+            aria-label="Pool"
+            value={pool}
+            options={POOL_OPTIONS}
+            onChange={setPool}
             size={knobs.size}
             stableWidth={knobs.stableWidth}
             align={knobs.right ? "right" : "left"}

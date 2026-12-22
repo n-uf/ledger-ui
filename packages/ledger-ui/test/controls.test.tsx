@@ -9,7 +9,7 @@ import {
   Segmented,
   Select,
 } from "@n-uf/ledger-ui/controls";
-import { createLookStore, VENDOR_MARK_IDS, VENDOR_SVG_PATHS } from "@n-uf/ledger-ui/foundations";
+import { createLookStore } from "@n-uf/ledger-ui/foundations";
 import { act, type ReactElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -60,23 +60,6 @@ function press(el: Element): void {
 
 const $ = <T extends Element = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
 const $$ = (selector: string): Element[] => [...document.querySelectorAll(selector)];
-
-describe("VENDOR_SVG_PATHS", () => {
-  it("holds a 24×24 path for each shared vendor and nothing else", () => {
-    expect(Object.keys(VENDOR_SVG_PATHS).sort()).toEqual([...VENDOR_MARK_IDS].sort());
-    expect(VENDOR_MARK_IDS).toEqual(["github", "blacksmith", "boat", "local"]);
-    expect(Object.isFrozen(VENDOR_SVG_PATHS)).toBe(true);
-    for (const id of VENDOR_MARK_IDS) {
-      const d = VENDOR_SVG_PATHS[id];
-      expect(d).toMatch(/^[Mm][\d.\-\s,MmLlHhVvCcSsQqTtAaZz]+$/);
-      // Every coordinate stays on the 24×24 grid.
-      for (const n of d.match(/-?\d*\.?\d+/g) ?? []) expect(Math.abs(Number(n))).toBeLessThanOrEqual(24);
-    }
-    expect(VENDOR_SVG_PATHS.blacksmith).toBe(
-      "M2 7h5v3h15v2.5c0 1.6-1.2 2.9-3 3.2V17l2.5 3v1.5H4.5V20L7 17v-1.8C4.1 14.7 2 12.3 2 9.5V7Z",
-    );
-  });
-});
 
 describe("Checkbox", () => {
   it("reports clicks, mirrors state in data attributes and sets indeterminate", () => {
@@ -211,18 +194,18 @@ describe("Segmented", () => {
 
 describe("Select", () => {
   const OPTIONS = [
-    { value: "github", label: "GitHub", note: "Actions" },
-    { value: "aws", label: "Amazon", disabled: true },
-    { value: "boat", label: "Boat" },
+    { value: "burst", label: "n-uf Burst", note: "Check runs" },
+    { value: "legacy", label: "Legacy pool", disabled: true },
+    { value: "edge", label: "n-uf Edge" },
     { value: "ice", label: "Ice" },
   ];
 
   // biome-ignore lint/correctness/noComponentHookFactories: a describe body runs once, so this is one component
   function Harness(props: { onChange?: (v: string) => void; stableWidth?: boolean }): ReactElement {
-    const [value, setValue] = useState("github");
+    const [value, setValue] = useState("burst");
     return (
       <Select
-        aria-label="Vendor"
+        aria-label="Pool"
         value={value}
         options={OPTIONS}
         stableWidth={props.stableWidth}
@@ -237,7 +220,13 @@ describe("Select", () => {
   it("reserves the widest label by default and opens a listbox in a body portal", () => {
     render(<Harness />);
     const trigger = $('[role="combobox"]')!;
-    expect($$(".lu-sel-reserve").map((s) => s.textContent)).toEqual(["Select…", "GitHub", "Amazon", "Boat", "Ice"]);
+    expect($$(".lu-sel-reserve").map((s) => s.textContent)).toEqual([
+      "Select…",
+      "n-uf Burst",
+      "Legacy pool",
+      "n-uf Edge",
+      "Ice",
+    ]);
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     click(trigger);
     const list = $('[role="listbox"]')!;
@@ -265,7 +254,7 @@ describe("Select", () => {
     key(trigger, "ArrowDown");
     expect(trigger.getAttribute("aria-activedescendant")).toBe($$('[role="option"]')[2]?.id);
     key(trigger, "Enter");
-    expect(onChange).toHaveBeenLastCalledWith("boat");
+    expect(onChange).toHaveBeenLastCalledWith("edge");
     expect($('[role="listbox"]')).toBeNull();
     key(trigger, "ArrowDown");
     const esc = key(trigger, "Escape");
@@ -321,7 +310,7 @@ describe("Select", () => {
   });
 
   it("a click opens on the first enabled option when the chosen one is disabled", () => {
-    render(<Select aria-label="Vendor" value="aws" options={OPTIONS} onChange={() => {}} />);
+    render(<Select aria-label="Pool" value="legacy" options={OPTIONS} onChange={() => {}} />);
     const trigger = $('[role="combobox"]')!;
     click(trigger);
     expect(trigger.getAttribute("aria-activedescendant")).toBe($$('[role="option"]')[0]?.id);

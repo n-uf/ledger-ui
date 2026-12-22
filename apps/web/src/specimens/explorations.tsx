@@ -1,21 +1,14 @@
 import { Checkbox, DateInput, LookMenu, MonthInput, Segmented, Select } from "@n-uf/ledger-ui/controls";
-import {
-  LOOK_IDS,
-  type LookId,
-  useLook,
-  VENDOR_MARK_IDS,
-  VENDOR_SVG_PATHS,
-  type VendorMarkId,
-} from "@n-uf/ledger-ui/foundations";
+import { LOOK_IDS, type LookId, useLook } from "@n-uf/ledger-ui/foundations";
 import { type ReactElement, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { contrast, parseColor, type Rgba, resolveTokens } from "../contrast.ts";
 import { lookStore } from "../lab.ts";
 import { Readout, Scope, Specimen } from "../ui.tsx";
-import { LOOK_LABEL, Mark } from "./foundations.tsx";
+import { LOOK_LABEL } from "./foundations.tsx";
 
 const PAIRS = {
   unified: { red: "#f39a95", bg: "#48282a", label: "Unified (kit)" },
-  earlier: { red: "#f08f8a", bg: "#472b2d", label: "Earlier Spendboard" },
+  earlier: { red: "#f08f8a", bg: "#472b2d", label: "Earlier pair" },
 } as const;
 
 function DarkRedRow(props: { look: LookId }): ReactElement {
@@ -76,47 +69,6 @@ export function DarkRedContrast(): ReactElement {
   );
 }
 
-/** Spendboard's own paths, for this comparison only (it has no local mark: a monogram stands in). */
-const SPENDBOARD_PATHS: Readonly<Record<VendorMarkId, string | null>> = {
-  github: VENDOR_SVG_PATHS.github,
-  blacksmith: "M1 7.5 7 5h15v3.5c0 1.8-1.4 3.2-3.2 3.4L16 12.2V16h3.5v3H4.5v-3H8v-4.2C4.2 11.6 1.7 10 1 7.5Z",
-  boat: "M12 2.5 20.5 15H12V2.5ZM10 6 4.5 15H10V6ZM2 16.8h20l-2.8 4H4.8l-2.8-4Z",
-  local: null,
-};
-
-export function VendorMarkSilhouettes(): ReactElement {
-  return (
-    <Specimen>
-      <div className="lab-sil">
-        <span className="lu-lbl">Mark</span>
-        <span className="lu-lbl">nuf-ui (kit)</span>
-        <span className="lu-lbl">Spendboard</span>
-        {VENDOR_MARK_IDS.map((id) => (
-          <div key={id} className="lab-sil-row" data-mark={id}>
-            <span className="lu-mono">{id}</span>
-            <span className="lab-sil-set">
-              {[14, 16, 24, 48].map((size) => (
-                <Mark key={size} d={VENDOR_SVG_PATHS[id]} size={size} label={`kit ${id} ${size}px`} />
-              ))}
-            </span>
-            <span className="lab-sil-set">
-              {[14, 16, 24, 48].map((size) => (
-                <Mark
-                  key={size}
-                  d={SPENDBOARD_PATHS[id]}
-                  size={size}
-                  label={`spendboard ${id} ${size}px`}
-                  fallback="L"
-                />
-              ))}
-            </span>
-          </div>
-        ))}
-      </div>
-    </Specimen>
-  );
-}
-
 const STATUS = [
   { value: "any", label: "Any status" },
   { value: "running", label: "Running" },
@@ -126,9 +78,11 @@ const STATUS = [
 
 const PROJECT = [
   { value: "all", label: "All projects" },
-  { value: "spendboard", label: "Spendboard" },
-  { value: "nuf-ui", label: "nuf-ui" },
-  { value: "hypr-tiling", label: "hypr-tiling" },
+  { value: "ledger-ui", label: "n-uf/ledger-ui" },
+  { value: "hypr-tiling", label: "n-uf/hypr-tiling" },
+  { value: "motion", label: "n-uf/motion" },
+  { value: "doodl", label: "n-uf/doodl" },
+  { value: "debugsy", label: "n-uf/debugsy" },
 ];
 
 /** The page's enter transition (--lu-dur-med, 180ms at most) plus a frame or two. */

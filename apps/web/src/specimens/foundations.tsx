@@ -6,13 +6,12 @@ import {
   THEME_IDS,
   type ThemeId,
   useLook,
-  VENDOR_MARK_IDS,
-  VENDOR_SVG_PATHS,
 } from "@n-uf/ledger-ui/foundations";
 import { type ReactElement, useLayoutEffect, useRef, useState } from "react";
 import { contrast, hex, type Rgba, resolveTokens } from "../contrast.ts";
 import { lookStore, setProfile } from "../lab.ts";
-import { Readout, Scope, Specimen } from "../ui.tsx";
+import { Scope, Specimen } from "../ui.tsx";
+import { POOLS } from "./ledger-data.ts";
 
 export const LOOK_LABEL: Readonly<Record<LookId, string>> = Object.fromEntries(
   lookStore.looks.map((meta) => [meta.id, meta.label]),
@@ -189,7 +188,7 @@ function ProfileCard(props: { look: LookId; theme: ThemeId; profile: LookProfile
   const ref = useRef<HTMLDivElement | null>(null);
   const [metrics, setMetrics] = useState<Record<string, string>>({});
   const [period, setPeriod] = useState<"month" | "quarter">("month");
-  const [vendor, setVendor] = useState("github");
+  const [pool, setPool] = useState<string>(POOLS[0]!.id);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the scope's attributes are the trigger; it reads the DOM
   useLayoutEffect(() => {
     const el = ref.current;
@@ -224,11 +223,11 @@ function ProfileCard(props: { look: LookId; theme: ThemeId; profile: LookProfile
             <div className="lab-big lu-num">$4,912</div>
             <div className="lab-profile-row">
               <Select
-                aria-label="Vendor"
+                aria-label="Pool"
                 size="sm"
-                value={vendor}
-                options={VENDOR_MARK_IDS.map((id) => ({ value: id, label: id }))}
-                onChange={setVendor}
+                value={pool}
+                options={POOLS.map((p) => ({ value: p.id, label: p.label }))}
+                onChange={setPool}
               />
               <span className="lu-chip" data-tone="green">
                 Under
@@ -377,7 +376,7 @@ export function SurfacesShell(): ReactElement {
 export function Typography(): ReactElement {
   const rows: readonly { role: string; className: string; sample: string }[] = [
     { role: "--fs-big / display", className: "lab-type-big", sample: "$48,210.37" },
-    { role: "--fs / sans", className: "lab-type-base", sample: "Compute spend this month, by vendor and project" },
+    { role: "--fs / sans", className: "lab-type-base", sample: "Compute spend this month, by pool and project" },
     { role: "--fs-s / secondary", className: "lab-type-s", sample: "Last synced 4 minutes ago" },
     { role: "--fs-xs / chip", className: "lab-type-xs", sample: "RUNNING · 3 JOBS" },
     { role: ".lu-lbl", className: "lu-lbl", sample: "Included minutes" },
@@ -409,27 +408,5 @@ export function Mark(props: { d: string | null; size: number; label: string; fal
     <svg viewBox="0 0 24 24" width={props.size} height={props.size} role="img" aria-label={props.label}>
       <path d={props.d} fill="currentColor" />
     </svg>
-  );
-}
-
-export function VendorMarks(): ReactElement {
-  return (
-    <Specimen>
-      <div className="lab-marks">
-        {VENDOR_MARK_IDS.map((id) => (
-          <div key={id} className="lab-mark lu-panel" data-mark={id}>
-            <div className="lab-mark-sizes">
-              {[14, 16, 24, 48].map((size) => (
-                <Mark key={size} d={VENDOR_SVG_PATHS[id]} size={size} label={`${id} ${size}px`} />
-              ))}
-            </div>
-            <div className="lab-mark-meta">
-              <span className="lu-mono">{id}</span>
-              <Readout label="Path">{VENDOR_SVG_PATHS[id].length} chars</Readout>
-            </div>
-          </div>
-        ))}
-      </div>
-    </Specimen>
   );
 }

@@ -40,10 +40,7 @@ const EXPECTED = {
     "isLookId",
     "isLookProfileId",
     "isThemeId",
-    "isVendorMarkId",
     "useLook",
-    "VENDOR_MARK_IDS",
-    "VENDOR_SVG_PATHS",
   ],
   "./controls": [
     "Checkbox",
@@ -89,8 +86,6 @@ const store = createLookStore({ lookKey: "smoke-look" });
 store.setLook("s2-ink");
 assert.deepEqual(store.getSnapshot(), { look: "s2-ink", theme: "light", profile: "compact" });
 await assert.rejects(import("${NAME}"), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
-const { VENDOR_SVG_PATHS } = await import("${NAME}/foundations");
-assert.deepEqual(Object.keys(VENDOR_SVG_PATHS), ["github", "blacksmith", "boat", "local"]);
 const controls = await import("${NAME}/controls");
 assert.equal(controls.resolvePopupEscape([{ id: "a", parentId: null, state: "open" }, { id: "b", parentId: "a", state: "open" }]), "b");
 assert.equal(controls.syncDateFocusToMonth("2026-01-31", 2026, 2), "2026-02-28");
@@ -114,14 +109,10 @@ export const use: () => LookState = () => useLook(store);
 // @ts-expect-error a look that does not exist: fails to compile only if the types really resolved
 store.setLook("s2-none");
 import { type SelectOption, type SelectProps, Select, placePopupRect, type PopupPlacement } from "${NAME}/controls";
-import { VENDOR_SVG_PATHS, type VendorMarkId } from "${NAME}/foundations";
 export const options: readonly SelectOption<"a" | "b">[] = [{ value: "a", label: "A" }];
 export const props: SelectProps<"a" | "b"> = { value: "a", options, onChange: () => {} };
 export const select: typeof Select = Select;
 export const placed: PopupPlacement = placePopupRect({ x: 0, y: 0, width: 10, height: 10 }, { width: 5, height: 5 }, { width: 100, height: 100 });
-export const mark: string = VENDOR_SVG_PATHS["boat" satisfies VendorMarkId];
-// @ts-expect-error not a shared vendor mark
-export const nope: string = VENDOR_SVG_PATHS.mail;
 `;
 
 const tmp = mkdtempSync(join(tmpdir(), "ledger-ui-pack-smoke-"));

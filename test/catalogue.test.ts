@@ -33,7 +33,6 @@ describe("library catalogue", () => {
       "look-profiles",
       "surfaces-shell",
       "typography",
-      "vendor-marks",
     ]);
     expect(LIBRARY_LAYERS[1]!.parts.map((p) => p.id)).toEqual([
       "popup",
@@ -46,7 +45,6 @@ describe("library catalogue", () => {
     ]);
     expect(LIBRARY_EXPLORATIONS.map((e) => e.id)).toEqual([
       "dark-red-contrast",
-      "vendor-mark-silhouettes",
       "toolbar-stability",
       "charts",
       "tiling-dashboard",
@@ -105,7 +103,7 @@ describe("library catalogue", () => {
     ]) {
       expect(libraryRouteOf(path).kind, path).toBe("missing");
     }
-    expect(libraryPaths()).toHaveLength(1 + 12 + 5);
+    expect(libraryPaths()).toHaveLength(1 + 11 + 4);
   });
 
   it("routes the agent skill page beside the five kit layers, not inside them", () => {

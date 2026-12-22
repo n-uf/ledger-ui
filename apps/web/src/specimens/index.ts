@@ -9,8 +9,8 @@ import {
   SegmentedSpecimen,
   SelectSpecimen,
 } from "./controls.tsx";
-import { DarkRedContrast, ToolbarStability, VendorMarkSilhouettes } from "./explorations.tsx";
-import { LookProfiles, SurfacesShell, TokensMatrix, Typography, VendorMarks } from "./foundations.tsx";
+import { DarkRedContrast, ToolbarStability } from "./explorations.tsx";
+import { LookProfiles, SurfacesShell, TokensMatrix, Typography } from "./foundations.tsx";
 import { SkillSpecimen } from "./skill.tsx";
 
 /** The live specimen of the agent skill page (/library/skill), which is not a catalogue part. */
@@ -25,7 +25,6 @@ export const SPECIMENS: Readonly<Record<string, ComponentType>> = {
   "foundations/look-profiles": LookProfiles,
   "foundations/surfaces-shell": SurfacesShell,
   "foundations/typography": Typography,
-  "foundations/vendor-marks": VendorMarks,
   "controls/popup": PopupSpecimen,
   "controls/checkbox": CheckboxSpecimen,
   "controls/segmented": SegmentedSpecimen,
@@ -37,7 +36,6 @@ export const SPECIMENS: Readonly<Record<string, ComponentType>> = {
 
 export const EXPLORATION_SPECIMENS: Readonly<Record<string, ComponentType>> = {
   "dark-red-contrast": DarkRedContrast,
-  "vendor-mark-silhouettes": VendorMarkSilhouettes,
   "toolbar-stability": ToolbarStability,
   charts: ChartsExploration,
   "tiling-dashboard": TilingDashboard,

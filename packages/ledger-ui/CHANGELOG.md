@@ -14,8 +14,8 @@ First version.
   (`2026-02-31` is not a date), day and month shifts, and a Monday-first month grid that always has 42 cells.
 - **`@n-uf/ledger-ui/foundations`**: `createLookStore`, `LookProvider` and `useLook` keep a look, a theme and a profile in
   step across the page, its tabs and the operating system, and keep working when browser storage fails.
-  `applyInitialLook` and `getLookBootScript` set them before the first paint. `VENDOR_SVG_PATHS` holds the shared 24×24
-  marks for `github`, `blacksmith`, `boat` and `local`.
+  `applyInitialLook` and `getLookBootScript` set them before the first paint. The package ships no brand or vendor marks:
+  those stay in the app.
 - **Stylesheets** `./tokens.css`, `./surfaces.css`, `./controls.css` and `./styles.css` (all three): the 59 shared tokens
   for five looks × Light and Dim on `:root` and any `[data-ledger-scope]`, a `compact` base and an additive `expressive`
   profile (`data-look-profile`), `--lu-*` control, focus, popup and motion tokens, and `.lu-*` surface and control

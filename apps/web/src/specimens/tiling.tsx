@@ -23,7 +23,6 @@ import {
   tilingStyleVariables,
 } from "@n-uf/hypr-tiling";
 import { Checkbox, DateInput, Select } from "@n-uf/ledger-ui/controls";
-import { VENDOR_SVG_PATHS, type VendorMarkId } from "@n-uf/ledger-ui/foundations";
 import {
   createContext,
   type ReactElement,
@@ -55,6 +54,7 @@ import {
   stateOf,
   WARN_PCT,
 } from "./ledger-data.ts";
+import { POOL_MARK_PATHS, type PoolMarkId } from "./pool-marks.ts";
 
 // ---------- the look: hypr-tiling's theme channels, filled with lab classes over kit tokens ----------
 
@@ -253,11 +253,11 @@ interface Filters {
   readonly estimates: boolean;
 }
 
-function VendorMark(props: { vendor: VendorMarkId; size?: number }): ReactElement {
+function PoolMark(props: { mark: PoolMarkId; size?: number }): ReactElement {
   const size = props.size ?? 14;
   return (
     <svg className="lab-vmark" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
-      <path d={VENDOR_SVG_PATHS[props.vendor]} fill="currentColor" />
+      <path d={POOL_MARK_PATHS[props.mark]} fill="currentColor" />
     </svg>
   );
 }
@@ -390,7 +390,7 @@ function PoolsPane(props: { filters: Filters }): ReactElement {
   );
 }
 
-type SortKey = "date" | "vendor" | "amount" | "status";
+type SortKey = "date" | "pool" | "amount" | "status";
 
 const STATUS_TONE: Readonly<Record<LedgerStatus, string | undefined>> = {
   posted: undefined,
@@ -415,8 +415,8 @@ function Ledger(props: { filters: Filters }): ReactElement {
     const value = (row: LedgerRow): string | number =>
       sort.key === "amount"
         ? row.amount
-        : sort.key === "vendor"
-          ? row.vendor
+        : sort.key === "pool"
+          ? row.mark
           : sort.key === "status"
             ? row.status
             : row.date;
@@ -453,7 +453,7 @@ function Ledger(props: { filters: Filters }): ReactElement {
         <thead>
           <tr>
             {header("date", "Date")}
-            {header("vendor", "Vendor")}
+            {header("pool", "Pool")}
             <th>Item</th>
             {header("amount", "Amount", "end")}
             {header("status", "Status")}
@@ -464,9 +464,9 @@ function Ledger(props: { filters: Filters }): ReactElement {
             <tr key={row.id} data-status={row.status}>
               <td className="lu-mono">{shortDate(row.date)}</td>
               <td>
-                <span className="lab-vendor">
-                  <VendorMark vendor={row.vendor} />
-                  {row.vendor === "local" ? "Local" : (POOLS.find((p) => p.id === row.pool)?.label ?? row.vendor)}
+                <span className="lab-poolcell">
+                  <PoolMark mark={row.mark} />
+                  {row.mark === "local" ? "Local" : (POOLS.find((p) => p.id === row.pool)?.label ?? row.mark)}
                 </span>
               </td>
               <td className="lab-ledger-item">{row.item}</td>
@@ -489,7 +489,7 @@ function Ledger(props: { filters: Filters }): ReactElement {
 interface ActivityEvent {
   readonly id: string;
   readonly date: string;
-  readonly vendor: VendorMarkId;
+  readonly mark: PoolMarkId;
   readonly text: string;
   /** What the event is about: a posting's day, or the pool's projected month for a threshold crossing. */
   readonly amount: number;
@@ -508,7 +508,7 @@ function activityEvents(pools: readonly PoolId[], end: number): readonly Activit
         out.push({
           id: `${i}-${pool.id}-over`,
           date: dateAt(i),
-          vendor: pool.vendor,
+          mark: pool.mark,
           text: `${pool.label} pace crossed its cap`,
           amount: now.projected,
           tone: "red",
@@ -517,7 +517,7 @@ function activityEvents(pools: readonly PoolId[], end: number): readonly Activit
         out.push({
           id: `${i}-${pool.id}-warn`,
           date: dateAt(i),
-          vendor: pool.vendor,
+          mark: pool.mark,
           text: `${pool.label} pace passed 80%`,
           amount: now.projected,
           tone: "orange",
@@ -526,7 +526,7 @@ function activityEvents(pools: readonly PoolId[], end: number): readonly Activit
         out.push({
           id: `${i}-${pool.id}-post`,
           date: dateAt(i),
-          vendor: pool.vendor,
+          mark: pool.mark,
           text: `${pool.label} posted`,
           amount: dailySpend(pool.id, i),
         });
@@ -544,7 +544,7 @@ function Activity(props: { filters: Filters }): ReactElement {
         <li key={event.id} data-tone={event.tone}>
           <span className="lab-activity-dot" aria-hidden="true" />
           <span className="lab-activity-date lu-mono">{shortDate(event.date)}</span>
-          <VendorMark vendor={event.vendor} size={12} />
+          <PoolMark mark={event.mark} size={12} />
           <span className="lab-activity-text">{event.text}</span>
           <span className="lab-activity-amount lu-num">{money(event.amount)}</span>
         </li>

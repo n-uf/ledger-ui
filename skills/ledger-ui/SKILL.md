@@ -26,15 +26,22 @@ pnpm add @n-uf/ledger-ui @n-uf/placement react react-dom   # pin the exact versi
 | Import | What it has | Needs |
 |---|---|---|
 | `@n-uf/ledger-ui/dates` | Pure ISO day and month math (`isValidIsoDate`, `shiftIsoDate`, `shiftMonth`, `monthGrid`) | nothing |
-| `@n-uf/ledger-ui/foundations` | Look store, `LookProvider`, `useLook`, `applyInitialLook`, `getLookBootScript`, `VENDOR_SVG_PATHS` | React 19 |
+| `@n-uf/ledger-ui/foundations` | Look store, `LookProvider`, `useLook`, `applyInitialLook`, `getLookBootScript` | React 19 |
 | `@n-uf/ledger-ui/controls` | `usePopup`, `Checkbox`, `Segmented`, `Select`, `DateInput`, `MonthInput`, `LookMenu` | React 19, `@n-uf/placement` |
 | `@n-uf/ledger-ui/{tokens,surfaces,controls,styles}.css` | Flat stylesheets; `styles.css` is all three | nothing |
 
 Layers import one way: `dates ← foundations ← controls`, so an app that uses an earlier layer never pulls in a later one.
+The package ships no brand, vendor or logo marks: an app draws its own (the showcase keeps its sample pool marks in
+`apps/web`), and the kit and its showcase name only n-uf things and generic ones, which a boundaries test holds.
 
 **Stylesheets.** JavaScript never imports CSS: the app imports `@n-uf/ledger-ui/styles.css` itself, once, at its entry.
 Every rule lives in an `@layer ledger.*` (the order line opens each file), so the app's own unlayered CSS always wins.
 Classes are `.lu-*` only.
+
+- Cascade gotcha: unlayered host element resets such as `.app button { color: inherit; font: inherit; }` beat
+  `@layer ledger.controls` (CSS Cascade Level 5: unlayered rules win over layered ones) and can clobber a `<Segmented>`
+  active label to 1:1 contrast. Guard the host reset with `:not([class^="lu-"], [class*=" lu-"])`, or put host resets in
+  a lower `@layer` declared before `ledger.controls`.
 
 **Look store.**
 

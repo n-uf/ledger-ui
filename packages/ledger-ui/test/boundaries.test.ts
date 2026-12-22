@@ -71,6 +71,31 @@ describe("package manifest", () => {
   });
 });
 
+describe("third-party names", () => {
+  // The package and its showcase name only n-uf things and generic ones: no real vendor, no real logo.
+  const sources = [
+    ...files("{packages,apps}/*/src/**/*.{ts,tsx,css}"),
+    ...files("skills/ledger-ui/SKILL.md"),
+    ...files("scripts/qa.mjs"),
+  ];
+  const VENDOR = /\b(github|blacksmith|amazon web services|aws|docker|anthropic|openai)\b/i;
+  const OCTOCAT = "M12 .297c-6.63";
+  const BOAT = /\bboat\b/i;
+
+  it("finds the files it checks", () => {
+    expect(sources.length).toBeGreaterThan(20);
+  });
+
+  it("holds no third-party vendor name or logo path in the package or the showcase", () => {
+    for (const file of sources) {
+      const text = readFileSync(file, "utf8");
+      expect(VENDOR.exec(text)?.[0], `${name(file)}: vendor name`).toBeUndefined();
+      expect(text.includes(OCTOCAT), `${name(file)}: logo path`).toBe(false);
+      expect(BOAT.exec(text)?.[0], `${name(file)}: boat`).toBeUndefined();
+    }
+  });
+});
+
 describe("source", () => {
   it("finds the files it checks", () => {
     expect(datesCode.length).toBeGreaterThan(0);

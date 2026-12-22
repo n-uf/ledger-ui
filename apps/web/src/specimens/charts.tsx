@@ -4,7 +4,6 @@
 // both themes; status colors stay reserved for watch and over.
 
 import { Checkbox, Segmented } from "@n-uf/ledger-ui/controls";
-import { VENDOR_SVG_PATHS } from "@n-uf/ledger-ui/foundations";
 import {
   type KeyboardEvent,
   type ReactElement,
@@ -33,6 +32,7 @@ import {
   shortDate,
   WARN_PCT,
 } from "./ledger-data.ts";
+import { POOL_MARK_PATHS } from "./pool-marks.ts";
 
 // ---------- geometry helpers ----------
 
@@ -376,7 +376,7 @@ export function CapMeter(props: { usage: PoolUsage; variant?: "zoned" | "bullet"
     <div className="lab-meter" data-variant={variant} data-state={usage.state} data-pool={pool.id}>
       <div className="lab-meter-head">
         <span className="lab-meter-name">
-          <Mark d={VENDOR_SVG_PATHS[pool.vendor]} size={14} label="" />
+          <Mark d={POOL_MARK_PATHS[pool.mark]} size={14} label="" />
           {pool.label}
         </span>
         <span className="lab-meter-figs lu-num">
