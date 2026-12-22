@@ -1,0 +1,757 @@
+@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks;
+
+/*
+ * @n-uf/ledger-ui controls. Geometry is invariant: no state (hover, focus, open, checked, dirty, invalid, a longer
+ * value) changes a control's box by more than 0.5px. Borders keep one width in every state; state shows through
+ * color, a fixed-slot mark or an outline, never through a thicker border or bolder text that reflows.
+ */
+
+@layer ledger.controls {
+  /* ---------- shared ---------- */
+
+  .lu-cb,
+  .lu-seg,
+  .lu-sel,
+  .lu-date,
+  .lu-look-btn {
+    position: relative;
+    box-sizing: border-box;
+    font-family: var(--sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* The dirty mark: a 5px dot in the corner, drawn outside the layout. */
+  .lu-seg[data-dirty]::after,
+  .lu-sel[data-dirty]::after,
+  .lu-date[data-dirty]::after,
+  .lu-cb[data-dirty] .lu-cb-box::after {
+    content: "";
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--blue);
+    box-shadow: 0 0 0 1.5px var(--panel);
+    pointer-events: none;
+  }
+
+  /* ---------- Checkbox ---------- */
+
+  .lu-cb {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 18px;
+    color: var(--ink);
+    font-size: var(--fs);
+    line-height: 1.2;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .lu-cb[data-disabled] {
+    cursor: default;
+    color: var(--mute);
+  }
+
+  .lu-cb-control {
+    position: relative;
+    display: inline-grid;
+    flex: none;
+    width: 15px;
+    height: 15px;
+  }
+
+  .lu-cb-input {
+    position: absolute;
+    inset: -2px;
+    width: calc(100% + 4px);
+    height: calc(100% + 4px);
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+
+  .lu-cb-box {
+    box-sizing: border-box;
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 15px;
+    height: 15px;
+    border: 1.5px solid var(--lu-ctl-line);
+    border-radius: min(var(--r-ctl), 4px);
+    background: var(--lu-ctl-bg);
+    color: var(--solid-ink);
+    pointer-events: none;
+    transition:
+      background-color var(--lu-dur-fast) var(--lu-ease),
+      border-color var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-cb:hover:not([data-disabled]) .lu-cb-box {
+    border-color: var(--lu-ctl-line-hover);
+  }
+
+  .lu-cb[data-state="checked"] .lu-cb-box,
+  .lu-cb[data-state="indeterminate"] .lu-cb-box {
+    background: var(--solid);
+    border-color: var(--solid);
+  }
+
+  .lu-cb[data-invalid] .lu-cb-box {
+    border-color: var(--red);
+  }
+
+  .lu-cb[data-disabled] .lu-cb-box {
+    opacity: 0.55;
+  }
+
+  .lu-cb-input:focus-visible + .lu-cb-box {
+    outline: 2px solid var(--lu-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .lu-cb-tick {
+    display: block;
+    width: 11px;
+    height: 11px;
+    overflow: visible;
+  }
+
+  .lu-cb-tick path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 16;
+    stroke-dashoffset: 16;
+    opacity: 0;
+    transform: scale(0.7);
+    transform-origin: 50% 50%;
+    transition:
+      stroke-dashoffset var(--lu-dur-med) var(--lu-ease),
+      opacity var(--lu-dur-fast) var(--lu-ease),
+      transform var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-cb[data-state="checked"] .lu-cb-check,
+  .lu-cb[data-state="indeterminate"] .lu-cb-dash {
+    stroke-dashoffset: 0;
+    opacity: 1;
+    transform: none;
+  }
+
+  .lu-cb-label {
+    min-width: 0;
+  }
+
+  /* ---------- Segmented ---------- */
+
+  .lu-seg {
+    display: inline-flex;
+    align-items: stretch;
+    gap: 2px;
+    height: var(--lu-ctl-h);
+    padding: 2px;
+    border: var(--lu-ctl-bw) solid var(--lu-ctl-line);
+    border-radius: var(--r-ctl);
+    background: var(--tint);
+    isolation: isolate;
+    vertical-align: middle;
+  }
+
+  .lu-seg[data-size="sm"] {
+    height: var(--lu-ctl-h-sm);
+  }
+
+  .lu-seg[data-invalid] {
+    border-color: var(--red);
+  }
+
+  .lu-seg[data-disabled] {
+    opacity: 0.55;
+  }
+
+  .lu-seg-thumb {
+    position: absolute;
+    z-index: 0;
+    top: 2px;
+    bottom: 2px;
+    left: 0;
+    width: 0;
+    border-radius: max(0px, calc(var(--r-ctl) - 2px));
+    background: var(--solid);
+    pointer-events: none;
+    transition:
+      transform var(--lu-dur-med) var(--lu-ease),
+      width var(--lu-dur-med) var(--lu-ease);
+  }
+
+  .lu-seg-thumb[data-instant],
+  .lu-seg-thumb[data-hidden] {
+    transition: none;
+  }
+
+  .lu-seg-thumb[data-hidden] {
+    opacity: 0;
+  }
+
+  .lu-seg-opt {
+    position: relative;
+    z-index: 1;
+    display: inline-grid;
+    align-items: center;
+    justify-items: center;
+    min-width: 0;
+    margin: 0;
+    padding: 0 10px;
+    border: 0;
+    border-radius: max(0px, calc(var(--r-ctl) - 2px));
+    background: transparent;
+    color: var(--ink2);
+    font: 500 var(--fs) / 1 var(--sans);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color var(--lu-dur-med) var(--lu-ease);
+  }
+
+  .lu-seg[data-size="sm"] .lu-seg-opt {
+    padding: 0 8px;
+    font-size: var(--fs-s);
+  }
+
+  .lu-seg-opt > * {
+    grid-area: 1 / 1;
+  }
+
+  .lu-seg-opt:hover:not(:disabled):not([data-state="on"]) {
+    color: var(--ink);
+  }
+
+  .lu-seg-opt[data-state="on"] {
+    color: var(--solid-ink);
+    font-weight: var(--w-strong);
+  }
+
+  .lu-seg-opt:disabled {
+    cursor: default;
+    color: var(--mute2);
+  }
+
+  .lu-seg-opt:focus-visible {
+    outline: 2px solid var(--lu-focus-ring);
+    outline-offset: 1px;
+  }
+
+  /* The bold label's width, held by an invisible copy: switching weight never moves a sibling. */
+  .lu-seg-spacer {
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: var(--w-strong);
+  }
+
+  /* ---------- Select ---------- */
+
+  .lu-sel {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    height: var(--lu-ctl-h);
+    margin: 0;
+    padding: 0 6px 0 9px;
+    border: var(--lu-ctl-bw) solid var(--lu-ctl-line);
+    border-radius: var(--r-ctl);
+    background: var(--lu-ctl-bg);
+    color: var(--ink);
+    font: 500 var(--fs) / 1 var(--sans);
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+    vertical-align: middle;
+    transition: border-color var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-sel[data-size="sm"] {
+    height: var(--lu-ctl-h-sm);
+    padding: 0 4px 0 7px;
+    font-size: var(--fs-s);
+  }
+
+  .lu-sel:hover:not(:disabled),
+  .lu-sel[data-state="open"] {
+    border-color: var(--lu-ctl-line-hover);
+  }
+
+  .lu-sel[data-invalid] {
+    border-color: var(--red);
+  }
+
+  .lu-sel:focus-visible {
+    outline: 2px solid var(--lu-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .lu-sel:disabled {
+    cursor: default;
+    opacity: 0.55;
+  }
+
+  .lu-sel-value {
+    display: inline-grid;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .lu-sel-value > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .lu-sel-text[data-placeholder] {
+    color: var(--mute);
+  }
+
+  .lu-sel-reserve {
+    height: 0;
+    visibility: hidden;
+  }
+
+  .lu-sel-chev,
+  .lu-date-icon,
+  .lu-look-chev {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    color: var(--mute);
+  }
+
+  .lu-sel-chev svg,
+  .lu-look-chev svg {
+    width: 10px;
+    height: 10px;
+    transition: transform var(--lu-dur-med) var(--lu-ease);
+  }
+
+  .lu-sel[data-state="open"] .lu-sel-chev svg,
+  .lu-look-btn[data-state="open"] .lu-look-chev svg {
+    transform: rotate(180deg);
+  }
+
+  /* ---------- popups ---------- */
+
+  .lu-pop-layer {
+    display: contents;
+  }
+
+  .lu-pop {
+    box-sizing: border-box;
+    position: fixed;
+    margin: 0;
+    padding: 4px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--lu-pop-line);
+    border-radius: max(var(--r-ctl), 4px);
+    background: var(--lu-pop-bg);
+    color: var(--ink);
+    box-shadow: var(--lu-pop-shadow);
+    font: 400 var(--fs) / 1.3 var(--sans);
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity var(--lu-dur-med) var(--lu-ease),
+      transform var(--lu-dur-med) var(--lu-ease);
+  }
+
+  .lu-pop:focus {
+    outline: none;
+  }
+
+  .lu-pop[data-state="opening"] {
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: none;
+  }
+
+  .lu-pop[data-side="top"][data-state="opening"] {
+    transform: translateY(4px);
+  }
+
+  .lu-pop[data-state="closing"] {
+    opacity: 0;
+    transform: translateY(-4px);
+    pointer-events: none;
+    transition-duration: var(--lu-dur-exit);
+  }
+
+  .lu-pop[data-side="top"][data-state="closing"] {
+    transform: translateY(4px);
+  }
+
+  .lu-sel-pop {
+    min-width: 120px;
+  }
+
+  .lu-sel-opt {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 26px;
+    padding: 4px 10px 4px 6px;
+    border-radius: max(0px, calc(var(--r-ctl) - 2px));
+    color: var(--ink);
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .lu-sel-opt[data-active] {
+    background: var(--lu-opt-hover);
+  }
+
+  .lu-sel-opt[aria-selected="true"] {
+    font-weight: 500;
+  }
+
+  .lu-sel-opt[aria-disabled="true"] {
+    color: var(--mute);
+    cursor: default;
+  }
+
+  .lu-sel-check {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    color: var(--teal);
+    opacity: 0;
+  }
+
+  .lu-sel-opt[aria-selected="true"] .lu-sel-check {
+    opacity: 1;
+  }
+
+  .lu-sel-check svg {
+    width: 11px;
+    height: 11px;
+  }
+
+  .lu-sel-note {
+    margin-left: auto;
+    padding-left: 12px;
+    color: var(--mute);
+    font-size: var(--fs-s);
+  }
+
+  /* ---------- DateInput & MonthInput ---------- */
+
+  .lu-date {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    height: var(--lu-ctl-h);
+    border: var(--lu-ctl-bw) solid var(--lu-ctl-line);
+    border-radius: var(--r-ctl);
+    background: var(--lu-ctl-bg);
+    color: var(--ink);
+    vertical-align: middle;
+    transition: border-color var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-date[data-size="sm"] {
+    height: var(--lu-ctl-h-sm);
+  }
+
+  .lu-date:hover:not([data-disabled]),
+  .lu-date[data-state="open"] {
+    border-color: var(--lu-ctl-line-hover);
+  }
+
+  .lu-date[data-invalid] {
+    border-color: var(--red);
+  }
+
+  .lu-date[data-disabled] {
+    opacity: 0.55;
+  }
+
+  .lu-date:focus-within {
+    outline: 2px solid var(--lu-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .lu-date-input {
+    box-sizing: border-box;
+    width: 10.5ch;
+    min-width: 0;
+    height: 100%;
+    margin: 0;
+    padding: 0 2px 0 8px;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font: 400 var(--fs) / 1 var(--mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+
+  .lu-date[data-kind="month"] .lu-date-input {
+    width: 8ch;
+  }
+
+  .lu-date[data-size="sm"] .lu-date-input {
+    font-size: var(--fs-s);
+  }
+
+  .lu-date-input::placeholder {
+    color: var(--mute);
+  }
+
+  .lu-date-clear,
+  .lu-date-btn {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 22px;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--mute);
+    cursor: pointer;
+    transition:
+      opacity var(--lu-dur-fast) var(--lu-ease),
+      color var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-date-clear svg {
+    width: 9px;
+    height: 9px;
+  }
+
+  .lu-date-btn svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .lu-date-clear:hover,
+  .lu-date-btn:hover {
+    color: var(--ink);
+  }
+
+  /* The inline clear keeps its slot when there is nothing to clear. */
+  .lu-date-clear[data-hidden] {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .lu-date-btn {
+    margin-right: 2px;
+  }
+
+  .lu-date-clear:focus-visible,
+  .lu-date-btn:focus-visible {
+    outline: 2px solid var(--lu-focus-ring);
+    outline-offset: -2px;
+    border-radius: max(0px, calc(var(--r-ctl) - 2px));
+  }
+
+  .lu-cal {
+    width: 248px;
+    padding: 8px;
+  }
+
+  .lu-cal-head {
+    display: grid;
+    grid-template-columns: 26px 1fr 26px;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+
+  .lu-cal-title {
+    color: var(--ink);
+    font-weight: var(--w-strong);
+    text-align: center;
+  }
+
+  .lu-cal-nav {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: max(0px, var(--r-ctl));
+    background: transparent;
+    color: var(--ink2);
+    cursor: pointer;
+  }
+
+  .lu-cal-nav:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+
+  .lu-cal-nav svg {
+    width: 10px;
+    height: 10px;
+  }
+
+  .lu-cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    grid-auto-rows: 30px;
+    gap: 1px;
+  }
+
+  .lu-cal-grid[data-kind="month"] {
+    grid-template-columns: repeat(3, 1fr);
+    grid-auto-rows: 34px;
+    gap: 4px;
+  }
+
+  .lu-cal-dow {
+    display: grid;
+    place-items: center;
+    color: var(--mute);
+    font-size: var(--fs-xs);
+    font-weight: var(--w-strong);
+    letter-spacing: var(--lbl-ls);
+    text-transform: uppercase;
+  }
+
+  .lu-cal-cell {
+    position: relative;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: max(0px, calc(var(--r-ctl) - 1px));
+    background: transparent;
+    color: var(--ink);
+    font: 400 var(--fs) / 1 var(--mono);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition:
+      background-color var(--lu-dur-fast) var(--lu-ease),
+      color var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-cal-grid[data-kind="month"] .lu-cal-cell {
+    font-family: var(--sans);
+  }
+
+  .lu-cal-cell[data-outside] {
+    color: var(--mute);
+  }
+
+  .lu-cal-cell:hover {
+    background: var(--hover);
+  }
+
+  .lu-cal-cell[data-today]::after {
+    content: "";
+    position: absolute;
+    bottom: 4px;
+    left: 50%;
+    width: 4px;
+    height: 4px;
+    margin-left: -2px;
+    border-radius: 50%;
+    background: var(--teal);
+  }
+
+  .lu-cal-cell[data-selected] {
+    background: var(--solid);
+    color: var(--solid-ink);
+  }
+
+  .lu-cal-cell[data-selected][data-today]::after {
+    background: var(--solid-ink);
+  }
+
+  .lu-cal-cell:focus-visible {
+    outline: 2px solid var(--lu-focus-ring);
+    outline-offset: 0;
+    z-index: 1;
+  }
+
+  .lu-cal-foot {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--hair);
+  }
+
+  .lu-cal-foot .lu-btn {
+    height: var(--lu-ctl-h-sm);
+    padding: 0 8px;
+    font-size: var(--fs-s);
+  }
+
+  /* ---------- LookMenu ---------- */
+
+  .lu-look-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: var(--lu-ctl-h);
+    margin: 0;
+    padding: 0 7px 0 8px;
+    border: var(--lu-ctl-bw) solid var(--lu-ctl-line);
+    border-radius: var(--r-ctl);
+    background: var(--lu-ctl-bg);
+    color: var(--ink);
+    font: 500 var(--fs) / 1 var(--sans);
+    white-space: nowrap;
+    cursor: pointer;
+    vertical-align: middle;
+    transition: border-color var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-look-btn:hover,
+  .lu-look-btn[data-state="open"] {
+    border-color: var(--lu-ctl-line-hover);
+  }
+
+  .lu-look-btn:focus-visible {
+    outline: 2px solid var(--lu-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .lu-look-swatch {
+    box-sizing: border-box;
+    display: inline-block;
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border: 1px solid var(--lu-ctl-line);
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--paper) 0 50%, var(--ink) 50% 100%);
+  }
+
+  .lu-look-pop {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: center;
+    gap: 10px 12px;
+    padding: 12px;
+  }
+}

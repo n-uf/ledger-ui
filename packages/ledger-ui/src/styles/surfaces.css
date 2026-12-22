@@ -1,0 +1,184 @@
+@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks;
+
+/*
+ * @n-uf/ledger-ui surfaces: the shell, panels, chips, buttons and text roles. Classes only (`.lu-*`), no element
+ * selectors, so an app's own reset and unlayered rules always win.
+ */
+
+@layer ledger.surfaces {
+  /*
+   * The viewport-locked shell: exactly the window tall, never scrolls. Its body takes the rest; every box between the
+   * body and a pane needs min-height: 0, so panes scroll inside themselves instead of growing the page.
+   */
+  .lu-shell {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap);
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100dvh;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+    padding: 0 max(var(--gutter), env(safe-area-inset-right, 0px)) 8px max(var(--gutter), env(safe-area-inset-left, 0px));
+    background: var(--paper);
+    color: var(--ink);
+    font: 400 var(--fs) / 1.35 var(--sans);
+    font-feature-settings: "cv11", "ss03";
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .lu-shell-body {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: var(--gap);
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .lu-panel {
+    box-sizing: border-box;
+    min-width: 0;
+    background: var(--panel);
+    color: var(--ink);
+    border: var(--bw) solid var(--panel-line);
+    border-radius: var(--r-panel);
+    box-shadow: var(--panel-shadow);
+  }
+
+  .lu-panel-head {
+    box-sizing: border-box;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: var(--ph-h);
+    padding: 4px 12px;
+    border-bottom: 1px solid var(--hair);
+  }
+
+  .lu-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 1px 6px;
+    border: 1px solid transparent;
+    border-radius: var(--r-chip);
+    background: var(--hair);
+    color: var(--ink2);
+    font: 600 var(--fs-xs) / 14px var(--sans);
+    white-space: nowrap;
+  }
+
+  .lu-chip[data-tone="red"] {
+    background: var(--red-bg);
+    color: var(--red);
+    border-color: color-mix(in srgb, var(--red) 35%, transparent);
+  }
+
+  .lu-chip[data-tone="green"] {
+    background: var(--green-bg);
+    color: var(--green);
+    border-color: color-mix(in srgb, var(--green) 35%, transparent);
+  }
+
+  .lu-chip[data-tone="blue"] {
+    background: var(--blue-bg);
+    color: var(--blue);
+    border-color: color-mix(in srgb, var(--blue) 35%, transparent);
+  }
+
+  .lu-chip[data-tone="orange"] {
+    background: var(--orange-bg);
+    color: var(--orange-ink);
+    border-color: color-mix(in srgb, var(--orange) 35%, transparent);
+  }
+
+  .lu-chip[data-tone="solid"] {
+    background: var(--solid);
+    color: var(--solid-ink);
+  }
+
+  .lu-btn {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: var(--lu-ctl-h);
+    padding: 0 10px;
+    margin: 0;
+    border: var(--lu-ctl-bw) solid var(--lu-ctl-line);
+    border-radius: var(--r-ctl);
+    background: var(--lu-ctl-bg);
+    color: var(--ink);
+    font: 500 var(--fs) / 1 var(--sans);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      border-color var(--lu-dur-fast) var(--lu-ease),
+      background-color var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-btn:hover:not(:disabled) {
+    border-color: var(--lu-ctl-line-hover);
+  }
+
+  .lu-btn:focus-visible {
+    outline: 2px solid var(--lu-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .lu-btn:disabled {
+    cursor: default;
+    opacity: 0.55;
+  }
+
+  .lu-btn[data-variant="solid"] {
+    background: var(--solid);
+    border-color: var(--solid);
+    color: var(--solid-ink);
+  }
+
+  .lu-btn[data-variant="ghost"] {
+    background: transparent;
+    border-color: transparent;
+  }
+
+  .lu-btn[data-variant="ghost"]:hover:not(:disabled) {
+    background: var(--hover);
+    border-color: transparent;
+  }
+
+  .lu-mono {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+  }
+
+  .lu-num {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .lu-est {
+    text-decoration: underline dotted;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+
+  .lu-lbl {
+    color: var(--mute);
+    font: var(--w-strong) var(--lu-lbl-fs) / 1 var(--sans);
+    letter-spacing: var(--lu-lbl-ls);
+    text-transform: var(--lu-lbl-case);
+    white-space: nowrap;
+  }
+}

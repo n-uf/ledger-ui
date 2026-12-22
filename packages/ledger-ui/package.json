@@ -1,7 +1,7 @@
 {
   "name": "@n-uf/ledger-ui",
   "version": "26.12.0",
-  "description": "Shared foundations for dense ledger and console apps in React: pure ISO calendar math and a fault-tolerant look and theme store.",
+  "description": "Shared foundations and controls for dense ledger and console apps in React: layered look and theme tokens, a fault-tolerant look store, pure ISO calendar math, and stable popup, select, segmented, checkbox and date controls.",
   "keywords": [
     "react",
     "ui-kit",
@@ -41,6 +41,27 @@
       "types": "./dist/foundations/index.d.ts",
       "import": "./dist/foundations/index.js"
     },
+    "./controls": {
+      "@n-uf/source": "./src/controls/index.ts",
+      "types": "./dist/controls/index.d.ts",
+      "import": "./dist/controls/index.js"
+    },
+    "./tokens.css": {
+      "@n-uf/source": "./src/styles/tokens.css",
+      "default": "./dist/styles/tokens.css"
+    },
+    "./surfaces.css": {
+      "@n-uf/source": "./src/styles/surfaces.css",
+      "default": "./dist/styles/surfaces.css"
+    },
+    "./controls.css": {
+      "@n-uf/source": "./src/styles/controls.css",
+      "default": "./dist/styles/controls.css"
+    },
+    "./styles.css": {
+      "@n-uf/source": "./src/styles/styles.css",
+      "default": "./dist/styles/styles.css"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -54,11 +75,27 @@
         "types": "./dist/foundations/index.d.ts",
         "import": "./dist/foundations/index.js"
       },
+      "./controls": {
+        "types": "./dist/controls/index.d.ts",
+        "import": "./dist/controls/index.js"
+      },
+      "./tokens.css": {
+        "default": "./dist/styles/tokens.css"
+      },
+      "./surfaces.css": {
+        "default": "./dist/styles/surfaces.css"
+      },
+      "./controls.css": {
+        "default": "./dist/styles/controls.css"
+      },
+      "./styles.css": {
+        "default": "./dist/styles/styles.css"
+      },
       "./package.json": "./package.json"
     }
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && mkdir -p dist/styles && cp src/styles/*.css dist/styles/",
     "types": "tsc -p tsconfig.json && tsc -p tsconfig.dates.json",
     "prepack": "pnpm build"
   },

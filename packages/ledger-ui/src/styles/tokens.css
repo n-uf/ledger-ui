@@ -1,0 +1,484 @@
+@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks;
+
+/*
+ * @n-uf/ledger-ui tokens: 5 looks (data-look) × 2 themes (data-theme) × 2 profiles (data-look-profile).
+ *
+ * Every rule applies to `:root` and to any `[data-ledger-scope]` element, so a subtree can show another look or theme.
+ * A scope is a full reset: give it all three attributes. Derived tokens (var() and color-mix()) are declared in the base
+ * block, which every scope matches, so a nested scope computes them from its own colors, never from the root's.
+ *
+ * Kit infrastructure tokens are prefixed `--lu-`. The 59 shared semantic tokens keep their plain names.
+ */
+
+@layer ledger.tokens {
+  /* Warm paper, light: the base every look and theme starts from. */
+  :root,
+  [data-ledger-scope] {
+    color-scheme: light;
+
+    --paper: #f2eee4;
+    --panel: #fffdf8;
+    --tint: #f8f4ea;
+    --sub: #fbf8ef;
+    --open: #f4f1e4;
+    --hover: #faf6ec;
+    --focus: #f1ede0;
+    --active: #e8f0e6;
+    --active-line: #c3d4bf;
+    --ink: #17211c;
+    --ink2: #3b4640;
+    --mute: #62675a;
+    --mute2: #a3a493;
+    --hair: #e8e2d3;
+    --hair2: #d7cfbb;
+    --panel-line: var(--hair2);
+    --track: var(--hair);
+    --teal: #0e6b5a;
+    --fixed: #274a3f;
+    --usage: #a9bf99;
+    --usage-edge: #7a9c62;
+    --taupe: #9e9174;
+    --blue: #1f5fdb;
+    --blue-bg: #e6eeff;
+    --green: #157a3e;
+    --green-bg: #e5f5eb;
+    --red: #bf2530;
+    --red-bg: #fde9e8;
+    --red-soft: #fde9e8;
+    --orange: #bd5a0b;
+    --orange-ink: #a34e0a;
+    --orange-bg: #ffeedb;
+    --orange-soft: #fff0e0;
+    --filter-bg: color-mix(in srgb, var(--tint) 85%, var(--paper));
+    --on-ink: #fffdf8;
+    --solid: var(--ink);
+    --solid-ink: var(--on-ink);
+    --scrim: rgba(23, 33, 28, 0.28);
+    --shadow: rgba(23, 33, 28, 0.22);
+    --panel-shadow: none;
+    --log-bg: var(--sub);
+    --log-ink: var(--ink);
+
+    --sans: "Inter", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+    --disp: "Inter Display", "Inter", system-ui, sans-serif;
+    --mono: "JetBrains Mono", "Menlo", ui-monospace, monospace;
+    --fs: 12px;
+    --fs-s: 11px;
+    --fs-xs: 10px;
+    --fs-big: 22px;
+    --w-strong: 600;
+    --lbl-ls: 0.09em;
+
+    --r-panel: 6px;
+    --r-ctl: 4px;
+    --r-chip: 3px;
+    --bw: 1px;
+    --ph-h: 26px;
+    --bar-h: 6px;
+    --gutter: 18px;
+    --gap: 8px;
+
+    /* Kit infrastructure. Control borders never follow --bw (a profile may set it to 0). */
+    --lu-ctl-bw: 1px;
+    /* >= 3:1 against --panel, --paper and --tint in every look and theme (WCAG 1.4.11): --hair2 is decorative only. */
+    --lu-ctl-line: color-mix(in srgb, var(--mute) 85%, var(--panel));
+    --lu-ctl-line-hover: var(--ink2);
+    --lu-ctl-bg: var(--panel);
+    --lu-ctl-h: 26px;
+    --lu-ctl-h-sm: 22px;
+    --lu-focus-ring: var(--ink2);
+    --lu-pop-bg: var(--panel);
+    --lu-pop-line: var(--hair2);
+    --lu-pop-shadow: 0 1px 2px color-mix(in srgb, var(--shadow) 45%, transparent), 0 12px 28px -10px var(--shadow);
+    --lu-opt-hover: var(--focus);
+    --lu-opt-on: var(--active);
+    --lu-lbl-case: uppercase;
+    --lu-lbl-fs: var(--fs-xs);
+    --lu-lbl-ls: var(--lbl-ls);
+    --lu-z-popup: 200;
+    --lu-dur-fast: 100ms;
+    --lu-dur-med: 150ms;
+    --lu-dur-exit: 110ms;
+    --lu-ease: cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  :root[data-look="s2-cool"],
+  [data-ledger-scope][data-look="s2-cool"] {
+    --paper: #f3f5f8;
+    --panel: #ffffff;
+    --tint: #f7f9fb;
+    --sub: #fafbfd;
+    --open: #f3f6f9;
+    --hover: #f5f8fb;
+    --focus: #edf1f5;
+    --active: #e3f0f0;
+    --active-line: #b9d6d7;
+    --ink: #0f1a24;
+    --ink2: #34424f;
+    --mute: #5d6a76;
+    --mute2: #9aa6b2;
+    --hair: #e4e9ee;
+    --hair2: #cfd7df;
+    --teal: #0b6f78;
+    --fixed: #2a3947;
+    --usage: #7fb4b6;
+    --usage-edge: #5b9ea0;
+    --taupe: #8595a4;
+    --on-ink: #ffffff;
+    --shadow: rgba(15, 26, 36, 0.24);
+    --sans: "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+    --disp: "SF Pro Display", "Helvetica Neue", system-ui, sans-serif;
+    --mono: "SF Mono", "Menlo", ui-monospace, monospace;
+    --r-panel: 2px;
+    --r-ctl: 2px;
+    --r-chip: 2px;
+    --gutter: 16px;
+    --gap: 6px;
+  }
+
+  :root[data-look="s2-ink"],
+  [data-ledger-scope][data-look="s2-ink"] {
+    --paper: #ffffff;
+    --panel: #ffffff;
+    --tint: #f0f0f0;
+    --sub: #f7f7f7;
+    --open: #f1f1f1;
+    --hover: #f4f4f4;
+    --focus: #e8e8e8;
+    --active: #e3f5ec;
+    --active-line: #8fd1b3;
+    --ink: #0a0a0a;
+    --ink2: #262626;
+    --mute: #555555;
+    --mute2: #8a8a8a;
+    --hair: #d6d6d6;
+    --hair2: #8a8a8a;
+    --panel-line: #0a0a0a;
+    --teal: #08794f;
+    --fixed: #0a0a0a;
+    --usage: #2fb582;
+    --usage-edge: #2ba778;
+    --taupe: #8a8a8a;
+    --on-ink: #ffffff;
+    --shadow: rgba(0, 0, 0, 0.3);
+    --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --disp: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --mono: "Menlo", "SF Mono", ui-monospace, monospace;
+    --w-strong: 700;
+    --lbl-ls: 0.11em;
+    --r-panel: 0px;
+    --r-ctl: 0px;
+    --r-chip: 0px;
+    --gutter: 16px;
+    --gap: 8px;
+  }
+
+  :root[data-look="s2-air"],
+  [data-ledger-scope][data-look="s2-air"] {
+    --paper: #f1f0f7;
+    --panel: #ffffff;
+    --tint: #f8f7fc;
+    --sub: #fbfaff;
+    --open: #f6f4fb;
+    --hover: #faf9fd;
+    --focus: #f2f0f9;
+    --active: #efe9fa;
+    --active-line: #d6c9ee;
+    --ink: #2b2540;
+    --ink2: #4a4462;
+    --mute: #696483;
+    --mute2: #aca8c1;
+    --hair: #ece9f4;
+    --hair2: #dcd8ea;
+    --teal: #6a4c93;
+    --fixed: #5b4380;
+    --usage: #c1b0de;
+    --usage-edge: #a187cd;
+    --taupe: #978eb3;
+    --on-ink: #ffffff;
+    --shadow: rgba(43, 37, 64, 0.28);
+    --panel-shadow: 0 1px 2px rgba(60, 45, 100, 0.05), 0 8px 24px rgba(60, 45, 100, 0.06);
+    --r-panel: 12px;
+    --r-ctl: 8px;
+    --r-chip: 6px;
+    --gutter: 22px;
+    --gap: 10px;
+  }
+
+  :root[data-look="s2-ice"],
+  [data-ledger-scope][data-look="s2-ice"] {
+    --paper: #f4f8fb;
+    --panel: #ffffff;
+    --tint: #f4f8fb;
+    --sub: #f9fbfd;
+    --open: #f1f7fa;
+    --hover: #f1f7fa;
+    --focus: #e9f2f6;
+    --active: #e2f0f4;
+    --active-line: #b9d6df;
+    --ink: #14212b;
+    --ink2: #3d505c;
+    --mute: #5a6c78;
+    --mute2: #a2b4be;
+    --hair: #e6eef3;
+    --hair2: #d6e2e9;
+    --teal: #0e7490;
+    --fixed: #0b596e;
+    --usage: #7fc1d0;
+    --usage-edge: #429fb4;
+    --taupe: #7c97a5;
+    --on-ink: #ffffff;
+    --shadow: rgba(20, 33, 43, 0.24);
+    --r-panel: 8px;
+    --r-ctl: 6px;
+    --r-chip: 999px;
+    --gutter: 20px;
+    --gap: 8px;
+  }
+
+  /* Dim: Warm paper in the dark, and every color a dark look does not set itself. */
+  :root[data-theme="dark"],
+  [data-ledger-scope][data-theme="dark"] {
+    color-scheme: dark;
+    --paper: #211f1b;
+    --panel: #2b2823;
+    --tint: #26231e;
+    --sub: #27241f;
+    --open: #312d27;
+    --hover: #322e28;
+    --focus: #39342d;
+    --active: #2f3b31;
+    --active-line: #476049;
+    --ink: #ebe5da;
+    --ink2: #bfb7a7;
+    --mute: #a9a292;
+    --mute2: #81796a;
+    --hair: #38342c;
+    --hair2: #494337;
+    --panel-line: var(--hair2);
+    --track: #3f3a31;
+    --panel-shadow: none;
+    --teal: #66c4a8;
+    --fixed: #8ccaae;
+    --usage: #6e9c81;
+    --usage-edge: var(--usage);
+    --taupe: #9a917c;
+    --on-ink: #211f1b;
+    --solid: #3d382f;
+    --solid-ink: #ece6db;
+    --blue: #86adf4;
+    --blue-bg: #1f2e4a;
+    --green: #5ec885;
+    --green-bg: #1d3927;
+    /* One dark red for every look and both profiles: 6.12:1 on --red-bg. */
+    --red: #f39a95;
+    --red-bg: #48282a;
+    --red-soft: #3f2629;
+    --orange: #eeaa70;
+    --orange-ink: #eeaa70;
+    --orange-bg: #40321f;
+    --orange-soft: #3a2d1c;
+    --scrim: rgba(10, 9, 8, 0.56);
+    --shadow: rgba(0, 0, 0, 0.45);
+    --log-bg: #1c1a16;
+    --log-ink: #ebe5da;
+  }
+
+  :root[data-theme="dark"][data-look="s2-cool"],
+  [data-ledger-scope][data-theme="dark"][data-look="s2-cool"] {
+    --paper: #1a2027;
+    --panel: #222930;
+    --tint: #1e242b;
+    --sub: #1f262d;
+    --open: #28313a;
+    --hover: #272f37;
+    --focus: #2d3640;
+    --active: #1f3a40;
+    --active-line: #2e5860;
+    --ink: #e3e8ed;
+    --ink2: #b2bcc6;
+    --mute: #94a3af;
+    --mute2: #738390;
+    --hair: #2d363f;
+    --hair2: #3a4550;
+    --track: #353f49;
+    --teal: #5ec3cb;
+    --fixed: #a3b8ca;
+    --usage: #4f9fa5;
+    --taupe: #8796a4;
+    --on-ink: #1a2027;
+    --solid: #323b45;
+    --solid-ink: #e6ebf0;
+  }
+
+  :root[data-theme="dark"][data-look="s2-ink"],
+  [data-ledger-scope][data-theme="dark"][data-look="s2-ink"] {
+    --paper: #1b1d21;
+    --panel: #23262b;
+    --tint: #1f2226;
+    --sub: #202327;
+    --open: #2a2d32;
+    --hover: #2a2d33;
+    --focus: #31353b;
+    --active: #1d3a30;
+    --active-line: #2f6a52;
+    --ink: #ececec;
+    --ink2: #c4c4c4;
+    --mute: #a2a2a2;
+    --mute2: #808080;
+    --hair: #33363b;
+    --hair2: #4a4d53;
+    --panel-line: #70747b;
+    --track: #3a3d43;
+    --teal: #55cb9f;
+    --fixed: #cfcfcf;
+    --usage: #3fae86;
+    --taupe: #8e8e8e;
+    --on-ink: #1b1d21;
+    --solid: #35383d;
+    --solid-ink: #f0f0f0;
+  }
+
+  :root[data-theme="dark"][data-look="s2-air"],
+  [data-ledger-scope][data-theme="dark"][data-look="s2-air"] {
+    --paper: #1e1c29;
+    --panel: #292737;
+    --tint: #252330;
+    --sub: #252331;
+    --open: #2f2c3f;
+    --hover: #302e40;
+    --focus: #363348;
+    --active: #3a3158;
+    --active-line: #54487d;
+    --ink: #e8e5f0;
+    --ink2: #bab5cc;
+    --mute: #a29eb9;
+    --mute2: #7f7a98;
+    --hair: #353245;
+    --hair2: #433f58;
+    --panel-line: transparent;
+    --track: #3a3750;
+    --teal: #b99ee3;
+    --fixed: #c1ace6;
+    --usage: #9d88c4;
+    --taupe: #9a94b2;
+    --on-ink: #1e1c29;
+    --solid: #3a3750;
+    --solid-ink: #ece9f4;
+    --panel-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 8px 24px rgba(0, 0, 0, 0.22);
+  }
+
+  :root[data-theme="dark"][data-look="s2-ice"],
+  [data-ledger-scope][data-theme="dark"][data-look="s2-ice"] {
+    --paper: #16232c;
+    --panel: #1e2e39;
+    --tint: #1a2933;
+    --sub: #1b2a34;
+    --open: #263945;
+    --hover: #243945;
+    --focus: #2a404d;
+    --active: #1f4250;
+    --active-line: #2f6477;
+    --ink: #e1edf2;
+    --ink2: #afc0ca;
+    --mute: #95aebb;
+    --mute2: #708b99;
+    --hair: #29404c;
+    --hair2: #34505e;
+    --track: #2f4856;
+    --teal: #62c4dd;
+    --fixed: #72c4da;
+    --usage: #47a1b7;
+    --taupe: #7f9aa8;
+    --on-ink: #16232c;
+    --solid: #2b4150;
+    --solid-ink: #e4f0f5;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root,
+    [data-ledger-scope] {
+      --lu-dur-fast: 0ms;
+      --lu-dur-med: 0ms;
+      --lu-dur-exit: 0ms;
+    }
+  }
+}
+
+/*
+ * The expressive profile: fonts, borders, radii and spacing that follow the look. Additive: it only overrides, and it
+ * sits in a later layer, so it wins over every look and theme rule above without a specificity contest.
+ */
+@layer ledger.profiles {
+  :root[data-look-profile="expressive"],
+  [data-ledger-scope][data-look-profile="expressive"] {
+    --fs-big: 24px;
+    --gutter: 20px;
+    --ph-h: 24px;
+  }
+
+  :root[data-look-profile="expressive"][data-look="s2-cool"],
+  [data-ledger-scope][data-look-profile="expressive"][data-look="s2-cool"] {
+    --lbl-ls: 0.1em;
+    --gutter: 16px;
+    --gap: 6px;
+  }
+
+  :root[data-look-profile="expressive"][data-look="s2-ink"],
+  [data-ledger-scope][data-look-profile="expressive"][data-look="s2-ink"] {
+    --lbl-ls: 0.12em;
+    --bar-h: 8px;
+    --gutter: 16px;
+  }
+
+  :root[data-look-profile="expressive"][data-look="s2-air"],
+  [data-ledger-scope][data-look-profile="expressive"][data-look="s2-air"] {
+    --sans: "Avenir Next", "Avenir", "Helvetica Neue", system-ui, sans-serif;
+    --disp: "Avenir Next", "Avenir", "Helvetica Neue", system-ui, sans-serif;
+    --mono: "Avenir Next", "Avenir", "Helvetica Neue", system-ui, sans-serif;
+    --fs: 13px;
+    --fs-s: 12px;
+    --fs-xs: 11px;
+    --fs-big: 28px;
+    --lbl-ls: 0.05em;
+    --r-panel: 16px;
+    --r-ctl: 10px;
+    --r-chip: 8px;
+    --bw: 0px;
+    --panel-line: transparent;
+    --panel-shadow: 0 1px 2px rgba(60, 45, 100, 0.05), 0 10px 30px rgba(60, 45, 100, 0.07);
+    --bar-h: 8px;
+    --gutter: 28px;
+    --gap: 14px;
+    --lu-lbl-case: none;
+    --lu-lbl-fs: var(--fs-s);
+    --lu-lbl-ls: 0.01em;
+    --lu-ctl-h: 30px;
+    --lu-ctl-h-sm: 24px;
+  }
+
+  :root[data-look-profile="expressive"][data-theme="dark"][data-look="s2-air"],
+  [data-ledger-scope][data-look-profile="expressive"][data-theme="dark"][data-look="s2-air"] {
+    --panel-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 10px 30px rgba(0, 0, 0, 0.22);
+  }
+
+  :root[data-look-profile="expressive"][data-look="s2-ice"],
+  [data-ledger-scope][data-look-profile="expressive"][data-look="s2-ice"] {
+    --sans: Seravek, "Helvetica Neue", system-ui, sans-serif;
+    --disp: Seravek, "Helvetica Neue", system-ui, sans-serif;
+    --mono: Seravek, "Helvetica Neue", system-ui, sans-serif;
+    --fs: 13px;
+    --fs-s: 11.5px;
+    --fs-xs: 10.5px;
+    --fs-big: 26px;
+    --lbl-ls: 0.07em;
+    --r-panel: 10px;
+    --r-ctl: 8px;
+    --r-chip: 999px;
+    --bar-h: 7px;
+    --gutter: 24px;
+    --gap: 10px;
+    --lu-ctl-h: 28px;
+    --lu-ctl-h-sm: 23px;
+  }
+}
