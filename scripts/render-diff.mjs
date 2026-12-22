@@ -333,14 +333,22 @@ export function readLedger(raw) {
   if (!Array.isArray(raw)) throw new Error("the ledger is not an array");
   return raw.map((entry, index) => {
     const bad = (why) => new Error(`ledger entry ${index + 1}: ${why}`);
-    const needs = Object.hasOwn(LEDGER_FIELDS, entry?.kind ?? "") ? LEDGER_FIELDS[entry.kind] : null;
+    if (typeof entry !== "object" || entry === null) throw bad("it is not an object");
+    const needs = Object.hasOwn(LEDGER_FIELDS, entry.kind ?? "") ? LEDGER_FIELDS[entry.kind] : null;
     if (!needs) throw bad(`kind must be one of ${Object.keys(LEDGER_FIELDS).join(", ")}`);
     for (const field of ["shot", ...needs]) if (!Object.hasOwn(entry, field)) throw bad(`${field} is missing`);
     if (typeof entry.reason !== "string" || entry.reason.trim() === "") throw bad("reason is missing");
+    // Never read as text: a null key would allow every element, or one called "null".
+    for (const field of ["shot", "key", "field"]) {
+      if (field !== "shot" && !needs.includes(field)) continue;
+      if (typeof entry[field] !== "string" || entry[field] === "") throw bad(`${field} is not a name or a pattern`);
+    }
     for (const field of ["delta", "maxChangedPct"]) {
       if (needs.includes(field) && !Number.isFinite(entry[field])) throw bad(`${field} is not a number`);
     }
-    return { entry, shot: globToRegExp(String(entry.shot)), key: globToRegExp(String(entry.key ?? "*")), used: false };
+    // Only a `pixels` entry has no key: it is about the whole picture.
+    const key = needs.includes("key") ? globToRegExp(entry.key) : null;
+    return { entry, shot: globToRegExp(entry.shot), key, used: false };
   });
 }
 

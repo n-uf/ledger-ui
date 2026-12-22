@@ -292,6 +292,27 @@ describe("two folders of shots", () => {
     }
   });
 
+  it("the ledger takes no name that is null, empty or not text", () => {
+    const unpaired = { kind: "unpaired", shot: "*", key: "image", reason: "a new shot" };
+    const rect = { kind: "rect", shot: "*", key: "pane[pools]", field: "h", delta: 1, reason: "taller" };
+    const style = { kind: "style", shot: "*", key: "*", field: "color", before: "a", after: "b", reason: "ink" };
+    const pixels = { kind: "pixels", shot: "*", maxChangedPct: 1, reason: "ink" };
+    const columns = { kind: "columns", shot: "*", key: "*", before: [], after: [], reason: "fewer" };
+    assert.equal(readLedger([unpaired, rect, style, pixels, columns]).length, 5);
+    for (const wrong of [null, "", 7, ["*"], undefined]) {
+      for (const [entry, field] of [
+        ...[unpaired, rect, style, pixels, columns].map((entry) => [entry, "shot"]),
+        ...[unpaired, rect, style, columns].map((entry) => [entry, "key"]),
+        ...[rect, style].map((entry) => [entry, "field"]),
+      ]) {
+        const said = new RegExp(`^ledger entry 2: ${field} is not a name or a pattern$`);
+        const read = () => readLedger([pixels, { ...entry, [field]: wrong }]);
+        assert.throws(read, { message: said }, `${entry.kind} ${field}`);
+      }
+    }
+    for (const entry of [null, "rect", 7]) assert.throws(() => readLedger([entry]), /entry 1: it is not an object/);
+  });
+
   it("never writes into a folder it compares, by whatever name it is given", () => {
     const out = at("out");
     const folder = (path, image) => {
