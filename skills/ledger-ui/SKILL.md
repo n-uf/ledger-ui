@@ -139,11 +139,13 @@ viewport clamps the box, scope attributes are mirrored into the portal, `--lu-z-
 `prefers-reduced-motion: reduce` zeroes the motion tokens. Every visible transition is animated with the motion tokens.
 
 **Tiling integration.** Tiling panes come from `@n-uf/hypr-tiling` (docs and demos: https://hypr-tiling.n-uf.com/); the
-kit only dresses them. `createTilingTheme` and `tiling.css` already hold these rules, which any change or own theme keeps: `dragChrome.liftedPane` must use
-`filter: drop-shadow(...)`, never `box-shadow` (hypr-tiling folds a lifted pane to its title bar with a `clip-path` on the
-pane, so a shadow on the unclipped wrapper draws an empty rectangle under the bar), and `renderTile` must not dim
-`args.isDragSource` itself (the library owns `dragChrome.sourcePane`; dimming it washes out the lifted bar). Give
-`dragChrome.dropTarget` an empty class so only the snap preview marks the target.
+kit only dresses them. `createTilingTheme` and `tiling.css` hold these rules, and an app's own theme needs them too:
+
+- `dragChrome.liftedPane` uses `filter: drop-shadow(...)`, never `box-shadow`: hypr-tiling folds a lifted pane to its
+  title bar with a `clip-path` on the pane, so a shadow on the unclipped wrapper draws an empty rectangle under the bar.
+- `dragChrome.dropTarget` is empty, so only the snap preview marks the target.
+- `renderTile` never dims `args.isDragSource` itself: the library owns `dragChrome.sourcePane`, and dimming the pane
+  washes out the lifted bar. This one is always the app's to keep.
 
 **Look parity with nuf-ui and Spendboard.** Chrome sits bare on `--paper`; panes are `--panel` cards with a calm
 `--panel-line` border (never a black focus frame: keyboard focus draws only `outline: 2px solid var(--lu-focus-ring)`
