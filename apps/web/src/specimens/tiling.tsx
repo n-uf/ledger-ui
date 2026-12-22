@@ -58,6 +58,7 @@ import {
   Bar,
   Curves,
   Daily,
+  Forecast,
   Headroom,
   Kpis,
   Ledger,
@@ -66,6 +67,7 @@ import {
   PostingMix,
   ShareMix,
   useSize,
+  watchlistRows,
 } from "./dashboard-panes.tsx";
 import {
   AS_OF,
@@ -210,14 +212,21 @@ const ROLLUPS_START: TilingLayoutNode = {
   second: leaf("daily"),
 };
 
-/** The Fleet workspace: the runway per pool beside the posting mix. */
+/** The Fleet workspace: the runway per pool beside the posting mix, and the cap forecast and watchlist across the bottom. */
 const FLEET_START: TilingLayoutNode = {
   kind: "split",
   id: "fleet-root",
-  axis: "horizontal",
-  ratio: 0.58,
-  first: leaf("headroom"),
-  second: leaf("posting"),
+  axis: "vertical",
+  ratio: 0.46,
+  first: {
+    kind: "split",
+    id: "fleet-top",
+    axis: "horizontal",
+    ratio: 0.52,
+    first: leaf("headroom"),
+    second: leaf("posting"),
+  },
+  second: leaf("forecast"),
 };
 
 /** The Overview workspace. */
@@ -262,8 +271,9 @@ const NATURAL: Readonly<Record<string, { width: number; height: number }>> = {
   rollups: { width: 560, height: 262 },
   shares: { width: 460, height: 262 },
   daily: { width: 960, height: 250 },
-  headroom: { width: 640, height: 320 },
-  posting: { width: 460, height: 320 },
+  headroom: { width: 560, height: 324 },
+  posting: { width: 520, height: 324 },
+  forecast: { width: 960, height: 320 },
 };
 
 const MIN_BOX: Readonly<Record<string, { widthPx?: number; heightPx?: number }>> = {
@@ -276,6 +286,7 @@ const MIN_BOX: Readonly<Record<string, { widthPx?: number; heightPx?: number }>>
   daily: { widthPx: 280, heightPx: 140 },
   headroom: { widthPx: 260, heightPx: 140 },
   posting: { widthPx: 260, heightPx: 140 },
+  forecast: { widthPx: 280, heightPx: 140 },
 };
 
 /** On a phone the KPI cards stack in one column and the pane scrolls: its strip asks for a short height. */
@@ -289,8 +300,9 @@ function fittedLayout(
 ): TilingLayoutNode {
   return fitLayoutToContent(layout, size, config, {
     natural: (tileId) => (phone && tileId === "kpis" ? PHONE_KPIS : (NATURAL[tileId] ?? { width: 0, height: 0 })),
-    // The KPI strip and the rollup tables keep their height; the panes under them take what is left.
-    grows: (tileId, dimension) => !(["kpis", "rollups", "shares"].includes(tileId) && dimension === "height"),
+    // The KPI strip, the rollup tables and the Fleet's top pair keep their height; the panes under them take what is left.
+    grows: (tileId, dimension) =>
+      !(["kpis", "rollups", "shares", "headroom", "posting"].includes(tileId) && dimension === "height"),
   }).layout;
 }
 
@@ -542,6 +554,7 @@ export function TilingDashboard(): ReactElement {
   const basis = spendBasis(rows);
   const windowTotal = dailyTotals(filters.pools, filters.days, end).reduce((sum, d) => sum + d.total, 0);
   const headroomAt7d = runways(filters).reduce((sum, r) => sum + (r.pool.cap - r.proj7), 0);
+  const watchCount = watchlistRows(filters).length;
   const meta: Record<string, string> = {
     kpis: `${money(summary.spent, 0)} MTD${estimates ? ` · ${money(summary.projected, 0)} proj` : ""}`,
     curves: `${filters.days}d · % of cap`,
@@ -553,6 +566,7 @@ export function TilingDashboard(): ReactElement {
     daily: `${filters.days}d · ${money(windowTotal, 0)}`,
     headroom: `${money(headroomAt7d, 0)} at 7d pace`,
     posting: `${rows.length} lines`,
+    forecast: `${watchCount} to watch`,
   };
 
   const tiles: TilingTile[] = [
@@ -624,6 +638,13 @@ export function TilingDashboard(): ReactElement {
       description: "Status and estimate share of the ledger",
       content: <PostingMix filters={filters} />,
       minBBoxPx: MIN_BOX.posting,
+    },
+    {
+      id: "forecast",
+      title: "Cap forecast & watchlist",
+      description: "Month-end trajectory and threshold items",
+      content: <Forecast filters={filters} />,
+      minBBoxPx: MIN_BOX.forecast,
     },
   ];
 
@@ -707,7 +728,7 @@ export function TilingDashboard(): ReactElement {
   return (
     <div className="lab-specimen lab-tl" data-tiling-dashboard="">
       <div className="lab-tl-toolbar" data-tl-toolbar="">
-        <span className="lu-chip lab-tl-mode" data-tone="blue" title="Sample data — interactive showcase, nothing live">
+        <span className="lab-tl-mode" title="Sample data — interactive showcase, nothing live">
           Demo
         </span>
         <div className="lab-ws-strip" data-lab-ws-strip="">

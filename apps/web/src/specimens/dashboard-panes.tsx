@@ -5,7 +5,7 @@
 
 import { Segmented } from "@n-uf/ledger-ui/controls";
 import { type ReactElement, type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CapMeter, CapTrendChart, SparkBars } from "./charts.tsx";
+import { CapMeter, CapTrendChart, SparkBars, scrub } from "./charts.tsx";
 import {
   type ActivityEvent,
   activityEvents,
@@ -30,6 +30,8 @@ import {
 import {
   dailyTotals,
   dateAt,
+  type DayTotal,
+  dayDate,
   type LedgerRow,
   type LedgerStatus,
   money,
@@ -659,40 +661,257 @@ export function ShareMix(props: { filters: Filters }): ReactElement {
   );
 }
 
+/** A round top-of-scale value at or above `max`: 1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8 or 10 times a power of ten. */
+function niceCeil(max: number): number {
+  const target = Math.max(1, max * 1.04);
+  const pow = 10 ** Math.floor(Math.log10(target));
+  const mult = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((m) => pow * m >= target) ?? 10;
+  return pow * mult;
+}
+
+const DAILY_M = { l: 40, r: 16, t: 12, b: 22 } as const;
+
+/**
+ * Daily spend as stacked bars by pool (bottom to top in pool order) on a framed plot with three dollar gridlines,
+ * date ticks, a dashed window-average line and a readout above it. Pointer or arrow keys scrub a day: its column is
+ * highlighted and the other days dim a little. Bars stay slim however wide the pane is.
+ */
+export function DailySpendChart(props: { data: readonly DayTotal[]; pools: readonly Pool[]; label: string }): ReactElement {
+  const { data, pools, label } = props;
+  const plot = useRef<HTMLDivElement | null>(null);
+  const { width, height } = useSize(plot);
+  const [active, setActive] = useState<number | null>(null);
+  const last = data.length - 1;
+  const at = active === null ? last : Math.min(active, last);
+  const total = data.reduce((sum, d) => sum + d.total, 0);
+  const avg = data.length ? total / data.length : 0;
+  const top = niceCeil(Math.max(0, ...data.map((d) => d.total)));
+  const plotW = Math.max(40, width - DAILY_M.l - DAILY_M.r);
+  const plotH = Math.max(20, height - DAILY_M.t - DAILY_M.b);
+  const slot = plotW / Math.max(1, data.length);
+  const barW = Math.max(1, Math.min(16, slot * 0.56));
+  const y = (v: number): number => DAILY_M.t + (1 - v / top) * plotH;
+  const baseY = y(0);
+  const ticks = Math.max(2, Math.min(5, Math.floor(plotW / 90)));
+  const xTicks = [...new Set(Array.from({ length: ticks }, (_, k) => Math.round((k / (ticks - 1)) * last)))];
+  const day = data[at];
+
+  const pick = (clientX: number): void => {
+    const rect = plot.current?.getBoundingClientRect();
+    if (!rect) return;
+    setActive(Math.min(last, Math.max(0, Math.floor((clientX - rect.left - DAILY_M.l) / slot))));
+  };
+
+  return (
+    <div className="lab-dsc">
+      <div className="lab-dsc-readout" aria-hidden="true">
+        <span className="lab-dsc-day">
+          <span className="lab-readout-date lu-mono">{day ? dayDate(day.date) : ""}</span>
+          <span className="lab-readout-value lu-num">{day ? money(day.total) : ""}</span>
+        </span>
+        <span className="lab-dsc-split">
+          {pools.map((pool) => (
+            <span key={pool.id} className="lab-dsc-part" data-slot={pool.slot}>
+              <span className="lab-series-swatch" data-slot={pool.slot} />
+              <span className="lu-num">{day ? money(day.byPool[pool.id], 0) : ""}</span>
+            </span>
+          ))}
+        </span>
+        <span className="lab-readout-total">
+          {data.length}-day total <span className="lu-num">{money(total, 0)}</span> · avg{" "}
+          <span className="lu-num">{money(avg)}</span>/d
+        </span>
+      </div>
+      {/* biome-ignore lint/a11y/useSemanticElements: a scrubbable plot has no native element */}
+      <div
+        ref={plot}
+        className="lab-dsc-plot"
+        role="slider"
+        tabIndex={0}
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={last}
+        aria-valuenow={at}
+        aria-valuetext={day ? `${dayDate(day.date)}: ${money(day.total)}` : ""}
+        onKeyDown={(event) => {
+          const next = scrub(event.key, at, last);
+          if (next === null) return;
+          event.preventDefault();
+          setActive(next);
+        }}
+        onPointerMove={(event) => pick(event.clientX)}
+        onPointerDown={(event) => pick(event.clientX)}
+        onPointerLeave={() => setActive(null)}
+        onBlur={() => setActive(null)}
+      >
+        {width > 0 && height > 0 ? (
+          <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+            <g className="lab-dsc-grid">
+              {[0, top / 2, top].map((v) => (
+                <line key={v} x1={DAILY_M.l} x2={DAILY_M.l + plotW} y1={Math.round(y(v)) + 0.5} y2={Math.round(y(v)) + 0.5} />
+              ))}
+            </g>
+            <g className="lab-dsc-axis">
+              {[0, top / 2, top].map((v) => (
+                <text key={v} x={DAILY_M.l - 6} y={Math.round(y(v)) + 0.5} dy="0.32em" textAnchor="end">
+                  {money(v, 0)}
+                </text>
+              ))}
+              {xTicks.map((i) => (
+                <text key={i} x={DAILY_M.l + (i + 0.5) * slot} y={height - 6} textAnchor="middle">
+                  {shortDate(data[i]!.date)}
+                </text>
+              ))}
+            </g>
+            <rect
+              className="lab-dsc-hl"
+              data-live={active === null ? undefined : ""}
+              x={DAILY_M.l + at * slot}
+              y={DAILY_M.t}
+              width={slot}
+              height={plotH}
+            />
+            <g className="lab-dsc-bars">
+              {data.map((d, i) => {
+                const x0 = DAILY_M.l + i * slot + (slot - barW) / 2;
+                let acc = 0;
+                const parts = pools
+                  .map((pool) => ({ pool, value: d.byPool[pool.id] }))
+                  .filter((part) => part.value > 0);
+                return (
+                  <g
+                    key={d.date}
+                    className="lab-dsc-day-bars"
+                    data-dim={active !== null && i !== at ? "" : undefined}
+                  >
+                    {parts.map((part, k) => {
+                      const y1 = y(acc);
+                      acc += part.value;
+                      const y0 = y(acc);
+                      const bottom = k === 0 ? y1 : y1 - 1;
+                      const h = Math.max(0, bottom - y0);
+                      const cap = k === parts.length - 1 ? Math.min(2, barW / 2, h) : 0;
+                      const path = `M${x0},${bottom}V${y0 + cap}${cap ? `Q${x0},${y0} ${x0 + cap},${y0}H${x0 + barW - cap}Q${x0 + barW},${y0} ${x0 + barW},${y0 + cap}` : `V${y0}H${x0 + barW}`}V${bottom}Z`;
+                      return <path key={part.pool.id} className="lab-dsc-seg" data-slot={part.pool.slot} d={path} />;
+                    })}
+                  </g>
+                );
+              })}
+            </g>
+            <line className="lab-dsc-base" x1={DAILY_M.l} x2={DAILY_M.l + plotW} y1={baseY + 0.5} y2={baseY + 0.5} />
+            <g className="lab-dsc-avg">
+              <line x1={DAILY_M.l} x2={DAILY_M.l + plotW} y1={Math.round(y(avg)) + 0.5} y2={Math.round(y(avg)) + 0.5} />
+              <text x={DAILY_M.l + plotW - 4} y={Math.round(y(avg)) - 5} textAnchor="end">
+                Avg {money(avg, 0)}/d
+              </text>
+            </g>
+          </svg>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export function Daily(props: { filters: Filters }): ReactElement {
+  const { filters } = props;
+  const chosen: readonly Pool[] = POOLS.filter((p) => filters.pools.includes(p.id));
+  const data = dailyTotals(filters.pools, filters.days, filters.end);
+  const grand = data.reduce((sum, d) => sum + d.total, 0);
+  const sums = chosen.map((pool) => ({ pool, total: data.reduce((sum, d) => sum + d.byPool[pool.id], 0) }));
+  return (
+    <div className="lab-daily">
+      <DailySpendChart data={data} pools={chosen} label={`Daily spend, last ${filters.days} days`} />
+      <div className="lab-curves-tiles lab-daily-tiles">
+        {sums.map(({ pool, total }) => (
+          <div key={pool.id} className="lab-curves-tile" data-slot={pool.slot}>
+            <span className="lab-daily-name">
+              <PoolMark mark={pool.mark} size={12} />
+              {pool.label}
+            </span>
+            <span className="lu-num">
+              {money(total, 0)} <span className="lab-muted">{percent0(grand > 0 ? (total / grand) * 100 : 0)}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------- Cap forecast & watchlist ----------
+
+/** The ledger lines that need a look: over cap, pending or estimated, newest first. */
+export function watchlistRows(filters: Filters): readonly LedgerRow[] {
+  return filteredRows(filters)
+    .filter((row) => row.status === "over" || row.status === "pending" || row.status === "estimate")
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.id < b.id ? 1 : -1));
+}
+
+export function Forecast(props: { filters: Filters }): ReactElement {
   const { filters } = props;
   const box = useRef<HTMLDivElement | null>(null);
   const { height } = useSize(box);
-  const chosen: readonly Pool[] = POOLS.filter((p) => filters.pools.includes(p.id));
-  const total = dailyTotals(filters.pools, filters.days, filters.end);
-  const rowsH = chosen.length * 36;
+  const rows = watchlistRows(filters);
   return (
-    <div ref={box} className="lab-daily">
-      <SparkBars
-        data={total}
-        label={`Daily spend, last ${filters.days} days`}
-        height={Math.max(56, height - rowsH - 44)}
-      />
-      <div className="lab-daily-pools">
-        {chosen.map((pool) => {
-          const data = dailyTotals([pool.id], filters.days, filters.end);
-          return (
-            <div key={pool.id} className="lab-daily-pool" data-slot={pool.slot}>
-              <span className="lab-daily-name">
-                <PoolMark mark={pool.mark} size={12} />
-                {pool.label}
-              </span>
-              <Micro
-                values={data.map((d) => d.total)}
-                caption={money(
-                  data.reduce((s, d) => s + d.total, 0),
-                  0,
-                )}
-              />
-            </div>
-          );
-        })}
-      </div>
+    <div className="lab-forecast">
+      <section className="lab-forecast-trend" aria-label="Cap trajectory">
+        <h3 className="lab-forecast-title lu-lbl">Cap trajectory · % of cap, rolling 30d</h3>
+        <div ref={box} className="lab-forecast-plot">
+          <CapTrendChart
+            days={filters.days}
+            visible={filters.pools}
+            end={filters.end}
+            height={Math.max(96, height - 30)}
+            label="Cap trajectory by day"
+          />
+        </div>
+      </section>
+      <section className="lab-forecast-watch" aria-label="Attention watchlist">
+        <h3 className="lab-forecast-title lu-lbl">
+          Attention watchlist <span className="lu-num">{rows.length}</span>
+        </h3>
+        <div className="lab-ledger-wrap">
+          <table className="lab-ledger">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Pool</th>
+                <th>Item</th>
+                <th data-align="end">Amount</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={5}>Nothing needs attention.</td>
+                </tr>
+              ) : (
+                rows.map((row) => (
+                  <tr key={row.id} data-status={row.status}>
+                    <td className="lu-mono">{shortDate(row.date)}</td>
+                    <td>
+                      <span className="lab-poolcell">
+                        <PoolMark mark={row.mark} />
+                        {poolLabel(row)}
+                      </span>
+                    </td>
+                    <td className="lab-ledger-item">{row.item}</td>
+                    <td className="lu-num">
+                      <span className={row.status === "estimate" ? "lu-est" : undefined}>{money(row.amount)}</span>
+                    </td>
+                    <td>
+                      <span className="lu-chip" data-tone={STATUS_TONE[row.status]}>
+                        {STATUS_LABEL[row.status]}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 }
