@@ -90,6 +90,18 @@ Submit while `!valid`. Enter settles a changed field without submitting the form
   or a per-table `storageKey` keeps what people saved. `<prefix>-unfit` is on only until the first measurement, so an
   app's `table-layout: auto; col { width: auto !important }` under it never undoes the widths of a measured table.
   `lu-tbl-unfit` also says a measured table scrolls sideways.
+- Narrow columns persist: `createTableStore` clamps saved widths to `16–900`, honoring a positive `spec.minWidth` and
+  defaulting to `48` when `spec` is omitted.
+- `ResizeGrip`'s `currentWidth` is optional: without it the grip reads the enclosing `th`, `[role="columnheader"]` or
+  parent cell width on `pointerdown` / `keydown`. Omitting it also omits `aria-valuenow`, which WAI-ARIA 1.2 requires
+  on a focusable separator (axe-core `aria-required-attr`), so pass `currentWidth` where you have it.
+- `ResetColumnsButton` takes an optional `title` (rendered only while the button is visible). `SortGlyph` takes an
+  optional `hintDir`: `"desc"` hints the first-click direction of a figure or date column.
+- A dense `useTableFit` table in a half-width pane can overlay `.lu-sg` inside the existing `th` padding with unlayered
+  CSS, which wins over `@layer ledger.blocks`: no width tax and no shift.
+- `useTableFit` and `measureGridColLeast` measure correctly under a host's reduced-motion rule such as
+  `* { transition-duration: 0.01ms !important }`, and keep what is yours: `transitionend` on cell descendants, inline
+  transition longhands and the horizontal `scrollLeft`.
 
 **Tiling panes.** `./chrome/tiling` and `./tiling.css` draw `@n-uf/hypr-tiling` panes; the app keeps its own
 `TilingRenderer`, layouts and `renderTile`.
@@ -194,7 +206,16 @@ Contrast: 4.5:1 for text, 3:1 for interactive edges, in every Look × Theme × P
    checks contrast and scope fidelity in all 20 Look × Theme × Profile states, control stability (≤ 0.5px), the popup
    tree, the zero-scroll shell and zero console errors, with screenshots at 1440×900, 1024×768, 1280×560 and 390×844 in
    `/tmp/ledger-ui-qa/`. Look at the screenshots; passing checks do not establish visual quality.
-6. **Gate**: `pnpm check` (build, types, lint, test, pack-smoke), one heavy run at a time; a review by a different model
+6. **Consumer render-diff gate** (mandatory before publishing anything a consuming app renders):
+   - Capture baselines BEFORE editing consumer code, from frozen deterministic fixtures, never live moving data (e.g.
+     Spendboard `board:busy`, `nuf-ui` `--fixture`).
+   - After the change, capture the same shots, each after fonts load and animations settle, and compare the paired
+     `before/` and `after/` folders (PNG + DOM geometry and style JSON):
+     `node scripts/render-diff.mjs <before> <after> --out <out> --px-tolerance 2 --rect-tolerance 0.5 --allow <ledger.json> --fail-on-diff`
+   - Require `0` unexplained diffs and `0` unused ledger entries (the summary lists unused ones; `--fail-on-diff` does
+     not fail on them), a Signed Delta Ledger that justifies every intentional change, and a visual inspection of the
+     generated `side-by-side/` PNGs by both the consumer hub and the kit hub.
+7. **Gate**: `pnpm check` (build, types, lint, test, pack-smoke), one heavy run at a time; a review by a different model
    family than the author; one logical change per commit.
-7. **Release**: `pnpm version:bump` (never hand-type a version), add a changelog entry, merge to `main`; the release
+8. **Release**: `pnpm version:bump` (never hand-type a version), add a changelog entry, merge to `main`; the release
    workflow publishes to npm. Never publish from a laptop.
