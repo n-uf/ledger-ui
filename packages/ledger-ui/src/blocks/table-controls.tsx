@@ -40,6 +40,24 @@ export function TableStoreProvider({ store, children }: TableStoreProviderProps)
   return <TableStoreContext value={store}>{children}</TableStoreContext>;
 }
 
+/** On `useTableControls`'s `cancelPreview`: the table it belongs to, so a grip given it can tell one table from another. */
+const TABLE_OWNER = Symbol("lu.tableOwner");
+
+interface TableOwner {
+  readonly store: TableStore;
+  readonly tableId: string;
+  readonly storageKey: string | undefined;
+}
+
+function ownerOf(onCancel: (() => void) & { readonly [TABLE_OWNER]?: TableOwner }): TableOwner | undefined {
+  return onCancel[TABLE_OWNER];
+}
+
+function sameOwner(a: TableOwner | undefined, b: TableOwner | undefined): boolean {
+  if (!a || !b) return a === b;
+  return a.store === b.store && a.tableId === b.tableId && a.storageKey === b.storageKey;
+}
+
 export interface UseTableControlsOptions<K extends string = string> {
   /** Default: the nearest `TableStoreProvider`'s. */
   readonly store?: TableStore;
@@ -94,7 +112,9 @@ export function useTableControls<K extends string = string>(
         store.previewWidth(tableId, col, width, spec ?? limits.current?.[col]),
       commitWidth: (col: K, width: number, spec?: ColumnWidthSpec) =>
         store.commitWidth(tableId, col, width, spec ?? limits.current?.[col], storageKey),
-      cancelPreview: () => store.cancelPreview(tableId),
+      cancelPreview: Object.assign(() => store.cancelPreview(tableId), {
+        [TABLE_OWNER]: { store, tableId, storageKey } satisfies TableOwner,
+      }),
       clearWidth: (col: K) => store.clearWidth(tableId, col, storageKey),
       resetColumns: () => store.resetColumns(tableId, storageKey),
     }),
@@ -177,8 +197,18 @@ const DRAG_THRESHOLD = 2;
 const KEY_STEP = 8;
 const DEFAULT_MAX_WIDTH = 900;
 
+function clampWidth(width: number, min: number, max: number): number {
+  return Math.round(Math.max(min, Math.min(max, width)));
+}
+
 export interface ResizeGripProps<K extends string = string> {
   readonly col: K;
+  /**
+   * The table the column is in. A grip that is given another column or table in mid-drag ends the drag. It knows the
+   * table by itself when `onCancel` is `useTableControls`'s `cancelPreview`; name it here when `onCancel` is a function
+   * of your own and one grip can move between tables.
+   */
+  readonly tableId?: string;
   /** The column's name, for the grip's label: "Resize …". */
   readonly label: string;
   /** The width the column is drawn at. */
@@ -197,10 +227,19 @@ export interface ResizeGripProps<K extends string = string> {
   readonly className?: string;
 }
 
+/** A drag keeps everything it began with, so it can only ever change the column it began on. */
 interface Drag {
   readonly pointerId: number;
+  readonly col: string;
+  readonly tableId: string | undefined;
+  readonly owner: TableOwner | undefined;
   readonly startX: number;
   readonly startWidth: number;
+  readonly minWidth: number;
+  readonly maxWidth: number;
+  readonly onPreview: (width: number) => void;
+  readonly onCommit: (width: number) => void;
+  readonly onCancel: () => void;
   /** Past the threshold: a press that hardly moves is a click, and changes nothing. */
   moved: boolean;
   width: number;
@@ -212,22 +251,23 @@ interface Drag {
  * Nothing done on the grip reaches the header, so it never sorts.
  */
 export function ResizeGrip<K extends string = string>(props: ResizeGripProps<K>): ReactElement {
-  const { col, label, currentWidth, minWidth, maxWidth = DEFAULT_MAX_WIDTH, className } = props;
+  const { col, tableId, label, currentWidth, minWidth, maxWidth = DEFAULT_MAX_WIDTH, className } = props;
+  const owner = ownerOf(props.onCancel);
   const drag = useRef<Drag | null>(null);
   const [active, setActive] = useState(false);
-  const latest = useRef(props);
-  useLayoutEffect(() => {
-    latest.current = props;
-  });
-
-  const clamp = (width: number): number => Math.round(Math.max(minWidth, Math.min(maxWidth, width)));
 
   const cancel = useCallback((): void => {
     const was = drag.current;
     drag.current = null;
     setActive(false);
-    if (was?.moved) latest.current.onCancel();
+    if (was?.moved) was.onCancel();
   }, []);
+
+  // The grip now stands for another column or table: the drag it was in ends where it began, before this is painted.
+  useLayoutEffect(() => {
+    const now = drag.current;
+    if (now && (now.col !== col || now.tableId !== tableId || !sameOwner(now.owner, owner))) cancel();
+  }, [col, tableId, owner, cancel]);
 
   // Escape works wherever the focus is, and only ends the drag: it does not also close the dialog around the table.
   useEffect(() => {
@@ -255,8 +295,16 @@ export function ResizeGrip<K extends string = string>(props: ResizeGripProps<K>)
     } catch {}
     drag.current = {
       pointerId: event.pointerId,
+      col,
+      tableId,
+      owner,
       startX: event.clientX,
       startWidth: currentWidth,
+      minWidth,
+      maxWidth,
+      onPreview: props.onPreview,
+      onCommit: props.onCommit,
+      onCancel: props.onCancel,
       moved: false,
       width: currentWidth,
     };
@@ -269,11 +317,11 @@ export function ResizeGrip<K extends string = string>(props: ResizeGripProps<K>)
     // Always from where the drag began, never from the last move: rounding and layout cannot add up.
     const delta = event.clientX - now.startX;
     if (!now.moved && Math.abs(delta) < DRAG_THRESHOLD) return;
-    const width = clamp(now.startWidth + delta);
+    const width = clampWidth(now.startWidth + delta, now.minWidth, now.maxWidth);
     if (now.moved && width === now.width) return;
     now.moved = true;
     now.width = width;
-    props.onPreview(width);
+    now.onPreview(width);
   };
 
   const onPointerUp = (event: PointerEvent<HTMLSpanElement>): void => {
@@ -281,7 +329,12 @@ export function ResizeGrip<K extends string = string>(props: ResizeGripProps<K>)
     if (!now || event.pointerId !== now.pointerId) return;
     drag.current = null;
     setActive(false);
-    if (now.moved) props.onCommit(now.width);
+    if (now.moved) now.onCommit(now.width);
+  };
+
+  // Another finger that leaves is not this drag's pointer.
+  const onPointerGone = (event: PointerEvent<HTMLSpanElement>): void => {
+    if (event.pointerId === drag.current?.pointerId) cancel();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLSpanElement>): void => {
@@ -293,6 +346,7 @@ export function ResizeGrip<K extends string = string>(props: ResizeGripProps<K>)
     event.stopPropagation();
     event.preventDefault();
     if (drag.current) return;
+    const clamp = (width: number): number => clampWidth(width, minWidth, maxWidth);
     const next = home ? clamp(minWidth) : clamp(currentWidth + step);
     if (home || next !== clamp(currentWidth)) props.onCommit(next);
   };
@@ -309,12 +363,12 @@ export function ResizeGrip<K extends string = string>(props: ResizeGripProps<K>)
       aria-label={`Resize ${label}`}
       aria-valuemin={Math.round(minWidth)}
       aria-valuemax={Math.round(Math.max(minWidth, maxWidth))}
-      aria-valuenow={clamp(currentWidth)}
+      aria-valuenow={clampWidth(currentWidth, minWidth, maxWidth)}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerCancel={cancel}
-      onLostPointerCapture={cancel}
+      onPointerCancel={onPointerGone}
+      onLostPointerCapture={onPointerGone}
       onClick={stop}
       onDoubleClick={(event) => {
         event.stopPropagation();
