@@ -19,15 +19,15 @@ const STROKE = {
 const TAB_BACK = "M8 8V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2";
 const TAB_FRONT = "M4 10a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z";
 
-const PATHS = {
+export type PaneActionIconKind = "collapse" | "expand" | "maximize" | "restore" | "group";
+
+const PATHS: Readonly<Record<PaneActionIconKind, string>> = {
   collapse: "m18 15-6-6-6 6",
   expand: "m6 9 6 6 6-6",
   maximize: "M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3",
   restore: "M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3",
   group: `${TAB_BACK}${TAB_FRONT}`,
-} as const;
-
-export type PaneActionIconKind = keyof typeof PATHS;
+};
 
 export function PaneActionIcon(props: { kind: PaneActionIconKind; className?: string }): ReactElement {
   return (
