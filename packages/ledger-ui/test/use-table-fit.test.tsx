@@ -404,40 +404,42 @@ describe("measureGridColLeast", () => {
     expect(classes()).toEqual(before);
   });
 
-  it("reads with no transition on the container, and gives back the one it had", () => {
+  it("reads with no transition on the container, its rows or the column's cells, and gives back what they had", () => {
     const el = grid({ declared: 150, natural: [60, 91.2, 70] });
+    const rows = [...el.children] as HTMLElement[];
+    const still = [el, ...rows, ...rows.map((row) => row.children[1] as HTMLElement)];
+    const state = () => still.map(inlineTransition);
     const read = vi.mocked(Element.prototype.getBoundingClientRect).getMockImplementation()!;
-    const seen: string[] = [];
+    const seen: string[][] = [];
     vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
-      seen.push(inlineTransition(el));
+      seen.push(state());
       return read.call(this);
     });
     const during = (): void => {
       // The declared width and each row's cell.
       expect(seen).toHaveLength(4);
-      for (const transition of seen) expect(transition).toMatch(/^none\b.* !important$/);
+      for (const transition of seen.flat()) expect(transition).toMatch(/^none\b.* !important$/);
       seen.length = 0;
     };
     expect(measure(el)).toBe(92);
     during();
-    expect(el.style.getPropertyValue("transition")).toBe("");
+    for (const node of still) expect(node.style.getPropertyValue("transition")).toBe("");
 
-    for (const priority of ["", "important"]) {
-      el.style.setProperty("transition", "opacity 2s", priority);
-      const before = inlineTransition(el);
-      expect(measure(el)).toBe(92);
-      during();
-      expect(inlineTransition(el)).toBe(before);
-    }
+    el.style.setProperty("transition", "opacity 2s");
+    rows[0]!.style.setProperty("transition", "color 1s", "important");
+    (rows[1]!.children[1] as HTMLElement).style.setProperty("transition", "width 3s");
+    const before = state();
+    expect(measure(el)).toBe(92);
+    during();
+    expect(state()).toEqual(before);
 
     // Also when the reading itself fails.
-    const before = inlineTransition(el);
     vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(() => {
-      expect(inlineTransition(el)).toMatch(/^none\b.* !important$/);
+      for (const transition of state()) expect(transition).toMatch(/^none\b.* !important$/);
       throw new Error("no layout");
     });
     expect(() => measure(el)).toThrow("no layout");
-    expect(inlineTransition(el)).toBe(before);
+    expect(state()).toEqual(before);
     expect(el.style.getPropertyValue("--c1")).toBe("320px");
   });
 

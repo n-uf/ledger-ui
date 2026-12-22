@@ -65,10 +65,15 @@
     width: auto !important;
   }
 
-  /* Also nothing moves once the measuring classes come off. */
+  /*
+   * Also nothing moves once the measuring classes come off, and nothing in a cell is still on its way to a new look's
+   * size when the table is measured under it.
+   */
   @media (prefers-reduced-motion: reduce) {
     .lu-tbl,
-    .lu-tbl :is(col, th, td) {
+    .lu-tbl *,
+    .lu-tbl *::before,
+    .lu-tbl *::after {
       transition: none !important;
     }
   }
