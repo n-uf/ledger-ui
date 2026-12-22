@@ -48,7 +48,7 @@ describe("sorting", () => {
 });
 
 describe("sanitizeTableState", () => {
-  it("never throws, and lets through only known directions, safe names and widths in 48 to 900", () => {
+  it("never throws, and lets through only known directions, safe names and widths in 16 to 900", () => {
     const junk = fc.oneof(
       fc.anything(),
       fc.record(
@@ -80,7 +80,7 @@ describe("sanitizeTableState", () => {
         }
         for (const width of Object.values(widths)) {
           expect(Number.isInteger(width)).toBe(true);
-          expect(width).toBeGreaterThanOrEqual(48);
+          expect(width).toBeGreaterThanOrEqual(16);
           expect(width).toBeLessThanOrEqual(900);
         }
       }),
@@ -92,7 +92,7 @@ describe("sanitizeTableState", () => {
     expect(sanitizeTableState({ sort: { col: "a", dir: 1 }, widths: {} }).sort).toEqual({ col: "a", dir: "asc" });
     expect(sanitizeTableState({ sort: { col: "a", dir: -1 }, widths: {} }).sort).toEqual({ col: "a", dir: "desc" });
     expect(sanitizeTableState({ sort: { key: "a", dir: "desc" } }).sort).toEqual({ col: "a", dir: "desc" });
-    expect(sanitizeTableState({ a: 120, b: 9000, c: 12 })).toEqual({ sort: null, widths: { a: 120, b: 900, c: 48 } });
+    expect(sanitizeTableState({ a: 120, b: 9000, c: 12 })).toEqual({ sort: null, widths: { a: 120, b: 900, c: 16 } });
   });
 
   it("takes own properties only, and pollutes nothing", () => {
@@ -128,6 +128,51 @@ describe("widths", () => {
     expect(widths()).toEqual({ a: 400 });
     store.clearWidth("t", "a");
     expect(widths()).toEqual({});
+  });
+
+  it("a narrow column shrinks step by step without widening, and keeps that width on the next visit", () => {
+    const browser = new FakeBrowser();
+    const store = open(browser.openTab());
+    const narrow: ColumnWidthSpec = { minWidth: 22 };
+    const widths = () => store.getSnapshot("t").widths;
+    const reopened = () => open(browser.openTab()).getSnapshot("t").widths;
+    for (const width of [40, 32, 24, 23]) {
+      store.previewWidth("t", "a", width, narrow);
+      expect(widths()).toEqual({ a: width });
+      store.commitWidth("t", "a", width, narrow);
+      expect(widths()).toEqual({ a: width });
+      expect(reopened()).toEqual({ a: width });
+    }
+    store.commitWidth("t", "b", 32, narrow);
+    expect(reopened()).toEqual({ a: 23, b: 32 });
+    for (const width of [22, 9]) {
+      store.commitWidth("t", "a", 40, narrow);
+      store.commitWidth("t", "a", width, narrow);
+      expect(widths()).toEqual({ b: 32 });
+      expect(reopened()).toEqual({ b: 32 });
+    }
+  });
+
+  it("without a spec a column's own width is still 48", () => {
+    const store = open(new FakeBrowser().openTab());
+    const widths = () => store.getSnapshot("t").widths;
+    for (const [asked, kept] of [
+      [49, { a: 49 }],
+      [48, {}],
+      [47, {}],
+    ] as const) {
+      store.commitWidth("t", "a", 100);
+      store.commitWidth("t", "a", asked);
+      expect(widths()).toEqual(kept);
+    }
+  });
+
+  it("never saves less than the floor it reads back, whatever the column's own width", () => {
+    const browser = new FakeBrowser();
+    const store = open(browser.openTab());
+    store.commitWidth("t", "a", 8, { minWidth: 8, clearAtMin: false });
+    expect(store.getSnapshot("t").widths).toEqual({ a: 16 });
+    expect(open(browser.openTab()).getSnapshot("t")).toEqual(store.getSnapshot("t"));
   });
 
   it("a drag has its own ceiling and saves what it showed", () => {
@@ -302,7 +347,7 @@ describe("createTableStore", () => {
     tab.browser.data.set(KEY, '{"sort":{"col":"spent","dir":-1},"widths":{"spent":140,"name":12}}');
     expect(open(tab).getSnapshot("t")).toMatchObject({
       sort: { col: "spent", dir: "desc" },
-      widths: { spent: 140, name: 48 },
+      widths: { spent: 140, name: 16 },
       isCustomized: true,
     });
     tab.browser.data.set(KEY, "{not json");

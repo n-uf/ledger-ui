@@ -82,7 +82,10 @@ export interface TableStore {
 }
 
 const DEFAULT_PREFIX = "lu-tbl-v1:";
-const MIN_WIDTH = 48;
+/** The least width a saved column can have: a narrow column (an icon, a mark) keeps the width it was given. */
+const STORAGE_MIN_WIDTH = 16;
+/** A column's own width when no `spec` says otherwise. */
+const DEFAULT_MIN_WIDTH = 48;
 const MAX_WIDTH = 900;
 
 const NOTHING_SAVED: SavedTableState = Object.freeze({ sort: null, widths: Object.freeze({}) });
@@ -149,13 +152,13 @@ function sanitizeWidths(raw: unknown): Readonly<Record<string, number>> {
   for (const col of Object.keys(raw)) {
     const width = raw[col];
     if (!isColumnName(col) || typeof width !== "number" || !Number.isFinite(width) || width <= 0) continue;
-    widths[col] = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(width)));
+    widths[col] = Math.min(MAX_WIDTH, Math.max(STORAGE_MIN_WIDTH, Math.round(width)));
   }
   return widths;
 }
 
 /**
- * Whatever storage held, as a state that is safe to use: unknown shapes and names are dropped, widths land in 48 to 900.
+ * Whatever storage held, as a state that is safe to use: unknown shapes and names are dropped, widths land in 16 to 900.
  * It also reads what older stores wrote: a direction of 1 or -1, and a plain map of widths with no sort beside it.
  */
 export function sanitizeTableState(raw: unknown): SavedTableState {
@@ -193,12 +196,12 @@ function sameSaved(a: SavedTableState, b: SavedTableState): boolean {
 /** The width a request comes to under `spec`; null: the column goes back to automatic. Undefined: not a width. */
 function widthUnder(width: number, spec: ColumnWidthSpec | undefined, dragging: boolean): number | null | undefined {
   if (!Number.isFinite(width)) return undefined;
-  const least = Math.round(spec?.minWidth ?? MIN_WIDTH);
+  const least = Math.round(spec?.minWidth ?? DEFAULT_MIN_WIDTH);
   const rounded = Math.round(width);
   if ((spec?.clearAtMin ?? true) && rounded <= least) return null;
   const most = Math.min(spec?.maxWidth ?? MAX_WIDTH, (dragging ? spec?.dragMaxWidth : undefined) ?? MAX_WIDTH);
   // The limits a saved width is read back with, so what is shown now is what the next visit shows.
-  const low = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, least));
+  const low = Math.min(MAX_WIDTH, Math.max(STORAGE_MIN_WIDTH, least));
   return Math.max(low, Math.min(MAX_WIDTH, most, rounded));
 }
 
