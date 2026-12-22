@@ -33,7 +33,7 @@ const CARDS: readonly Card[] = [
     when: "A host app installs or upgrades @n-uf/ledger-ui.",
     steps: [
       "Install it with @n-uf/placement and React 19; pin the exact YY.M.R version.",
-      "Import by subpath: ./dates, ./foundations, ./controls; the app imports ./styles.css itself, once.",
+      "Import by subpath: ./dates, ./foundations, ./controls, ./chrome, ./chrome/tiling, ./blocks; the app imports ./styles.css itself, once, and opts in to ./chrome.css, ./tiling.css and ./blocks.css beside it.",
       'Guard unlayered host resets with :where(:not([class^="lu-"], [class*=" lu-"])) so resets stay (0,1,1) and never clobber .lu-* controls.',
       "Create the look store (createLookStore, LookProvider, useLook); set look, theme and profile before first paint with applyInitialLook or getLookBootScript.",
       "Preview another look in place with [data-ledger-scope]; link the live source with LOCAL_LIB_REPOS.",
@@ -59,7 +59,8 @@ const CARDS: readonly Card[] = [
       "Pure logic first, then the React control with ARIA and keyboard, and its CSS inside @layer ledger.*.",
       "Unit and property tests, boundaries.test.ts and pack-smoke guard the package contract.",
       "Add the /library entry and a live specimen; drive it through window.__LEDGER_LAB__.",
-      "Run scripts/qa.mjs (20 states, 4 viewports), read the screenshots, then review across model families and release by CalVer.",
+      "Run scripts/qa.mjs (20 states, 4 viewports), read the screenshots, then review across model families.",
+      "Before release, pass the consumer gate: scripts/render-diff.mjs compares each app's rendering before and after; then release by CalVer.",
     ],
   },
 ];
