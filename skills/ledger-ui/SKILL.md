@@ -1,6 +1,6 @@
 ---
 name: ledger-ui
-description: Use @n-uf/ledger-ui, the shared look, theme and control kit for dense ledger and console apps in React. Trigger when an app installs, imports, themes or upgrades @n-uf/ledger-ui (subpaths ./dates, ./foundations, ./controls, ./chrome, ./blocks, ./tokens.css, ./surfaces.css, ./controls.css, ./styles.css, ./chrome.css, ./blocks.css), when it needs the look store (createLookStore, LookProvider, useLook, applyInitialLook, getLookBootScript), the five Looks, Light and Dim, the compact or expressive profile, [data-ledger-scope] previews, popups, Select, Segmented, Checkbox, DateInput, MonthInput, LookMenu or EnvBadge, or a data table that fits, sorts or resizes its columns (useTableFit, useTableControls, createTableStore); when designing or extending the kit (tokens, .lu-* classes, layers, invariant control geometry, nuf-ui or Spendboard parity); or when developing, testing, verifying and releasing a new kit element (qa.mjs, the /library showcase, CalVer releases).
+description: Use @n-uf/ledger-ui, the shared look, theme and control kit for dense ledger and console apps in React. Trigger when an app installs, imports, themes or upgrades @n-uf/ledger-ui (subpaths ./dates, ./foundations, ./controls, ./chrome, ./chrome/tiling, ./blocks, ./tokens.css, ./surfaces.css, ./controls.css, ./styles.css, ./chrome.css, ./tiling.css, ./blocks.css), when it needs the look store (createLookStore, LookProvider, useLook, applyInitialLook, getLookBootScript), the five Looks, Light and Dim, the compact or expressive profile, [data-ledger-scope] previews, popups, Select, Segmented, Checkbox, DateInput, MonthInput, LookMenu or EnvBadge, @n-uf/hypr-tiling panes in the kit's look (createTilingTheme, PaneButtons, tilingConfigFor), or a data table that fits, sorts or resizes its columns (useTableFit, useTableControls, createTableStore); when designing or extending the kit (tokens, .lu-* classes, layers, invariant control geometry, nuf-ui or Spendboard parity); or when developing, testing, verifying and releasing a new kit element (qa.mjs, the /library showcase, CalVer releases).
 ---
 
 # @n-uf/ledger-ui
@@ -29,9 +29,10 @@ pnpm add @n-uf/ledger-ui @n-uf/placement react react-dom   # pin the exact versi
 | `@n-uf/ledger-ui/foundations` | Look store, `LookProvider`, `useLook`, `applyInitialLook`, `getLookBootScript` | React 19 |
 | `@n-uf/ledger-ui/controls` | `usePopup`, `Checkbox`, `Segmented`, `Select`, `DateInput`, `MonthInput`, `LookMenu` | React 19, `@n-uf/placement` |
 | `@n-uf/ledger-ui/chrome` | `EnvBadge` (`tone`: `proto`, `preview`, `live`) | React 19 |
+| `@n-uf/ledger-ui/chrome/tiling` | `createTilingTheme`, `createTilingStripTheme`, `tilingVars`, `tilingInteraction`, `tilingConfigFor`, `PaneButtons`, `PaneGrip` | React 19, `@n-uf/hypr-tiling` (optional peer) |
 | `@n-uf/ledger-ui/blocks` | Data tables: `useTableFit`, `createTableStore`, `useTableControls`, `ResizeGrip`, `SortGlyph`, `ResetColumnsButton`, `measureGridColLeast` | React 19 |
 | `@n-uf/ledger-ui/{tokens,surfaces,controls,styles}.css` | Flat stylesheets; `styles.css` is all three | nothing |
-| `@n-uf/ledger-ui/{chrome,blocks}.css` | Opt-in: import each beside its layer; `styles.css` never includes them | `tokens.css` |
+| `@n-uf/ledger-ui/{chrome,tiling,blocks}.css` | Opt-in: import each beside its subpath; `styles.css` never includes them | `tokens.css` |
 
 Layers import one way: `dates ← foundations ← controls ← chrome ← blocks`, so an app that uses an earlier layer never pulls in a later one.
 The package ships no brand, vendor or logo marks: an app draws its own (the showcase keeps its sample pool marks in
@@ -90,6 +91,21 @@ Submit while `!valid`. Enter settles a changed field without submitting the form
   app's `table-layout: auto; col { width: auto !important }` under it never undoes the widths of a measured table.
   `lu-tbl-unfit` also says a measured table scrolls sideways.
 
+**Tiling panes.** `./chrome/tiling` and `./tiling.css` draw `@n-uf/hypr-tiling` panes; the app keeps its own
+`TilingRenderer`, layouts and `renderTile`.
+
+- `createTilingTheme({ prefix: "app-t" })` puts `lu-t-<slot> app-t-<slot>` in every renderer slot, so an app moving over
+  keeps its own class hooks. On its panes the app writes the kit's classes: `lu-t-pane` with `lu-t-surf` (or `lu-t-bare`
+  for one without a title bar), the states `lu-t-collapsed`, `-maximized`, `-grouped`, `-held`, `-picked`, the title bar
+  `lu-t-head`, the body `lu-t-bodybox`, and `lu-t-toast` on the `statusContainer`.
+- `tilingConfigFor(host, { phone })` reads `--bw`, `--ph-h` and `--gap` from the host: call it again when the look or the
+  profile changes, or a collapsed pane is off by the difference.
+- Wire `PaneButtons` straight to the `renderTile` args. `onToggleCollapse` must reach the renderer also when
+  `canToggleCollapse` is false: the button is `aria-disabled`, never `disabled`, and the renderer then says what is short.
+- Pass `chromeFocusOutline="native"`: the default removes the focus rings `tiling.css` draws.
+- The renderer's structural CSS sits in `@layer base`. React puts it first in `<head>`, so the kit wins; an app that
+  declares its own layer order names `base` before the `ledger.*` layers.
+
 **Live source while developing the kit.** `LOCAL_LIB_REPOS=/path/to/ledger-ui pnpm dev` links the app to the package's
 TypeScript source (the `@n-uf/source` export condition) for hot reload, without touching `package.json` or the lockfile.
 `node scripts/consumers-check.mjs --help` type-checks consuming apps against a checkout.
@@ -102,9 +118,9 @@ the changelog before upgrading, and in a range on another calendar-versioned pac
 
 **Where code lives.** The kit has five layers, in order: **Foundations → Controls → Chrome → Blocks → Patterns**
 (Patterns is a later phase). Lower tiers own the concepts and the kit keeps only wiring:
-`@n-uf/motion` (how things move), `@n-uf/placement` (where things fit), `@n-uf/hypr-tiling` (tiling panes). Nothing in
-`packages/ledger-ui` imports `@n-uf/hypr-tiling`; only the private showcase does, pinned to an exact version. Search the
-lower tiers before writing placement, motion or tiling code here.
+`@n-uf/motion` (how things move), `@n-uf/placement` (where things fit), `@n-uf/hypr-tiling` (tiling panes). Only
+`src/chrome/tiling` may name `@n-uf/hypr-tiling`, and nothing else in the package imports that folder, so an app without
+panes never needs the package. Search the lower tiers before writing placement, motion or tiling code here.
 
 **Tokens.** 59 shared semantic tokens (`--paper`, `--panel`, `--tint`, `--hair`, `--hair2`, `--ink`, `--ink2`, `--mute`,
 `--panel-line`, `--r-panel`, `--r-ctl`, `--ph-h`, …) across 5 Looks × 2 Themes × 2 Profiles, plus `--lu-*` control,
@@ -122,8 +138,8 @@ contextual banners below controls.
 viewport clamps the box, scope attributes are mirrored into the portal, `--lu-z-popup: 200` stacks above the app, and
 `prefers-reduced-motion: reduce` zeroes the motion tokens. Every visible transition is animated with the motion tokens.
 
-**Tiling integration.** Tiling panes come from `@n-uf/hypr-tiling` (docs and demos: https://hypr-tiling.n-uf.com/), only
-in an app, never in the package. A custom `renderTile` has two gotchas: `dragChrome.liftedPane` must use
+**Tiling integration.** Tiling panes come from `@n-uf/hypr-tiling` (docs and demos: https://hypr-tiling.n-uf.com/); the
+kit only dresses them. `createTilingTheme` and `tiling.css` already hold these rules, which any change or own theme keeps: `dragChrome.liftedPane` must use
 `filter: drop-shadow(...)`, never `box-shadow` (hypr-tiling folds a lifted pane to its title bar with a `clip-path` on the
 pane, so a shadow on the unclipped wrapper draws an empty rectangle under the bar), and `renderTile` must not dim
 `args.isDragSource` itself (the library owns `dragChrome.sourcePane`; dimming it washes out the lifted bar). Give
@@ -167,8 +183,9 @@ Contrast: 4.5:1 for text, 3:1 for interactive edges, in every Look × Theme × P
 2. **React control**: roles, names, ARIA and keyboard (Arrow, Home, End, Enter, Space, Escape, typeahead where it
    applies); all CSS in `src/styles/*.css` inside `@layer ledger.*`, `.lu-*` classes, tokens only.
 3. **Package tests**: unit and property tests, `packages/ledger-ui/test/boundaries.test.ts` (layer direction, no `.css`
-   imports from TS, `@n-uf/source` first in `exports`, no hypr-tiling dependency) and `scripts/pack-smoke.mjs` (packs the
-   tarball, installs it in an empty project and imports every subpath).
+   imports from TS, `@n-uf/source` first in `exports`, hypr-tiling only in `src/chrome/tiling`) and
+   `scripts/pack-smoke.mjs` (packs the tarball, installs it in two empty projects, without and with hypr-tiling, and
+   imports every subpath).
 4. **Showcase**: a `/library` catalogue entry (`apps/web/src/catalogue.ts`, sentence-case title, one live specimen in
    `apps/web/src/specimens/`) with knobs on `window.__LEDGER_LAB__` (`setState`, `setKnobs`, `applyPreset`, `navigate`).
 5. **Verify headless**: `node scripts/qa.mjs` builds the showcase into `apps/web/dist-qa`, serves it on port 5446 and

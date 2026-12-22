@@ -17,9 +17,10 @@ The package is ESM only and has no root entry. Import the part you need:
 | `@n-uf/ledger-ui/foundations` | The look and theme store | React 19 |
 | `@n-uf/ledger-ui/controls` | Popup engine, Checkbox, Segmented, Select, DateInput, MonthInput, LookMenu | React 19, `@n-uf/placement` |
 | `@n-uf/ledger-ui/chrome` | EnvBadge | React 19 |
+| `@n-uf/ledger-ui/chrome/tiling` | The look, buttons and layout numbers of tiling panes | React 19, `@n-uf/hypr-tiling` |
 | `@n-uf/ledger-ui/blocks` | Data tables: column fitting, sort and width store, resize grip | React 19 |
 | `@n-uf/ledger-ui/styles.css` | Tokens, surfaces and controls (or `tokens.css`, `surfaces.css`, `controls.css` alone) | nothing |
-| `@n-uf/ledger-ui/chrome.css`, `blocks.css` | The styles of those two layers, not in `styles.css` | `tokens.css` |
+| `@n-uf/ledger-ui/chrome.css`, `tiling.css`, `blocks.css` | The styles of those three, not in `styles.css` | `tokens.css` |
 
 JavaScript never imports CSS: import the stylesheets yourself, once, at the app's entry. Every rule sits in a
 `ledger.*` cascade layer, so your own unlayered CSS always wins. Set `data-look`, `data-theme` and `data-look-profile`
@@ -113,6 +114,27 @@ function Costs({ rows }) {
 - A grip's limits come from the fit: `t.commitWidth(col, width, { minWidth: fit.naturalNeeds[col] })`, and
   `fit.nameMin` for the name column. A width at or below the limit goes back to automatic.
 - Name the same table in `<ResetColumnsButton tableId="costs" />` anywhere on the page to reset it from there.
+
+## Tiling panes
+
+`@n-uf/ledger-ui/chrome/tiling` draws [`@n-uf/hypr-tiling`](https://hypr-tiling.n-uf.com/) panes in the kit's look. Add
+the package yourself (`pnpm add @n-uf/hypr-tiling`; it is an optional peer dependency) and import
+`@n-uf/ledger-ui/tiling.css`.
+
+```tsx
+import { createTilingTheme, tilingConfigFor, tilingInteraction, tilingVars } from "@n-uf/ledger-ui/chrome/tiling";
+
+const theme = createTilingTheme({ prefix: "app-t" }); // each slot: "lu-t-head app-t-head"
+
+// <div ref={setHost} className="lu-t-host" style={tilingVars()}>
+//   <TilingRenderer theme={theme} config={tilingConfigFor(host, { phone })} interaction={tilingInteraction(phone)}
+//     chromeFocusOutline="native" renderTile={…} … />
+```
+
+- In `renderTile`, give the pane `lu-t-pane lu-t-surf` and its states (`lu-t-collapsed`, `lu-t-maximized`, `lu-t-grouped`,
+  `lu-t-held`, `lu-t-picked`), the title bar `lu-t-head`, the body `lu-t-bodybox`, and put `<PaneButtons>` in the bar.
+- Set `chromeFocusOutline="native"`: by default the renderer removes the focus rings the stylesheet draws.
+- Call `tilingConfigFor` again when the look or the profile changes: a collapsed pane is as tall as `--ph-h` and two borders.
 
 ## License
 

@@ -10,6 +10,11 @@ version number alone does not flag them.
 
 - **`@n-uf/ledger-ui/chrome`** and `./chrome.css` (new, opt-in): `EnvBadge`, the solid pill that names an environment, in
   three tones (`proto`, `preview`, `live`).
+- **`@n-uf/ledger-ui/chrome/tiling`** and `./tiling.css` (new, opt-in): the kit's look for `@n-uf/hypr-tiling` panes.
+  `createTilingTheme` (each slot also under an app's own class prefix), `createTilingStripTheme`, `tilingVars`,
+  `tilingInteraction`, `tilingConfigFor` (layout numbers from the host's tokens), `PaneButtons`, `PaneGrip`, their icons
+  and the pure rules behind them. `@n-uf/hypr-tiling` (`>=26.12.13`) is an optional peer dependency: only this subpath
+  needs it.
 - **`@n-uf/ledger-ui/blocks`** and `./blocks.css` (new, opt-in): the parts of a dense data table. `useTableFit` drops
   optional columns in order until the rest fits; `createTableStore` and `useTableControls` keep each table's sort and
   column widths in step across the page and its tabs; `ResizeGrip`, `SortGlyph` and `ResetColumnsButton`;
