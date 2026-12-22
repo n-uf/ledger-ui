@@ -591,7 +591,7 @@ async function checkSkill(page, base, label) {
     `/SKILL.md is served as markdown ${label}`,
     String(raw.headers.get("content-type")),
   );
-  check(/^---\n[\s\S]*?\nname: ledger-ui\n/.test(text), `/SKILL.md has the ledger-ui frontmatter ${label}`);
+  check(/^---\n(?:[\s\S]*?\n)?name: ledger-ui\n/.test(text), `/SKILL.md has the ledger-ui frontmatter ${label}`);
 
   await go(page, "/library/skill");
   await page.locator(".lab-skill-stage").waitFor({ timeout: 5000 });
@@ -935,6 +935,43 @@ async function checkTiling(page, label) {
   }
   const least = await page.locator("[data-least]").getAttribute("data-least");
   check(/^\d+x\d+$/.test(least ?? ""), `tiling least size measured ${label}`, String(least));
+  const hyprLink = page.locator('.lab-tl-toolbar a[href="https://hypr-tiling.n-uf.com/"]');
+  check(
+    (await hyprLink.count()) === 1 && (await hyprLink.isVisible()),
+    `tiling toolbar links @n-uf/hypr-tiling ${label}`,
+  );
+  // Lifting a pane: the shadow is a drop-shadow filter that follows the clipped title bar (a box-shadow on the wrapper
+  // draws an empty rectangle under it), and the lifted pane itself is not dimmed.
+  const handle = await page.locator('[data-tile-handle="curves"]').boundingBox();
+  if (handle) {
+    const x = handle.x + 60;
+    const y = handle.y + handle.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 120, y + 15, { steps: 8 });
+    await page.waitForTimeout(220);
+    const lifted = await page.evaluate(() => {
+      const wrap = document.querySelector(".lab-tl-lifted");
+      const pane = wrap?.querySelector('[data-pane="curves"]') ?? document.querySelector('[data-pane="curves"]');
+      const style = wrap ? getComputedStyle(wrap) : null;
+      return {
+        found: !!wrap,
+        boxShadow: style?.boxShadow,
+        filter: style?.filter,
+        opacity: pane ? getComputedStyle(pane).opacity : null,
+      };
+    });
+    check(lifted.found, `tiling lifts a pane while dragging ${label}`);
+    check(
+      lifted.boxShadow === "none" && (lifted.filter ?? "").includes("drop-shadow"),
+      `lifted pane uses a drop-shadow filter, no box-shadow ${label}`,
+      JSON.stringify(lifted),
+    );
+    check(lifted.opacity === "1", `lifted pane is not dimmed ${label}`, String(lifted.opacity));
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+  }
   const reset = page.getByRole("button", { name: "Reset layout" });
   check(await reset.isDisabled(), `tiling reset off at the start layout ${label}`);
   // Drag the first vertical gutter (KPIs / body) down: the layout diverges and Reset turns on, then puts it back.
@@ -1094,6 +1131,8 @@ async function checkTilingFills(page, label) {
       top: wide && nav && bar ? Math.abs(bar.top - nav.top) : 0,
       bottom: wide && nav && status ? Math.abs(status.bottom - nav.bottom) : 0,
       statusH: status ? status.height : 0,
+      barH: bar ? bar.height : 0,
+      width: innerWidth,
       // The strip sits right under the workspace.
       under: status && frame ? status.top - frame.bottom : 0,
       h1: document.querySelectorAll(".lab-page h1").length,
@@ -1101,6 +1140,8 @@ async function checkTilingFills(page, label) {
   });
   check(Math.abs(m.statusH - 18) <= 0.5, `tiling status strip is 18px ${label}`, `${m.statusH}px`);
   check(m.under >= 0 && m.under <= 12, `tiling status strip sits under the workspace ${label}`, `${m.under}px`);
+  // The filters, the engine link and Reset layout fit one line wherever the workspace is wide (a control is <= 28px).
+  if (m.width >= 1024) check(m.barH <= 34, `tiling toolbar is a single line ${label}`, `${m.barH}px at ${m.width}`);
   check(m.y <= 1 && m.x <= 1, `tiling dashboard has no outer scroll ${label}`, JSON.stringify(m));
   check(m.h1 === 1, `tiling dashboard keeps its h1 ${label}`, String(m.h1));
   if (m.wide) {

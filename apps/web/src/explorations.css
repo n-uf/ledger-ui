@@ -543,8 +543,26 @@
   gap: 8px;
 }
 
-.lab-tl-reset {
+/* The engine link and Reset layout, right-aligned: the link is quiet, the reset sits on --panel. */
+.lab-tl-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin-left: auto;
+}
+
+.lab-tl-hypr-link {
+  color: var(--mute);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.lab-tl-hypr-link:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.lab-tl-reset {
   background: var(--panel);
 }
 
@@ -919,6 +937,8 @@
   background: transparent;
 }
 
+/* hypr-tiling folds a lifted pane to its title bar with a clip-path on the pane, inside this wrapper: a box-shadow here
+   would hang a full-size empty rectangle under the bar. A drop-shadow filter follows the clipped shape instead. */
 .lab-tl-lifted {
   filter: drop-shadow(0 6px 14px var(--shadow));
 }
@@ -933,8 +953,6 @@
   opacity: 0.5;
 }
 
-/* hypr-tiling folds a lifted pane to its title bar with a clip-path on the pane, inside this wrapper: a box-shadow here
-   would hang a full-size empty rectangle under the bar. A drop-shadow filter follows the clipped shape instead. */
 .lab-tl-group {
   border-radius: var(--r-panel);
 }
@@ -1265,7 +1283,7 @@
     padding: 12px;
   }
 
-  .lab-tl-reset {
+  .lab-tl-actions {
     margin-left: 0;
   }
 

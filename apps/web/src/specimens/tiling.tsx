@@ -793,19 +793,31 @@ export function TilingDashboard(): ReactElement {
           allowClear={false}
         />
         <Checkbox label="Estimates" checked={estimates} onChange={setEstimates} />
-        <button
-          type="button"
-          className="lu-btn lab-tl-reset"
-          disabled={!diverged}
-          onClick={() => {
-            const next = fitted(size, config, phone);
-            setStart(next);
-            setLayout(next);
-            setMaximized(null);
-          }}
-        >
-          Reset layout
-        </button>
+        <span className="lab-tl-actions">
+          <a
+            href="https://hypr-tiling.n-uf.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="lu-btn lab-tl-hypr-link"
+            data-variant="ghost"
+            title="Tiling engine: @n-uf/hypr-tiling"
+          >
+            @n-uf/hypr-tiling <span aria-hidden="true">↗</span>
+          </a>
+          <button
+            type="button"
+            className="lu-btn lab-tl-reset"
+            disabled={!diverged}
+            onClick={() => {
+              const next = fitted(size, config, phone);
+              setStart(next);
+              setLayout(next);
+              setMaximized(null);
+            }}
+          >
+            Reset layout
+          </button>
+        </span>
       </div>
       <div ref={frame} className="lab-tl-frame" style={STYLE_VARIABLES}>
         {start ? (
