@@ -9,13 +9,14 @@
 //
 // It builds the showcase into apps/web/dist-qa (not dist, so `pnpm build` can run beside it) and serves it with
 // `vite preview` on port 5446 (QA_PORT to change; never 5445, the operator's dev server). Screenshots go to
-// /tmp/ledger-ui-qa/ (QA_OUT to change).
+// /tmp/ledger-ui-qa/ (QA_OUT to change), the tiling, badge and table ones with a JSON snapshot of their boxes and styles
+// beside them. scripts/render-diff.mjs compares two such folders.
 //
 // Browser: playwright-core from PLAYWRIGHT_CORE_PATH (its index.js or package directory), else from this repository's
 // node_modules. Chromium from CHROMIUM_PATH, else the one playwright-core expects in its cache.
 
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -160,6 +161,142 @@ window.__qa = {
   rects(selector) { return [...document.querySelectorAll(selector)].map((el) => this.rect(el)); },
 };
 `;
+
+// What the snapshot beside a shot holds: the parts that carry the layout, by a name that means the same in every build.
+const SNAPSHOT_PARTS = [
+  ["top", ".lab-top"],
+  ["top item", ".lab-top > *"],
+  ["main", ".lab-main"],
+  ["nav", ".lab-nav-wrap"],
+  ["title", ".lab-page h1"],
+  ["toolbar", ".lab-tl-toolbar"],
+  ["workspace tab", "[data-lab-ws-tab]"],
+  ["pool toggle", "[data-pool-toggle]"],
+  ["frame", ".lab-tl-frame"],
+  ["status", ".lab-tl-status"],
+  ["spine", ".lab-tl-spine, .lu-t-spine"],
+  ["pane", "[data-pane]"],
+  ["pane head", "[data-pane] .lu-panel-head"],
+  ["pane label", "[data-pane] .lu-panel-head .lu-lbl"],
+  ["pane body", ".lu-t-bodybox"],
+  ["pane button", ".lu-t-btn"],
+  ["pane grip", ".lu-t-grip"],
+  ["pane state", "[data-demo-state]"],
+  ["board", "[data-demo-board]"],
+  ["badge", ".lu-env-badge"],
+  ["badge bar", ".lab-env-bar"],
+  ["badge bar item", ".lab-env-bar > *"],
+  ["badge scope", ".lab-env-scope"],
+  ["table", "table"],
+  ["head cell", "th"],
+  ["first row cell", "tbody tr:first-child > td"],
+  ["sort glyph", ".lu-sg"],
+  ["resize grip", ".lu-grip"],
+  ["reset", ".lu-tbl-reset"],
+  ["chip", ".lu-chip"],
+];
+const SNAPSHOT_STYLES = [
+  "display",
+  "visibility",
+  "opacity",
+  "color",
+  "background-color",
+  "border-top-width",
+  "border-right-width",
+  "border-bottom-width",
+  "border-left-width",
+  "border-top-color",
+  "border-bottom-color",
+  "border-top-left-radius",
+  "border-bottom-right-radius",
+  "box-shadow",
+  "filter",
+  "font-family",
+  "font-size",
+  "font-weight",
+  "line-height",
+  "letter-spacing",
+  "text-align",
+  "text-transform",
+  "white-space",
+  "padding-top",
+  "padding-right",
+  "padding-bottom",
+  "padding-left",
+  "column-gap",
+  "row-gap",
+  "overflow-x",
+  "overflow-y",
+];
+
+/** The page as laid out and styled now; scripts/render-diff.mjs compares two of these. */
+function readSnapshot(page) {
+  return page.evaluate(
+    ({ parts, styles }) => {
+      const round = (value) => Math.round(value * 100) / 100;
+      const ID = ["data-pane", "data-demo-state", "data-lab-ws-tab", "data-pool-toggle", "data-lu-col", "data-tone"];
+      const counts = new Map();
+      // "pane head[accounts]", and "#2" for the second of a name.
+      const nameOf = (part, el) => {
+        const own = ID.map((name) => el.getAttribute(name)).find((value) => value);
+        const inside = el.parentElement?.closest("[data-pane], [data-demo-state]");
+        const owner = inside?.getAttribute("data-pane") ?? inside?.getAttribute("data-demo-state");
+        const id = [owner, own].filter(Boolean).join(" ");
+        const name = id ? `${part}[${id}]` : part;
+        const nth = (counts.get(name) ?? 0) + 1;
+        counts.set(name, nth);
+        return nth === 1 ? name : `${name}#${nth}`;
+      };
+      const elements = {};
+      for (const [part, selector] of parts) {
+        for (const el of document.querySelectorAll(selector)) {
+          const { x, y, w, h } = window.__qa.rect(el);
+          const style = getComputedStyle(el);
+          elements[nameOf(part, el)] = {
+            rect: { x: round(x), y: round(y), w: round(w), h: round(h) },
+            style: Object.fromEntries(styles.map((name) => [name, style.getPropertyValue(name)])),
+          };
+        }
+      }
+      const tables = {};
+      for (const table of document.querySelectorAll("table")) {
+        const heads = [...table.querySelectorAll("thead tr:last-child > *")];
+        const label = (th) => th.getAttribute("data-lu-col") ?? th.textContent.trim();
+        const drawn = (th) => th.getBoundingClientRect().width > 0 && getComputedStyle(th).visibility !== "hidden";
+        tables[nameOf("columns", table)] = {
+          shown: heads.filter(drawn).map(label),
+          hidden: heads.filter((th) => !drawn(th)).map(label),
+        };
+      }
+      const overflow = {};
+      const flags = (el) => ({
+        x: el.scrollWidth > el.clientWidth + 1,
+        y: el.scrollHeight > el.clientHeight + 1,
+      });
+      overflow.page = flags(document.scrollingElement);
+      for (const el of document.querySelectorAll(".lab *")) {
+        const { overflowX, overflowY } = getComputedStyle(el);
+        if (![overflowX, overflowY].some((value) => value === "auto" || value === "scroll")) continue;
+        overflow[nameOf(`scroller .${el.classList[0] ?? el.localName}`, el)] = flags(el);
+      }
+      return { elements, tables, overflow };
+    },
+    { parts: SNAPSHOT_PARTS, styles: SNAPSHOT_STYLES },
+  );
+}
+
+/** The snapshot once two in a row are the same, or null when the page never comes to rest. */
+async function settledSnapshot(page) {
+  let last = "";
+  for (let i = 0; i < 30; i++) {
+    const snapshot = await readSnapshot(page);
+    const text = JSON.stringify(snapshot);
+    if (text === last) return snapshot;
+    last = text;
+    await page.waitForTimeout(80);
+  }
+  return null;
+}
 
 const TOKENS = [
   "--ink",
@@ -2204,7 +2341,20 @@ const DARK_SHOTS = [
   "data-table",
   "charts",
   "tiling-dashboard",
+  "tiling-rollups",
+  "tiling-fleet",
   "skill",
+];
+
+/** The shots with a `<shot>.json` beside them: boxes, styles, columns and overflow, for scripts/render-diff.mjs. */
+const SNAPSHOT_SHOTS = [
+  "tiling-dashboard",
+  "tiling-rollups",
+  "tiling-fleet",
+  "tiling-chrome",
+  "tiling-chrome-states",
+  "env-badge",
+  "data-table",
 ];
 
 async function screenshots(browser, base, errors) {
@@ -2288,7 +2438,18 @@ async function screenshots(browser, base, errors) {
             await page.waitForTimeout(120);
           }
         }
-        const file = join(OUT, `${vp.name}-${spec.name}-${theme}.png`);
+        const shot = `${vp.name}-${spec.name}-${theme}`;
+        const file = join(OUT, `${shot}.png`);
+        if (SNAPSHOT_SHOTS.includes(spec.name)) {
+          const snapshot = await settledSnapshot(page);
+          check(snapshot !== null, `page is at rest for its snapshot ${shot}`);
+          const { look, profile } = await page.evaluate(() => window.__LEDGER_LAB__.getState());
+          const about = { shot, viewport: vp, look, theme, profile };
+          const beside = join(OUT, `${shot}.json`);
+          // Never an older run's snapshot beside this run's picture.
+          rmSync(beside, { force: true });
+          if (snapshot) writeFileSync(beside, `${JSON.stringify({ ...about, ...snapshot }, null, 1)}\n`);
+        }
         await page.screenshot({ path: file });
         shots.push(file);
         if (spec.open) await page.keyboard.press("Escape");
