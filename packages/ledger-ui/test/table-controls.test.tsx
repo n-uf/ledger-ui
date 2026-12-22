@@ -516,6 +516,17 @@ describe("the reset button", () => {
     expect($(".lu-tbl-reset-slot")).toBeNull();
   });
 
+  it("has its title only while it shows", () => {
+    for (const reserve of [true, false]) {
+      render(<ResetColumnsButton store={store} tableId="t" title="Sort and widths" reserve={reserve} />);
+      if (reserve) expect($(".lu-tbl-reset").hasAttribute("title")).toBe(false);
+      act(() => store.toggleSort("t", "spend"));
+      expect($(".lu-tbl-reset").getAttribute("title")).toBe("Sort and widths");
+      act(() => store.resetColumns("t"));
+      expect(document.querySelector("[title]")).toBeNull();
+    }
+  });
+
   it("works from props alone", () => {
     const onReset = vi.fn();
     render(<ResetColumnsButton customized={false} onReset={onReset} label="Reset" />);

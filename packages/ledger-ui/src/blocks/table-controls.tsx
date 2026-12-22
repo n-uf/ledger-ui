@@ -416,6 +416,8 @@ export interface ResetColumnsButtonProps {
   readonly reserve?: boolean;
   /** Default: `"Reset columns"`. */
   readonly label?: string;
+  /** The button's tooltip, while it shows. */
+  readonly title?: string;
   readonly className?: string;
 }
 
@@ -423,7 +425,7 @@ const NO_SUBSCRIPTION = (): (() => void) => () => {};
 
 /** Puts a table's sort and column widths back to its own. It shows only while there is something to reset. */
 export function ResetColumnsButton(props: ResetColumnsButtonProps): ReactElement | null {
-  const { tableId, storageKey, onReset, reserve = true, label = "Reset columns", className } = props;
+  const { tableId, storageKey, onReset, reserve = true, label = "Reset columns", title, className } = props;
   const provided = useContext(TableStoreContext);
   const store = props.store ?? provided;
   const bound = store && tableId !== undefined ? { store, tableId } : null;
@@ -444,6 +446,7 @@ export function ResetColumnsButton(props: ResetColumnsButtonProps): ReactElement
     <button
       type="button"
       className={cx("lu-tbl-reset", className)}
+      title={shown ? title : undefined}
       data-hidden={shown ? undefined : ""}
       aria-hidden={shown ? undefined : true}
       tabIndex={shown ? 0 : -1}
