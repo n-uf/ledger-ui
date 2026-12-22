@@ -90,16 +90,22 @@ function Moving(props: {
   inline?: boolean;
   /** Passes the grip its `tableId`. */
   named?: boolean;
+  /** The table's own limit for the column, given to `useTableControls` and the grip. */
+  minWidth?: number;
 }): ReactElement {
-  const { table, col = "spend", storageKey, inline, named } = props;
-  const own = useTableControls<Col>(table, { store, ...(storageKey === undefined ? {} : { storageKey }) });
+  const { table, col = "spend", storageKey, inline, named, minWidth } = props;
+  const own = useTableControls<Col>(table, {
+    store,
+    ...(storageKey === undefined ? {} : { storageKey }),
+    ...(minWidth === undefined ? {} : { specs: { [col]: { minWidth } } }),
+  });
   return (
     <ResizeGrip
       col={col}
       {...(named ? { tableId: table } : {})}
       label={col}
       currentWidth={own.widths[col] ?? 120}
-      minWidth={80}
+      minWidth={minWidth ?? 80}
       onPreview={(w) => own.previewWidth(col, w)}
       onCommit={(w) => own.commitWidth(col, w)}
       onCancel={inline ? () => own.cancelPreview() : own.cancelPreview}
@@ -244,6 +250,23 @@ describe("the resize grip", () => {
       expect(store.getSnapshot("A").persistedWidths).toEqual({});
       act(() => store.resetColumns("B"));
     }
+  });
+
+  it("a drag the grip cannot tell has moved tables ends on its first table, under that table's limits", () => {
+    store.commitWidth("A", "spend", 120);
+    render(<Moving table="A" minWidth={80} inline />);
+    const grip = $(".lu-grip");
+    dragTo180();
+    expect(store.getSnapshot("A").widths).toEqual({ spend: 180 });
+    const untouched = store.getSnapshot("B");
+    render(<Moving table="B" minWidth={200} inline />);
+    expect($(".lu-grip")).toBe(grip);
+    expect(active()).toBe(true);
+    pointer("pointerup", 560);
+    // Under B's least width of 200, 180 would have cleared A's column.
+    expect(store.getSnapshot("A")).toMatchObject({ persistedWidths: { spend: 180 }, activeResizeCol: null });
+    expect(store.getSnapshot("B")).toEqual(untouched);
+    expect(untouched).toMatchObject({ widths: {}, persistedWidths: {}, activeResizeCol: null });
   });
 
   it("the same table under another storage key is another table", () => {
