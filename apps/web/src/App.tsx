@@ -1,5 +1,5 @@
-import { LookMenu, Segmented } from "@n-uf/ledger-ui/controls";
-import { type LookProfileId, useLook } from "@n-uf/ledger-ui/foundations";
+import { Segmented, Select } from "@n-uf/ledger-ui/controls";
+import { type LookId, type LookProfileId, useLook } from "@n-uf/ledger-ui/foundations";
 import { type MouseEvent, type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import {
   explorationPath,
@@ -12,8 +12,66 @@ import {
   libraryRouteOf,
 } from "./catalogue.ts";
 import { lookStore, navigate, setProfile, usePath } from "./lab.ts";
+import { LibrarySearch } from "./Search.tsx";
 import { EXPLORATION_SPECIMENS, SPECIMENS } from "./specimens/index.ts";
 import { PropTable } from "./ui.tsx";
+
+/**
+ * One click between Light and Dim. Both icons are always drawn, stacked, and cross-fade, so the button never changes
+ * size; its name says what a click does.
+ */
+function ThemeToggle(): ReactElement {
+  const { theme, setTheme } = useLook(lookStore);
+  const dim = theme === "dark";
+  const label = dim ? "Switch to Light" : "Switch to Dim";
+  return (
+    <button
+      type="button"
+      className="lu-btn lab-theme-btn"
+      aria-pressed={dim}
+      aria-label={label}
+      title={label}
+      data-theme-state={dim ? "dark" : "light"}
+      onClick={() => setTheme(dim ? "light" : "dark")}
+    >
+      <svg className="lab-theme-icon" data-icon="moon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <path
+          d="M13.25 9.6A5.5 5.5 0 0 1 6.4 2.75a5.5 5.5 0 1 0 6.85 6.85Z"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <svg className="lab-theme-icon" data-icon="sun" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <circle cx="8" cy="8" r="2.9" fill="none" stroke="currentColor" strokeWidth="1.4" />
+        <path
+          d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.13 1.13M11.47 11.47l1.13 1.13M3.4 12.6l1.13-1.13M11.47 4.53l1.13-1.13"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+      </svg>
+    </button>
+  );
+}
+
+/** The look, straight from the top bar: two clicks, and a reserved width so no look moves its neighbours. */
+function LookSelect(): ReactElement {
+  const { look, setLook, looks } = useLook(lookStore);
+  return (
+    <Select<LookId>
+      aria-label="Look"
+      size="sm"
+      stableWidth
+      align="right"
+      className="lab-look-select"
+      value={look}
+      options={looks.map((meta) => ({ value: meta.id, label: meta.label }))}
+      onChange={setLook}
+    />
+  );
+}
 
 function Link(props: { href: string; className?: string; children: ReactNode; current?: boolean }): ReactElement {
   const onClick = (event: MouseEvent<HTMLAnchorElement>): void => {
@@ -315,6 +373,7 @@ export function App(): ReactElement {
           <span className="lab-brand-name">ledger-ui</span>
           <span className="lu-chip lab-brand-chip">Library</span>
         </Link>
+        <LibrarySearch />
         <span className="lab-top-spacer" />
         <Segmented<LookProfileId>
           aria-label="Look profile"
@@ -327,7 +386,8 @@ export function App(): ReactElement {
           ]}
           onChange={setProfile}
         />
-        <LookMenu store={lookStore} className="lab-look" />
+        <LookSelect />
+        <ThemeToggle />
       </header>
       <div className="lu-shell-body lab-body">
         <div id="lab-nav" className="lab-nav-wrap">

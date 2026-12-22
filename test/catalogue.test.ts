@@ -8,6 +8,9 @@ import {
   libraryPath,
   libraryPaths,
   libraryRouteOf,
+  librarySearchEntries,
+  QUICK_JUMP_IDS,
+  searchLibrary,
 } from "../apps/web/src/catalogue.ts";
 import { EXPLORATION_SPECIMENS, SPECIMENS } from "../apps/web/src/specimens/index.ts";
 
@@ -99,5 +102,39 @@ describe("library catalogue", () => {
       expect(libraryRouteOf(path).kind, path).toBe("missing");
     }
     expect(libraryPaths()).toHaveLength(12 + 3);
+  });
+});
+
+describe("library search", () => {
+  const entries = librarySearchEntries();
+
+  it("indexes the overview, every layer, group, part and exploration, each with a page that exists", () => {
+    const kinds = (kind: string) => entries.filter((entry) => entry.kind === kind).length;
+    const groups = new Set(LIBRARY_LAYERS.flatMap((l) => l.parts.map((p) => `${l.id}/${p.group}`)));
+    expect(kinds("page")).toBe(1);
+    expect(kinds("layer")).toBe(LIBRARY_LAYERS.length);
+    expect(kinds("group")).toBe(groups.size);
+    expect(kinds("part")).toBe(LIBRARY_LAYERS.flatMap((l) => l.parts).length);
+    expect(kinds("exploration")).toBe(LIBRARY_EXPLORATIONS.length);
+    expect(new Set(entries.map((e) => e.id)).size).toBe(entries.length);
+    for (const entry of entries) expect(libraryRouteOf(entry.href).kind, entry.href).not.toBe("missing");
+  });
+
+  it("offers the quick jumps for an empty query", () => {
+    const quick = searchLibrary(entries, "   ");
+    expect(quick.length).toBeGreaterThanOrEqual(5);
+    expect(quick.every((entry) => QUICK_JUMP_IDS.includes(entry.id))).toBe(true);
+    expect(quick[0]?.title).toBe("Overview");
+  });
+
+  it("ranks a title match first and needs every word", () => {
+    expect(searchLibrary(entries, "date")[0]?.title).toBe("Date input");
+    expect(searchLibrary(entries, "Month inp")[0]?.title).toBe("Month input");
+    expect(searchLibrary(entries, "choice").map((e) => e.title)).toEqual(
+      expect.arrayContaining(["Choice", "Checkbox", "Segmented", "Select"]),
+    );
+    expect(searchLibrary(entries, "select nothing-like-this")).toEqual([]);
+    expect(searchLibrary(entries, "zzz")).toEqual([]);
+    expect(searchLibrary(entries, "toolbar")[0]?.kind).toBe("exploration");
   });
 });

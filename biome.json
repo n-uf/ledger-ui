@@ -11,6 +11,7 @@
       "test/**/*.ts",
       "*.ts",
       "!!**/dist",
+      "!!**/dist-qa",
       "!!**/node_modules"
     ]
   },

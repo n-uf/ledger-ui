@@ -294,6 +294,145 @@ export function libraryRouteOf(pathname: string): LibraryRoute {
   return part && parts.length === 3 ? { kind: "part", layer, part } : { kind: "missing", path: pathname };
 }
 
+// ---------- search ----------
+
+export type LibrarySearchKind = "page" | "layer" | "group" | "part" | "exploration";
+
+/** One thing the search finds: a page, a layer, a group (opens its first part), a part or an exploration. */
+export interface LibrarySearchEntry {
+  readonly id: string;
+  readonly kind: LibrarySearchKind;
+  readonly title: string;
+  /** Where it sits, e.g. "Controls · Choice". */
+  readonly context: string;
+  /** One line under the title. */
+  readonly lede: string;
+  readonly href: string;
+}
+
+/** Every entry, in catalogue order. */
+export function librarySearchEntries(): readonly LibrarySearchEntry[] {
+  const entries: LibrarySearchEntry[] = [
+    {
+      id: "page:overview",
+      kind: "page",
+      title: "Overview",
+      context: "Library",
+      lede: "Every layer, part and exploration.",
+      href: "/library",
+    },
+  ];
+  for (const layer of LIBRARY_LAYERS) {
+    entries.push({
+      id: `layer:${layer.id}`,
+      kind: "layer",
+      title: layer.title,
+      context: "Layer",
+      lede: layer.lede,
+      href: libraryPath(layer.id),
+    });
+    const groups = new Map<string, LibraryPart[]>();
+    for (const part of layer.parts) {
+      if (part.group) groups.set(part.group, [...(groups.get(part.group) ?? []), part]);
+    }
+    for (const [group, parts] of groups) {
+      entries.push({
+        id: `group:${layer.id}/${group}`,
+        kind: "group",
+        title: group,
+        context: layer.title,
+        lede: parts.map((part) => part.title).join(", "),
+        href: libraryPath(layer.id, parts[0]!.id),
+      });
+    }
+    for (const part of layer.parts) {
+      entries.push({
+        id: `part:${layer.id}/${part.id}`,
+        kind: "part",
+        title: part.title,
+        context: part.group ? `${layer.title} · ${part.group}` : layer.title,
+        lede: part.lede,
+        href: libraryPath(layer.id, part.id),
+      });
+    }
+  }
+  for (const entry of LIBRARY_EXPLORATIONS) {
+    entries.push({
+      id: `exploration:${entry.id}`,
+      kind: "exploration",
+      title: entry.title,
+      context: "Explorations",
+      lede: entry.lede,
+      href: explorationPath(entry.id),
+    });
+  }
+  return entries;
+}
+
+/** What an empty query offers: the pages people jump to most. */
+export const QUICK_JUMP_IDS: readonly string[] = [
+  "page:overview",
+  "part:foundations/tokens-matrix",
+  "part:controls/select",
+  "part:controls/date-input",
+  "part:controls/look-menu",
+  "exploration:charts",
+  "exploration:tiling-dashboard",
+];
+
+const KIND_RANK: Readonly<Record<LibrarySearchKind, number>> = {
+  part: 4,
+  exploration: 4,
+  page: 3,
+  group: 2,
+  layer: 1,
+};
+
+/**
+ * The entries a query finds, best first. Every word of the query must appear in the title, the context or the lede;
+ * a match in the title ranks above one in the context, and that above one in the lede. An empty query gives the quick
+ * jumps.
+ */
+export function searchLibrary(
+  entries: readonly LibrarySearchEntry[],
+  query: string,
+  limit = 12,
+): readonly LibrarySearchEntry[] {
+  const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) {
+    return QUICK_JUMP_IDS.map((id) => entries.find((entry) => entry.id === id)).filter(
+      (entry): entry is LibrarySearchEntry => entry !== undefined,
+    );
+  }
+  const phrase = words.join(" ");
+  const scored: { entry: LibrarySearchEntry; score: number; index: number }[] = [];
+  entries.forEach((entry, index) => {
+    const title = entry.title.toLocaleLowerCase();
+    const context = entry.context.toLocaleLowerCase();
+    const lede = entry.lede.toLocaleLowerCase();
+    let score = 0;
+    for (const word of words) {
+      if (title.startsWith(word)) score += 40;
+      else if (new RegExp(`\\b${escapeRegExp(word)}`).test(title)) score += 30;
+      else if (title.includes(word)) score += 20;
+      else if (context.includes(word)) score += 10;
+      else if (lede.includes(word)) score += 4;
+      else return;
+    }
+    if (title === phrase) score += 100;
+    else if (title.startsWith(phrase)) score += 50;
+    scored.push({ entry, score: score * 10 + KIND_RANK[entry.kind], index });
+  });
+  return scored
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .slice(0, limit)
+    .map((item) => item.entry);
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 /** Every page the showcase has, for checks: parts, then explorations. */
 export function libraryPaths(): readonly string[] {
   return [

@@ -400,7 +400,7 @@ export function LookMenuSpecimen(): ReactElement {
   const [theme, setTheme] = useState<ThemeId>("dark");
   return (
     <Specimen>
-      <div className="lab-demo-grid">
+      <div className="lab-demo-grid" data-specimen="look-menu">
         <div className="lab-demo">
           <span className="lu-lbl">Bound to the page's store</span>
           <div className="lab-row">

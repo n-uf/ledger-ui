@@ -7,8 +7,9 @@
 //   node scripts/qa.mjs --smoke    one state per profile, screenshots at every viewport
 //   node scripts/qa.mjs --shots    screenshots only
 //
-// It builds the showcase and serves it with `vite preview` on port 5446 (QA_PORT to change; never 5445, the
-// operator's dev server). Screenshots go to /tmp/ledger-ui-qa/ (QA_OUT to change).
+// It builds the showcase into apps/web/dist-qa (not dist, so `pnpm build` can run beside it) and serves it with
+// `vite preview` on port 5446 (QA_PORT to change; never 5445, the operator's dev server). Screenshots go to
+// /tmp/ledger-ui-qa/ (QA_OUT to change).
 //
 // Browser: playwright-core from PLAYWRIGHT_CORE_PATH (its index.js or package directory), else from this repository's
 // node_modules. Chromium from CHROMIUM_PATH, else the one playwright-core expects in its cache.
@@ -98,14 +99,17 @@ async function launch(pw) {
   }
 }
 
+// Its own output folder, so a `pnpm build` running beside it never writes under the server.
+const QA_DIST = "dist-qa";
+
 async function startPreview() {
-  execFileSync(join(webDir, "node_modules/.bin/vite"), ["build", "--logLevel", "error"], {
+  execFileSync(join(webDir, "node_modules/.bin/vite"), ["build", "--logLevel", "error", "--outDir", QA_DIST], {
     cwd: webDir,
     stdio: "inherit",
   });
   const server = spawn(
     join(webDir, "node_modules/.bin/vite"),
-    ["preview", "--host", "127.0.0.1", "--port", String(PORT), "--strictPort"],
+    ["preview", "--host", "127.0.0.1", "--port", String(PORT), "--strictPort", "--outDir", QA_DIST],
     { cwd: webDir, stdio: ["ignore", "pipe", "pipe"] },
   );
   let log = "";
@@ -313,15 +317,18 @@ async function checkToggleWidths(page, label) {
   }
 }
 
-// The showcase's top bar: across all 5 looks × 2 profiles (and both themes) its toggle and look button never move or
-// resize, and clicking Compact | Expressive does not either.
+// The showcase's top bar: across all 5 looks × 2 profiles × 2 themes its search trigger, profile switch, Look select
+// and theme toggle never move or resize, and neither does clicking any of them.
+const TOP_BAR =
+  ".lab-top .lab-search-btn, .lab-top .lab-profile-switch, .lab-top .lab-look-select, .lab-top .lab-theme-btn";
+
 async function checkTopBarStability(page, viewportLabel) {
-  const sel = ".lab-top .lab-profile-switch, .lab-top .lu-look-btn";
+  const sel = TOP_BAR;
   await go(page, "/library/controls/segmented");
   await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
   await page.waitForTimeout(260);
   const base = await page.evaluate((s) => window.__qa.rects(s), sel);
-  check(base.length === 2, `top bar toggles present ${viewportLabel}`, String(base.length));
+  check(base.length === 4, `top bar controls present ${viewportLabel}`, String(base.length));
   let worst = 0;
   let worstAt = "";
   for (const theme of THEMES)
@@ -349,6 +356,97 @@ async function checkTopBarStability(page, viewportLabel) {
     const now = await page.evaluate((s) => window.__qa.rects(s), sel);
     check(worstDelta(base, now) <= SHIFT_LIMIT, `top bar stable after clicking ${name} ${viewportLabel}`);
   }
+  // The theme toggle: one click each way, its name and pressed state following.
+  const toggle = page.locator(".lab-top .lab-theme-btn");
+  for (const expected of ["dark", "light"]) {
+    await toggle.click();
+    await page.waitForTimeout(260);
+    const state = await page.evaluate(() => ({
+      theme: window.__LEDGER_LAB__.getState().theme,
+      pressed: document.querySelector(".lab-top .lab-theme-btn").getAttribute("aria-pressed"),
+      label: document.querySelector(".lab-top .lab-theme-btn").getAttribute("aria-label"),
+    }));
+    check(
+      state.theme === expected &&
+        state.pressed === String(expected === "dark") &&
+        state.label === (expected === "dark" ? "Switch to Light" : "Switch to Dim"),
+      `theme toggle: one click to ${expected} ${viewportLabel}`,
+      JSON.stringify(state),
+    );
+    const now = await page.evaluate((s) => window.__qa.rects(s), sel);
+    check(worstDelta(base, now) <= SHIFT_LIMIT, `top bar stable after toggling to ${expected} ${viewportLabel}`);
+  }
+  // The Look select: two clicks per look, every look, ending on the first.
+  const lookSelect = page.locator(".lab-top .lab-look-select");
+  let worstLook = 0;
+  for (const label of ["Black ink", "Soft air", "Ice", "Cool hairline", "Warm paper"]) {
+    await lookSelect.click();
+    await page.waitForTimeout(80);
+    await page.getByRole("option", { name: label, exact: true }).click();
+    await page.waitForTimeout(260);
+    worstLook = Math.max(worstLook, worstDelta(base, await page.evaluate((s) => window.__qa.rects(s), sel)));
+  }
+  check(
+    (await page.evaluate(() => window.__LEDGER_LAB__.getState().look)) === "s2-paper",
+    `look select picks in two clicks ${viewportLabel}`,
+  );
+  check(worstLook <= SHIFT_LIMIT, `top bar stable choosing every look ${viewportLabel}`, `${worstLook.toFixed(2)}px`);
+}
+
+// ⌘K / Ctrl+K and / open the search; typing filters live; arrows move; Enter goes there and closes; Escape closes and
+// gives focus back.
+async function checkSearch(page, label) {
+  await go(page, "/library/controls/segmented");
+  const dialog = page.locator('.lab-search-pop[role="dialog"]');
+  await page.locator(".lab-main h1").click();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.waitForTimeout(220);
+  check(
+    (await dialog.count()) === 1 &&
+      (await page.evaluate(() => document.activeElement?.classList.contains("lab-search-input"))),
+    `search opens on Ctrl/⌘K with focus in the field ${label}`,
+  );
+  const quick = await page.locator(".lab-search-opt").count();
+  check(quick >= 5, `search offers quick jumps when empty ${label}`, String(quick));
+  await page.keyboard.type("date");
+  await page.waitForTimeout(60);
+  const titles = await page.locator(".lab-search-opt-title").allTextContents();
+  check(titles[0] === "Date input", `search filters live ${label}`, titles.slice(0, 3).join(" | "));
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowUp");
+  const active = await page.locator(".lab-search-opt[data-active] .lab-search-opt-title").textContent();
+  check(active === "Date input", `search arrows move the highlight ${label}`, String(active));
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(260);
+  check(
+    (await page.evaluate(() => window.__LEDGER_LAB__.getState().path)) === "/library/controls/date-input" &&
+      (await dialog.count()) === 0,
+    `search Enter navigates and closes ${label}`,
+  );
+  // "/" outside a field opens it; Escape closes it and gives focus back to the trigger it was opened from.
+  await page.locator(".lab-top .lab-search-btn").focus();
+  await page.keyboard.press("/");
+  await page.waitForTimeout(220);
+  check((await dialog.count()) === 1, `search opens on / ${label}`);
+  await page.keyboard.type("toolbar");
+  await page.waitForTimeout(60);
+  const found = await page.locator(".lab-search-opt-title").allTextContents();
+  check(found.includes("Toolbar stability"), `search finds an exploration ${label}`, found.join(" | "));
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(260);
+  check(
+    (await dialog.count()) === 0 &&
+      (await page.evaluate(() => document.activeElement?.classList.contains("lab-search-btn"))),
+    `search Escape closes and returns focus ${label}`,
+  );
+  // "/" typed into a text field stays a character.
+  await go(page, "/library/controls/date-input");
+  const field = page.locator('[data-specimen="date-input"] .lu-date-input').first();
+  await field.click();
+  await page.keyboard.press("/");
+  await page.waitForTimeout(120);
+  check((await dialog.count()) === 0, `/ in a text field does not open search ${label}`);
+  await page.keyboard.press("Escape");
 }
 
 async function checkStability(page, label) {
@@ -620,6 +718,8 @@ async function checkZeroScroll(page, label) {
   check(s.mainX <= 1, `no horizontal overflow ${label}`, JSON.stringify(s));
 }
 
+const DARK_SHOTS = ["home", "tokens-matrix", "select-open", "look-menu-open", "search-open"];
+
 async function screenshots(browser, base, errors) {
   mkdirSync(OUT, { recursive: true });
   const shots = [];
@@ -629,7 +729,8 @@ async function screenshots(browser, base, errors) {
     { name: "look-profiles", path: "/library/foundations/look-profiles", state: { look: "s2-air" } },
     { name: "select-open", path: "/library/controls/select", open: '[data-specimen="select"] .lu-sel' },
     { name: "date-open", path: "/library/controls/date-input", open: '[data-specimen="date-input"] .lu-date-btn' },
-    { name: "look-menu-open", path: "/library/controls/look-menu", open: ".lab-top .lu-look-btn" },
+    { name: "look-menu-open", path: "/library/controls/look-menu", open: '[data-specimen="look-menu"] .lu-look-btn' },
+    { name: "search-open", path: "/library/controls/select", open: ".lab-top .lab-search-btn", type: "se" },
     { name: "toolbar", path: "/library/explorations/toolbar-stability" },
   ];
   for (const vp of VIEWPORTS) {
@@ -638,8 +739,7 @@ async function screenshots(browser, base, errors) {
     await page.addInitScript(PAGE_HELPERS);
     for (const theme of ["light", "dark"]) {
       for (const spec of pages) {
-        if (theme === "dark" && !["home", "tokens-matrix", "select-open", "look-menu-open"].includes(spec.name))
-          continue;
+        if (theme === "dark" && !DARK_SHOTS.includes(spec.name)) continue;
         await page.goto(`${base}${spec.path}`);
         await page.evaluate(() => window.__LEDGER_LAB__.resetKnobs());
         await setState(page, { look: "s2-paper", profile: "compact", ...spec.state, theme });
@@ -648,6 +748,10 @@ async function screenshots(browser, base, errors) {
         if (spec.open) {
           await page.locator(spec.open).first().click();
           await page.waitForTimeout(260);
+          if (spec.type) {
+            await page.keyboard.type(spec.type);
+            await page.waitForTimeout(120);
+          }
         }
         const file = join(OUT, `${vp.name}-${spec.name}-${theme}.png`);
         await page.screenshot({ path: file });
@@ -733,6 +837,10 @@ try {
     await setState(page, { look: "s2-air", theme: "dark", profile: "expressive" });
     await checkFirstOpenFocus(page, "dark");
     await checkDarkCheckbox(page);
+    await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
+    await checkSearch(page, "light");
+    await setState(page, { look: "s2-ice", theme: "dark", profile: "expressive" });
+    await checkSearch(page, "dark");
     await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
     await checkPopups(page, browser, base);
 
