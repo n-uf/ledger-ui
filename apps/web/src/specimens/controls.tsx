@@ -1,0 +1,415 @@
+import {
+  Checkbox,
+  DateInput,
+  LookMenu,
+  MonthInput,
+  type PopupAlign,
+  Segmented,
+  Select,
+  type SelectOption,
+  usePopup,
+} from "@n-uf/ledger-ui/controls";
+import { type LookId, type ThemeId, useLook } from "@n-uf/ledger-ui/foundations";
+import { type ReactElement, type ReactNode, useRef, useState } from "react";
+import { lookStore, useKnobs } from "../lab.ts";
+import { Readout, Scope, Specimen, type StateKnobs, StateKnobBar } from "../ui.tsx";
+
+const TODAY = "2026-12-21";
+
+/** A plain menu on usePopup: the specimen of the engine itself. */
+function MenuButton(props: { label: string; align?: PopupAlign; children: ReactNode; testId: string }): ReactElement {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement | null>(null);
+  const popupEl = useRef<HTMLDivElement | null>(null);
+  const popup = usePopup({
+    open,
+    onClose: () => setOpen(false),
+    anchorRef: anchor,
+    popupRef: popupEl,
+    align: props.align ?? "left",
+    minWidth: 180,
+  });
+  return (
+    <>
+      <button
+        ref={anchor}
+        type="button"
+        className="lu-btn"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        data-testid={props.testId}
+        onClick={() => setOpen(!open)}
+      >
+        {props.label}
+      </button>
+      {popup.portal(
+        <div
+          ref={popupEl}
+          role="dialog"
+          aria-label={props.label}
+          className="lu-pop lab-menu"
+          data-state={popup.state}
+          data-side={popup.side}
+          data-testid={`${props.testId}-popup`}
+          aria-hidden={popup.state === "closing" || undefined}
+          style={popup.style}
+        >
+          {props.children}
+        </div>,
+      )}
+    </>
+  );
+}
+
+const REGIONS: readonly SelectOption[] = [
+  { value: "eu", label: "Europe" },
+  { value: "us", label: "United States" },
+  { value: "ap", label: "Asia Pacific" },
+];
+
+export function PopupSpecimen(): ReactElement {
+  const { theme, look, profile } = useLook(lookStore);
+  const [region, setRegion] = useState("eu");
+  const [scoped, setScoped] = useState("us");
+  const [knobs, setKnobs] = useKnobs("popup", { align: "left" as PopupAlign });
+  const other: ThemeId = theme === "dark" ? "light" : "dark";
+  return (
+    <Specimen
+      knobs={
+        <span className="lab-knob">
+          <span className="lu-lbl" id="popup-align">
+            Align
+          </span>
+          <Segmented<PopupAlign>
+            aria-labelledby="popup-align"
+            size="sm"
+            value={knobs.align}
+            options={[
+              { value: "left", label: "Left" },
+              { value: "right", label: "Right" },
+            ]}
+            onChange={(align) => setKnobs({ align })}
+          />
+        </span>
+      }
+    >
+      <div className="lab-demo-grid">
+        <div className="lab-demo">
+          <span className="lu-lbl">Nested tree</span>
+          <MenuButton label="Open menu" align={knobs.align} testId="popup-root">
+            <p className="lab-menu-text">Level 1. Escape closes only the deepest open popup.</p>
+            <MenuButton label="Open submenu" align={knobs.align} testId="popup-child">
+              <p className="lab-menu-text">Level 2, stacked one above its parent.</p>
+              <Select aria-label="Region" size="sm" value={region} options={REGIONS} onChange={setRegion} />
+            </MenuButton>
+          </MenuButton>
+        </div>
+        <div className="lab-demo">
+          <span className="lu-lbl">Scope mirroring</span>
+          <Scope look={look} theme={other} profile={profile} className="lab-scope-demo">
+            <span className="lab-muted">A {other === "dark" ? "Dim" : "Light"} scope; its popup keeps the scope.</span>
+            <Select aria-label="Scoped region" value={scoped} options={REGIONS} onChange={setScoped} />
+          </Scope>
+        </div>
+        <div className="lab-demo lab-demo-edge">
+          <span className="lu-lbl">Viewport clamp</span>
+          <MenuButton label="Near the edge" align="right" testId="popup-edge">
+            <p className="lab-menu-text">Slid and cut to stay 8px inside the viewport, flipped above when below is short.</p>
+          </MenuButton>
+        </div>
+      </div>
+    </Specimen>
+  );
+}
+
+export function CheckboxSpecimen(): ReactElement {
+  const [knobs, setKnobs] = useKnobs("checkbox", { indeterminate: false } as StateKnobs & { indeterminate: boolean });
+  const [a, setA] = useState(true);
+  const [b, setB] = useState(false);
+  const [rows, setRows] = useState([true, false, true]);
+  const all = rows.every(Boolean);
+  const some = rows.some(Boolean);
+  return (
+    <Specimen
+      knobs={
+        <StateKnobBar value={knobs} onChange={setKnobs}>
+          <Checkbox
+            label="Indeterminate"
+            checked={knobs.indeterminate}
+            onChange={(indeterminate) => setKnobs({ indeterminate })}
+          />
+        </StateKnobBar>
+      }
+    >
+      <div className="lab-stack" data-specimen="checkbox">
+        <Checkbox
+          label="Include fixed fees"
+          checked={a}
+          indeterminate={knobs.indeterminate}
+          onChange={setA}
+          disabled={knobs.disabled}
+          dirty={knobs.dirty}
+          invalid={knobs.invalid}
+        />
+        <Checkbox
+          label="Show estimates"
+          checked={b}
+          onChange={setB}
+          disabled={knobs.disabled}
+          dirty={knobs.dirty}
+          invalid={knobs.invalid}
+        />
+        <div className="lab-group">
+          <Checkbox
+            label="All vendors"
+            checked={all}
+            indeterminate={some && !all}
+            onChange={(on) => setRows(rows.map(() => on))}
+            disabled={knobs.disabled}
+          />
+          {["GitHub", "Blacksmith", "Boat"].map((name, i) => (
+            <Checkbox
+              key={name}
+              label={name}
+              checked={rows[i] ?? false}
+              onChange={(on) => setRows(rows.map((v, j) => (j === i ? on : v)))}
+              disabled={knobs.disabled}
+            />
+          ))}
+        </div>
+      </div>
+    </Specimen>
+  );
+}
+
+type Period = "day" | "week" | "month" | "quarter" | "year";
+
+export function SegmentedSpecimen(): ReactElement {
+  const [knobs, setKnobs] = useKnobs("segmented", { disableWeek: false } as StateKnobs & { disableWeek: boolean });
+  const [period, setPeriod] = useState<Period>("month");
+  const [view, setView] = useState("table");
+  return (
+    <Specimen
+      knobs={
+        <StateKnobBar value={knobs} onChange={setKnobs} size>
+          <Checkbox
+            label="Disable Week"
+            checked={knobs.disableWeek}
+            onChange={(disableWeek) => setKnobs({ disableWeek })}
+          />
+        </StateKnobBar>
+      }
+    >
+      <div className="lab-stack" data-specimen="segmented">
+        <div className="lab-row">
+          <Segmented<Period>
+            aria-label="Period"
+            value={period}
+            onChange={setPeriod}
+            size={knobs.size}
+            disabled={knobs.disabled}
+            dirty={knobs.dirty}
+            invalid={knobs.invalid}
+            options={[
+              { value: "day", label: "Day" },
+              { value: "week", label: "Week", disabled: knobs.disableWeek },
+              { value: "month", label: "Month" },
+              { value: "quarter", label: "Quarter" },
+              { value: "year", label: "Year" },
+            ]}
+          />
+          <span className="lab-sibling" data-sibling="">
+            Sibling
+          </span>
+        </div>
+        <div className="lab-row">
+          <Segmented
+            aria-label="View"
+            value={view}
+            onChange={setView}
+            size={knobs.size}
+            disabled={knobs.disabled}
+            options={[
+              { value: "table", label: "Table" },
+              { value: "chart", label: "Chart" },
+            ]}
+          />
+          <Readout label="Value">{period}</Readout>
+        </div>
+      </div>
+    </Specimen>
+  );
+}
+
+const VENDORS: readonly SelectOption[] = [
+  { value: "github", label: "GitHub", note: "Actions" },
+  { value: "blacksmith", label: "Blacksmith", note: "2cpu" },
+  { value: "boat", label: "Boat", note: "Runners" },
+  { value: "local", label: "Local" },
+  { value: "aws", label: "Amazon Web Services", note: "retired", disabled: true },
+  { value: "ice", label: "Ice" },
+];
+
+const MANY: readonly SelectOption[] = Array.from({ length: 60 }, (_, i) => ({
+  value: `p${i + 1}`,
+  label: `Project ${String(i + 1).padStart(2, "0")}${i % 7 === 0 ? " (archived)" : ""}`,
+  disabled: i % 13 === 12,
+}));
+
+export function SelectSpecimen(): ReactElement {
+  const [knobs, setKnobs] = useKnobs("select", { stableWidth: true, right: false } as StateKnobs & {
+    stableWidth: boolean;
+    right: boolean;
+  });
+  const [vendor, setVendor] = useState("ice");
+  const [project, setProject] = useState("");
+  return (
+    <Specimen
+      knobs={
+        <StateKnobBar value={knobs} onChange={setKnobs} size>
+          <Checkbox
+            label="Stable width"
+            checked={knobs.stableWidth}
+            onChange={(stableWidth) => setKnobs({ stableWidth })}
+          />
+          <Checkbox label="Align right" checked={knobs.right} onChange={(right) => setKnobs({ right })} />
+        </StateKnobBar>
+      }
+    >
+      <div className="lab-stack" data-specimen="select">
+        <div className="lab-row">
+          <Select
+            aria-label="Vendor"
+            value={vendor}
+            options={VENDORS}
+            onChange={setVendor}
+            size={knobs.size}
+            stableWidth={knobs.stableWidth}
+            align={knobs.right ? "right" : "left"}
+            disabled={knobs.disabled}
+            dirty={knobs.dirty}
+            invalid={knobs.invalid}
+          />
+          <span className="lab-sibling" data-sibling="">
+            Sibling
+          </span>
+        </div>
+        <div className="lab-row">
+          <Select
+            aria-label="Project"
+            placeholder="Any project"
+            value={project}
+            options={MANY}
+            onChange={setProject}
+            size={knobs.size}
+            disabled={knobs.disabled}
+          />
+          <span className="lab-muted">60 options: typeahead, no width reserve by default.</span>
+        </div>
+      </div>
+    </Specimen>
+  );
+}
+
+export function DateInputSpecimen(): ReactElement {
+  const [knobs, setKnobs] = useKnobs("date-input", { readOnly: false, allowClear: true } as StateKnobs & {
+    readOnly: boolean;
+    allowClear: boolean;
+  });
+  const [value, setValue] = useState("2026-12-21");
+  return (
+    <Specimen
+      knobs={
+        <StateKnobBar value={knobs} onChange={setKnobs} size>
+          <Checkbox label="Read only" checked={knobs.readOnly} onChange={(readOnly) => setKnobs({ readOnly })} />
+          <Checkbox label="Allow clear" checked={knobs.allowClear} onChange={(allowClear) => setKnobs({ allowClear })} />
+        </StateKnobBar>
+      }
+    >
+      <div className="lab-stack" data-specimen="date-input">
+        <div className="lab-row">
+          <DateInput
+            aria-label="Billing day"
+            value={value}
+            onChange={setValue}
+            today={TODAY}
+            size={knobs.size}
+            disabled={knobs.disabled}
+            readOnly={knobs.readOnly}
+            allowClear={knobs.allowClear}
+            dirty={knobs.dirty}
+            invalid={knobs.invalid}
+          />
+          <span className="lab-sibling" data-sibling="">
+            Sibling
+          </span>
+        </div>
+        <Readout label="Value">{value === "" ? "(empty)" : value}</Readout>
+      </div>
+    </Specimen>
+  );
+}
+
+export function MonthInputSpecimen(): ReactElement {
+  const [knobs, setKnobs] = useKnobs("month-input", { allowClear: true } as StateKnobs & { allowClear: boolean });
+  const [value, setValue] = useState("2026-12");
+  return (
+    <Specimen
+      knobs={
+        <StateKnobBar value={knobs} onChange={setKnobs} size>
+          <Checkbox label="Allow clear" checked={knobs.allowClear} onChange={(allowClear) => setKnobs({ allowClear })} />
+        </StateKnobBar>
+      }
+    >
+      <div className="lab-stack" data-specimen="month-input">
+        <div className="lab-row">
+          <MonthInput
+            aria-label="Statement month"
+            value={value}
+            onChange={setValue}
+            currentMonth={TODAY.slice(0, 7)}
+            size={knobs.size}
+            disabled={knobs.disabled}
+            allowClear={knobs.allowClear}
+            dirty={knobs.dirty}
+            invalid={knobs.invalid}
+          />
+          <span className="lab-sibling" data-sibling="">
+            Sibling
+          </span>
+        </div>
+        <Readout label="Value">{value === "" ? "(empty)" : value}</Readout>
+      </div>
+    </Specimen>
+  );
+}
+
+export function LookMenuSpecimen(): ReactElement {
+  const page = useLook(lookStore);
+  const [look, setLook] = useState<LookId>("s2-ice");
+  const [theme, setTheme] = useState<ThemeId>("dark");
+  return (
+    <Specimen>
+      <div className="lab-demo-grid">
+        <div className="lab-demo">
+          <span className="lu-lbl">Bound to the page's store</span>
+          <div className="lab-row">
+            <LookMenu store={lookStore} align="left" />
+            <Readout label="Page">
+              {page.look} · {page.theme}
+            </Readout>
+          </div>
+        </div>
+        <div className="lab-demo">
+          <span className="lu-lbl">Controlled, in a scope</span>
+          <Scope look={look} theme={theme} profile={page.profile} className="lab-scope-demo">
+            <LookMenu look={look} theme={theme} setLook={setLook} setTheme={setTheme} align="left" />
+            <Readout label="Scope">
+              {look} · {theme}
+            </Readout>
+          </Scope>
+        </div>
+      </div>
+    </Specimen>
+  );
+}

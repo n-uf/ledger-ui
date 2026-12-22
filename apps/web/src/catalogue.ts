@@ -1,0 +1,286 @@
+// The /library catalogue: five layers in a fixed order, each part one page with one live specimen, plus Explorations
+// (side-by-side audits that are not parts). The schema follows the kit catalogues (dynia): LibraryLayerId,
+// LibraryLayer, LibraryPart with a sentence-case title and an optional `group` whose parts stay contiguous.
+
+export type LibraryLayerId = "foundations" | "controls" | "chrome" | "blocks" | "patterns";
+
+export interface LibraryProp {
+  readonly name: string;
+  readonly values: string;
+  readonly default: string;
+  readonly does: string;
+}
+
+export interface LibraryPart {
+  readonly id: string;
+  readonly title: string;
+  /** A heading the nav shows above a run of parts; the parts of one group are contiguous. Not part of the URL. */
+  readonly group?: string;
+  readonly lede: string;
+  /** The import a consumer writes. */
+  readonly code?: string;
+  readonly props?: readonly LibraryProp[];
+}
+
+export interface LibraryLayer {
+  readonly id: LibraryLayerId;
+  readonly title: string;
+  readonly lede: string;
+  readonly parts: readonly LibraryPart[];
+}
+
+export interface LibraryExploration {
+  readonly id: string;
+  readonly title: string;
+  readonly lede: string;
+}
+
+const ARIA_PROPS: readonly LibraryProp[] = [
+  { name: "aria-label / aria-labelledby", values: "string", default: "—", does: "Names the control." },
+  { name: "aria-describedby", values: "string", default: "—", does: "Points at help or error text." },
+];
+
+const STATE_PROPS: readonly LibraryProp[] = [
+  { name: "disabled", values: "boolean", default: "false", does: "Dims the control and ignores input." },
+  { name: "dirty", values: "boolean", default: "false", does: "Marks an unsaved change with a corner dot." },
+  { name: "invalid", values: "boolean", default: "false", does: "Red border and aria-invalid; same border width." },
+];
+
+const SIZE_PROP: LibraryProp = {
+  name: "size",
+  values: '"md" | "sm"',
+  default: '"md"',
+  does: "Height from --lu-ctl-h or --lu-ctl-h-sm.",
+};
+
+const PORTAL_PROP: LibraryProp = {
+  name: "portalContainer",
+  values: "HTMLElement | (anchor) => HTMLElement | null",
+  default: "document.body",
+  does: "Where the popup mounts; scope attributes are mirrored either way.",
+};
+
+export const LIBRARY_LAYERS: readonly LibraryLayer[] = [
+  {
+    id: "foundations",
+    title: "Foundations",
+    lede: "Tokens, profiles, surfaces, type and marks: what every control and app surface is drawn with.",
+    parts: [
+      {
+        id: "tokens-matrix",
+        title: "Tokens matrix",
+        group: "Color",
+        lede: "Five looks × two themes, each a nested [data-ledger-scope] with its own computed colors and contrast readouts.",
+        code: 'import "@n-uf/ledger-ui/tokens.css";',
+      },
+      {
+        id: "look-profiles",
+        title: "Look profiles",
+        group: "Color",
+        lede: "Compact (one set of metrics for every look) beside expressive (fonts, radii and borders that follow the look).",
+        code: '<html data-look="s2-air" data-theme="light" data-look-profile="expressive">',
+      },
+      {
+        id: "surfaces-shell",
+        title: "Surfaces and shell",
+        group: "Surfaces",
+        lede: "Panels, chips and buttons, and the S42 shell: exactly the viewport tall, never scrolling, panes scroll inside.",
+        code: 'import "@n-uf/ledger-ui/surfaces.css";',
+      },
+      {
+        id: "typography",
+        title: "Typography",
+        group: "Surfaces",
+        lede: "Sans, display and mono faces, the size scale, labels and tabular figures.",
+      },
+      {
+        id: "vendor-marks",
+        title: "Vendor marks",
+        group: "Marks",
+        lede: "Raw 24×24 monochrome path data for compute vendors; the app chooses size, color and labels.",
+        code: 'import { VENDOR_SVG_PATHS } from "@n-uf/ledger-ui/foundations";',
+      },
+    ],
+  },
+  {
+    id: "controls",
+    title: "Controls",
+    lede: "Form controls with invariant geometry: no state moves a control or its neighbours by more than half a pixel.",
+    parts: [
+      {
+        id: "popup",
+        title: "Popup",
+        group: "Engine",
+        lede: "One popup tree for every control: portal with scope mirroring, viewport clamp, leaf-only Escape, outside press.",
+        code: 'import { usePopup } from "@n-uf/ledger-ui/controls";',
+        props: [
+          { name: "open / onClose", values: "boolean / () => void", default: "—", does: "Controlled presence." },
+          { name: "anchorRef / popupRef", values: "RefObject", default: "—", does: "What it hangs from; what moves." },
+          { name: "align", values: '"left" | "right"', default: '"left"', does: "Which anchor edge it lines up with." },
+          { name: "matchWidth / minWidth", values: "boolean / number", default: "false / —", does: "Width floor." },
+          { name: "closeOnTab", values: "boolean", default: "false", does: "Tab from inside closes it." },
+          { name: "focusReturnRef", values: "RefObject", default: "anchorRef", does: "Where Escape puts focus." },
+          PORTAL_PROP,
+        ],
+      },
+      {
+        id: "checkbox",
+        title: "Checkbox",
+        group: "Choice",
+        lede: "A native checkbox in a fixed 15×15 box with a 1.5px border in every state and a drawn-in tick.",
+        code: 'import { Checkbox } from "@n-uf/ledger-ui/controls";',
+        props: [
+          { name: "checked / onChange", values: "boolean / (checked) => void", default: "—", does: "Controlled value." },
+          { name: "indeterminate", values: "boolean", default: "false", does: "Shows a dash (aria-checked mixed)." },
+          { name: "label", values: "ReactNode", default: "—", does: "Text beside the box; clicking it toggles." },
+          ...STATE_PROPS,
+          ...ARIA_PROPS,
+        ],
+      },
+      {
+        id: "segmented",
+        title: "Segmented",
+        group: "Choice",
+        lede: "A radio group in one strip. The bold label sits over an invisible bold copy, so widths never change.",
+        code: 'import { Segmented } from "@n-uf/ledger-ui/controls";',
+        props: [
+          { name: "value / onChange", values: "T / (value: T) => void", default: "—", does: "Controlled value." },
+          { name: "options", values: "{ value, label, disabled?, title? }[]", default: "—", does: "The segments." },
+          SIZE_PROP,
+          ...STATE_PROPS,
+          ...ARIA_PROPS,
+        ],
+      },
+      {
+        id: "select",
+        title: "Select",
+        group: "Choice",
+        lede: "A trigger that keeps focus and a listbox popup: typeahead, disabled options, notes, a reserved width.",
+        code: 'import { Select } from "@n-uf/ledger-ui/controls";',
+        props: [
+          { name: "value / onChange", values: 'T | "" / (value: T) => void', default: "—", does: "Controlled value." },
+          { name: "options", values: "{ value, label, note?, disabled? }[]", default: "—", does: "The list." },
+          { name: "placeholder", values: "string", default: '"Select…"', does: "Shown while value is empty." },
+          {
+            name: "stableWidth",
+            values: "boolean",
+            default: "options ≤ 50",
+            does: "Reserves the widest label: changing value moves nothing.",
+          },
+          { name: "align", values: '"left" | "right"', default: '"left"', does: "Popup alignment." },
+          SIZE_PROP,
+          ...STATE_PROPS,
+          ...ARIA_PROPS,
+          PORTAL_PROP,
+        ],
+      },
+      {
+        id: "date-input",
+        title: "Date input",
+        group: "Dates",
+        lede: "Type YYYY-MM-DD or pick from a calendar with a fixed 42-cell grid and a Clear that never leaves its slot.",
+        code: 'import { DateInput } from "@n-uf/ledger-ui/controls";',
+        props: [
+          { name: "value / onChange", values: '"YYYY-MM-DD" | ""', default: "—", does: "Controlled value." },
+          { name: "today", values: '"YYYY-MM-DD"', default: "local today", does: "The day marked as today." },
+          { name: "allowClear", values: "boolean", default: "true", does: "Offers Clear, accepts empty." },
+          { name: "readOnly", values: "boolean", default: "false", does: "Shows, never changes." },
+          SIZE_PROP,
+          ...STATE_PROPS,
+          ...ARIA_PROPS,
+        ],
+      },
+      {
+        id: "month-input",
+        title: "Month input",
+        group: "Dates",
+        lede: "Type YYYY-MM or pick from a year of months; the same field, popup and keyboard rules as the date input.",
+        code: 'import { MonthInput } from "@n-uf/ledger-ui/controls";',
+        props: [
+          { name: "value / onChange", values: '"YYYY-MM" | ""', default: "—", does: "Controlled value." },
+          { name: "currentMonth", values: '"YYYY-MM"', default: "local month", does: "The month marked as current." },
+          { name: "allowClear", values: "boolean", default: "true", does: "Offers Clear, accepts empty." },
+          SIZE_PROP,
+          ...STATE_PROPS,
+          ...ARIA_PROPS,
+        ],
+      },
+      {
+        id: "look-menu",
+        title: "Look menu",
+        group: "Look",
+        lede: "The look and theme picker: a Select for the look nested in its own popup, and a Light | Dim switch.",
+        code: 'import { LookMenu } from "@n-uf/ledger-ui/controls";',
+        props: [
+          { name: "store", values: "LookStore", default: "the LookProvider's", does: "What it reads and changes." },
+          { name: "look / setLook", values: "LookId / (look) => void", default: "from store", does: "Or pass state." },
+          { name: "theme / setTheme", values: "ThemeId / (theme) => void", default: "from store", does: "Or pass state." },
+          { name: "lookLabels / themeLabels", values: "Partial<Record<…>>", default: "sentence case", does: "Labels." },
+          { name: "open / onOpenChange", values: "boolean / (open) => void", default: "own state", does: "Control it." },
+          { name: "align", values: '"left" | "right"', default: '"right"', does: "Popup alignment." },
+        ],
+      },
+    ],
+  },
+  { id: "chrome", title: "Chrome", lede: "App shell, top bar and pane chrome. Phase 2.", parts: [] },
+  { id: "blocks", title: "Blocks", lede: "Tables, meters and ledger rows. Phase 2.", parts: [] },
+  { id: "patterns", title: "Patterns", lede: "Whole screens composed from the layers below. Phase 3.", parts: [] },
+];
+
+export const LIBRARY_EXPLORATIONS: readonly LibraryExploration[] = [
+  {
+    id: "dark-red-contrast",
+    title: "Dark red contrast",
+    lede: "The unified dark red (#f39a95 on #48282a) against the earlier Spendboard pair (#f08f8a on #472b2d), on every dark look.",
+  },
+  {
+    id: "vendor-mark-silhouettes",
+    title: "Vendor mark silhouettes",
+    lede: "The chosen integer-grid marks beside Spendboard's paths, at 14, 16, 24 and 48 pixels.",
+  },
+  {
+    id: "toolbar-stability",
+    title: "Toolbar stability",
+    lede: "A dense ledger filter bar using every control, with a live readout of the largest box shift since load.",
+  },
+];
+
+export type LibraryRoute =
+  | { readonly kind: "home" }
+  | { readonly kind: "layer"; readonly layer: LibraryLayer }
+  | { readonly kind: "part"; readonly layer: LibraryLayer; readonly part: LibraryPart }
+  | { readonly kind: "exploration"; readonly exploration: LibraryExploration }
+  | { readonly kind: "missing"; readonly path: string };
+
+export function libraryPath(layer: LibraryLayerId, part?: string): string {
+  return part ? `/library/${layer}/${part}` : `/library/${layer}`;
+}
+
+export function explorationPath(id: string): string {
+  return `/library/explorations/${id}`;
+}
+
+/** The route for a pathname: `/` and `/library` are the index. */
+export function libraryRouteOf(pathname: string): LibraryRoute {
+  const parts = pathname.replace(/\/+$/, "").split("/").filter(Boolean);
+  if (parts.length === 0 || (parts.length === 1 && parts[0] === "library")) return { kind: "home" };
+  if (parts[0] !== "library") return { kind: "missing", path: pathname };
+  if (parts[1] === "explorations") {
+    if (parts.length === 2) return { kind: "home" };
+    const exploration = LIBRARY_EXPLORATIONS.find((entry) => entry.id === parts[2]);
+    return exploration && parts.length === 3 ? { kind: "exploration", exploration } : { kind: "missing", path: pathname };
+  }
+  const layer = LIBRARY_LAYERS.find((entry) => entry.id === parts[1]);
+  if (!layer) return { kind: "missing", path: pathname };
+  if (parts.length === 2) return { kind: "layer", layer };
+  const part = layer.parts.find((entry) => entry.id === parts[2]);
+  return part && parts.length === 3 ? { kind: "part", layer, part } : { kind: "missing", path: pathname };
+}
+
+/** Every page the showcase has, for checks: parts, then explorations. */
+export function libraryPaths(): readonly string[] {
+  return [
+    ...LIBRARY_LAYERS.flatMap((layer) => layer.parts.map((part) => libraryPath(layer.id, part.id))),
+    ...LIBRARY_EXPLORATIONS.map((entry) => explorationPath(entry.id)),
+  ];
+}

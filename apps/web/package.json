@@ -7,9 +7,12 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "preview": "vite preview",
     "types": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@n-uf/ledger-ui": "workspace:*",
+    "@n-uf/placement": ">=26.12.17",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

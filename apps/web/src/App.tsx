@@ -1,0 +1,350 @@
+import { LookMenu, Segmented } from "@n-uf/ledger-ui/controls";
+import { type LookProfileId, useLook } from "@n-uf/ledger-ui/foundations";
+import { type MouseEvent, type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  explorationPath,
+  LIBRARY_EXPLORATIONS,
+  LIBRARY_LAYERS,
+  type LibraryLayer,
+  type LibraryPart,
+  type LibraryRoute,
+  libraryPath,
+  libraryRouteOf,
+} from "./catalogue.ts";
+import { lookStore, navigate, setProfile, usePath } from "./lab.ts";
+import { EXPLORATION_SPECIMENS, SPECIMENS } from "./specimens/index.ts";
+import { PropTable } from "./ui.tsx";
+
+function Link(props: { href: string; className?: string; children: ReactNode; current?: boolean }): ReactElement {
+  const onClick = (event: MouseEvent<HTMLAnchorElement>): void => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
+    event.preventDefault();
+    navigate(props.href);
+  };
+  return (
+    <a
+      href={props.href}
+      className={props.className}
+      aria-current={props.current ? "page" : undefined}
+      onClick={onClick}
+    >
+      {props.children}
+    </a>
+  );
+}
+
+function groupRuns(parts: readonly LibraryPart[]): { group: string | undefined; parts: LibraryPart[] }[] {
+  const runs: { group: string | undefined; parts: LibraryPart[] }[] = [];
+  for (const part of parts) {
+    const last = runs[runs.length - 1];
+    if (last && last.group === part.group) last.parts.push(part);
+    else runs.push({ group: part.group, parts: [part] });
+  }
+  return runs;
+}
+
+function Nav(props: { path: string }): ReactElement {
+  return (
+    <nav className="lab-nav" aria-label="Library">
+      <Link href="/library" className="lab-nav-home" current={props.path === "/" || props.path === "/library"}>
+        Overview
+      </Link>
+      {LIBRARY_LAYERS.map((layer) => (
+        <div key={layer.id} className="lab-nav-layer">
+          <Link
+            href={libraryPath(layer.id)}
+            className="lab-nav-layer-title"
+            current={props.path === libraryPath(layer.id)}
+          >
+            {layer.title}
+            {layer.parts.length === 0 ? <span className="lab-nav-later">Later</span> : null}
+          </Link>
+          {groupRuns(layer.parts).map((run) => (
+            <div key={`${layer.id}/${run.group ?? ""}/${run.parts[0]?.id}`} className="lab-nav-run">
+              {run.group ? <span className="lab-nav-group">{run.group}</span> : null}
+              {run.parts.map((part) => {
+                const href = libraryPath(layer.id, part.id);
+                return (
+                  <Link key={part.id} href={href} className="lab-nav-item" current={props.path === href}>
+                    {part.title}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      ))}
+      <div className="lab-nav-layer">
+        <span className="lab-nav-layer-title lab-nav-static">Explorations</span>
+        <div className="lab-nav-run">
+          {LIBRARY_EXPLORATIONS.map((entry) => {
+            const href = explorationPath(entry.id);
+            return (
+              <Link key={entry.id} href={href} className="lab-nav-item" current={props.path === href}>
+                {entry.title}
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+    </nav>
+  );
+}
+
+function Crumbs(props: { items: readonly { label: string; href?: string }[] }): ReactElement {
+  return (
+    <div className="lab-crumbs">
+      {props.items.map((item, i) => (
+        <span key={item.label} className="lab-crumb">
+          {i > 0 ? <span className="lab-crumb-sep" aria-hidden="true">/</span> : null}
+          {item.href ? <Link href={item.href}>{item.label}</Link> : <span>{item.label}</span>}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function Home(): ReactElement {
+  return (
+    <article className="lab-page">
+      <header className="lab-page-head">
+        <span className="lu-lbl">@n-uf/ledger-ui</span>
+        <h1>Library</h1>
+        <p className="lab-lede">
+          Foundations and controls for dense ledger and console apps: five looks, Light and Dim, two profiles, and
+          controls that never move their neighbours. Every page below is live and follows the top bar.
+        </p>
+      </header>
+      <div className="lab-cards">
+        {LIBRARY_LAYERS.map((layer) => (
+          <section key={layer.id} className="lu-panel lab-card" data-layer={layer.id}>
+            <div className="lu-panel-head">
+              <Link href={libraryPath(layer.id)} className="lab-card-title">
+                {layer.title}
+              </Link>
+              <span className="lu-chip">{layer.parts.length || "Later"}</span>
+            </div>
+            <div className="lab-card-body">
+              <p className="lab-muted">{layer.lede}</p>
+              {layer.parts.length > 0 ? (
+                <div className="lab-card-links">
+                  {layer.parts.map((part) => (
+                    <Link key={part.id} href={libraryPath(layer.id, part.id)} className="lab-pill">
+                      {part.title}
+                    </Link>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </section>
+        ))}
+        <section className="lu-panel lab-card" data-layer="explorations">
+          <div className="lu-panel-head">
+            <span className="lab-card-title">Explorations</span>
+            <span className="lu-chip">{LIBRARY_EXPLORATIONS.length}</span>
+          </div>
+          <div className="lab-card-body">
+            <p className="lab-muted">Side-by-side audits behind the decisions; not parts of the kit.</p>
+            <div className="lab-card-links">
+              {LIBRARY_EXPLORATIONS.map((entry) => (
+                <Link key={entry.id} href={explorationPath(entry.id)} className="lab-pill">
+                  {entry.title}
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+      </div>
+    </article>
+  );
+}
+
+function LayerPage(props: { layer: LibraryLayer }): ReactElement {
+  const { layer } = props;
+  return (
+    <article className="lab-page">
+      <Crumbs items={[{ label: "Library", href: "/library" }, { label: layer.title }]} />
+      <header className="lab-page-head">
+        <h1>{layer.title}</h1>
+        <p className="lab-lede">{layer.lede}</p>
+      </header>
+      {layer.parts.length === 0 ? (
+        <p className="lab-empty lu-panel">Nothing here yet: this layer arrives in a later phase.</p>
+      ) : (
+        <div className="lab-cards">
+          {layer.parts.map((part) => (
+            <section key={part.id} className="lu-panel lab-card">
+              <div className="lu-panel-head">
+                <Link href={libraryPath(layer.id, part.id)} className="lab-card-title">
+                  {part.title}
+                </Link>
+                {part.group ? <span className="lu-chip">{part.group}</span> : null}
+              </div>
+              <p className="lab-card-body lab-muted">{part.lede}</p>
+            </section>
+          ))}
+        </div>
+      )}
+    </article>
+  );
+}
+
+function PartPage(props: { layer: LibraryLayer; part: LibraryPart }): ReactElement {
+  const { layer, part } = props;
+  const Live = SPECIMENS[`${layer.id}/${part.id}`];
+  return (
+    <article className="lab-page" data-part={`${layer.id}/${part.id}`}>
+      <Crumbs
+        items={[
+          { label: "Library", href: "/library" },
+          { label: layer.title, href: libraryPath(layer.id) },
+          ...(part.group ? [{ label: part.group }] : []),
+        ]}
+      />
+      <header className="lab-page-head">
+        <h1>{part.title}</h1>
+        <p className="lab-lede">{part.lede}</p>
+        {part.code ? <code className="lab-code lu-mono">{part.code}</code> : null}
+      </header>
+      {Live ? <Live /> : null}
+      {part.props ? (
+        <section className="lab-section">
+          <h2>Props</h2>
+          <PropTable rows={part.props} />
+        </section>
+      ) : null}
+    </article>
+  );
+}
+
+function ExplorationPage(props: { route: Extract<LibraryRoute, { kind: "exploration" }> }): ReactElement {
+  const { exploration } = props.route;
+  const Live = EXPLORATION_SPECIMENS[exploration.id];
+  return (
+    <article className="lab-page" data-exploration={exploration.id}>
+      <Crumbs items={[{ label: "Library", href: "/library" }, { label: "Explorations" }]} />
+      <header className="lab-page-head">
+        <h1>{exploration.title}</h1>
+        <p className="lab-lede">{exploration.lede}</p>
+      </header>
+      {Live ? <Live /> : null}
+    </article>
+  );
+}
+
+function titleOf(route: LibraryRoute): string {
+  switch (route.kind) {
+    case "home":
+      return "Library";
+    case "layer":
+      return route.layer.title;
+    case "part":
+      return route.part.title;
+    case "exploration":
+      return route.exploration.title;
+    default:
+      return "Not found";
+  }
+}
+
+const NARROW = "(max-width: 900px)";
+
+export function App(): ReactElement {
+  const path = usePath();
+  const route = libraryRouteOf(path);
+  const { profile } = useLook(lookStore);
+  const [navOpen, setNavOpen] = useState(false);
+  const main = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    setNavOpen(false);
+    main.current?.scrollTo({ top: 0 });
+    document.title = `${titleOf(route)} · @n-uf/ledger-ui`;
+  }, [path]);
+
+  useEffect(() => {
+    const media = matchMedia(NARROW);
+    const onChange = (): void => {
+      if (!media.matches) setNavOpen(false);
+    };
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === "Escape" && !event.defaultPrevented) setNavOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [navOpen]);
+
+  return (
+    <div className="lu-shell lab" data-nav={navOpen ? "open" : "closed"}>
+      <header className="lab-top">
+        <button
+          type="button"
+          className="lu-btn lab-nav-toggle"
+          data-variant="ghost"
+          aria-label={navOpen ? "Close navigation" : "Open navigation"}
+          aria-expanded={navOpen}
+          aria-controls="lab-nav"
+          onClick={() => setNavOpen(!navOpen)}
+        >
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </button>
+        <Link href="/library" className="lab-brand">
+          <span className="lab-brand-mark" aria-hidden="true" />
+          <span className="lab-brand-name">ledger-ui</span>
+          <span className="lu-chip lab-brand-chip">Library</span>
+        </Link>
+        <span className="lab-top-spacer" />
+        <Segmented<LookProfileId>
+          aria-label="Look profile"
+          size="sm"
+          className="lab-profile-switch"
+          value={profile}
+          options={[
+            { value: "compact", label: "Compact" },
+            { value: "expressive", label: "Expressive" },
+          ]}
+          onChange={setProfile}
+        />
+        <LookMenu store={lookStore} className="lab-look" />
+      </header>
+      <div className="lu-shell-body lab-body">
+        <div id="lab-nav" className="lab-nav-wrap">
+          <Nav path={path} />
+        </div>
+        <button
+          type="button"
+          className="lab-scrim"
+          aria-label="Close navigation"
+          tabIndex={navOpen ? 0 : -1}
+          onClick={() => setNavOpen(false)}
+        />
+        <main ref={main} className="lab-main">
+          {route.kind === "home" ? <Home /> : null}
+          {route.kind === "layer" ? <LayerPage layer={route.layer} /> : null}
+          {route.kind === "part" ? <PartPage key={path} layer={route.layer} part={route.part} /> : null}
+          {route.kind === "exploration" ? <ExplorationPage key={path} route={route} /> : null}
+          {route.kind === "missing" ? (
+            <article className="lab-page">
+              <header className="lab-page-head">
+                <h1>Not found</h1>
+                <p className="lab-lede">
+                  Nothing lives at <code className="lu-mono">{route.path}</code>.{" "}
+                  <Link href="/library">Back to the library</Link>.
+                </p>
+              </header>
+            </article>
+          ) : null}
+        </main>
+      </div>
+    </div>
+  );
+}
