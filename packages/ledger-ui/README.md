@@ -113,7 +113,8 @@ function Costs({ rows }) {
 - Every column in `order` and `neverDrop` needs a header cell with `data-lu-col`. The container has no padding.
 - A grip's limits come from the fit: `t.commitWidth(col, width, { minWidth: fit.naturalNeeds[col] })`, and
   `fit.nameMin` for the name column. A width at or below the limit goes back to automatic.
-- Name the same table in `<ResetColumnsButton tableId="costs" />` anywhere on the page to reset it from there.
+- Name the same table in `<ResetColumnsButton tableId="costs" store={tables} />` anywhere on the page to reset it from
+  there.
 
 ## Tiling panes
 

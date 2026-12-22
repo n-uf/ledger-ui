@@ -221,9 +221,15 @@ describe("resolveTableFit", () => {
     expect(widened.widths.name).toBe(400);
   });
 
-  it("widening a column pushes out others, never itself", () => {
+  it("widening a column pushes out untouched columns before itself", () => {
     const base = { needs: { a: 80, b: 80, c: 80 }, neverDrop: [], order: ["a", "b", "c"], nameCol: "name" } as const;
     expect(fit({ ...base, width: 380, nameFloor: 100 }).hidden).toEqual([]);
     expect(fit({ ...base, width: 380, nameFloor: 100, userWidths: { c: 200 } }).hidden).toEqual(["b"]);
+    expect(fit({ ...base, width: 380, nameFloor: 100, userWidths: { c: 280 } }).hidden).toEqual(["a", "b"]);
+    // Wider than the whole pane it goes too, last of all, rather than leave the table scrolling.
+    expect(fit({ ...base, width: 380, nameFloor: 100, userWidths: { c: 500 } })).toMatchObject({
+      hidden: ["a", "b", "c"],
+      unfit: false,
+    });
   });
 });
