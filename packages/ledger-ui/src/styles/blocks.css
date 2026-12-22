@@ -30,10 +30,16 @@
     min-width: 0 !important;
     max-width: none !important;
     table-layout: auto !important;
+    transition: none !important;
   }
 
+  /*
+   * A measurement reads each box right after changing it, and a transition would still report the old size. A host that
+   * gives everything a near-zero `transition-duration` for reduced motion would make each column narrower each time.
+   */
   .lu-tbl-fit-measure :is(col, th, td) {
     width: auto !important;
+    transition: none !important;
   }
 
   .lu-tbl-fit-measure :is(th, td) {
@@ -59,6 +65,14 @@
     width: auto !important;
   }
 
+  /* Also nothing moves once the measuring classes come off. */
+  @media (prefers-reduced-motion: reduce) {
+    .lu-tbl,
+    .lu-tbl :is(col, th, td) {
+      transition: none !important;
+    }
+  }
+
   /* ---------- measureGridColLeast ---------- */
 
   /* Every row of a CSS Grid table becomes a grid of its own with a content-wide column per cell. */
@@ -66,6 +80,12 @@
     grid-template-columns: none !important;
     grid-auto-columns: max-content !important;
     grid-auto-flow: column !important;
+  }
+
+  .lu-tbl-measuring,
+  .lu-tbl-measuring .lu-tbl-measuring-row,
+  .lu-tbl-measuring .lu-tbl-measuring-row > * {
+    transition: none !important;
   }
 
   /* ---------- SortGlyph ---------- */

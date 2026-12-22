@@ -1645,6 +1645,31 @@ async function checkHostileHost(page, label) {
     `the table is as before once the host rules are gone ${label}`,
     JSON.stringify(after.cols),
   );
+
+  // A host that gives everything a near-zero transition for reduced motion: a measurement that reads a width still on
+  // its way finds a narrower column each time. Measured again at several widths, the columns stay as `clean` has them.
+  const reduced = await page.addStyleTag({
+    content:
+      "@media (prefers-reduced-motion: reduce) { *, *::before, *::after { " +
+      "transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }",
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const width of [400, 720, 960]) {
+    await page.evaluate((w) => window.__LEDGER_LAB__.setKnobs("data-table", { width: w }), width);
+    await page.waitForTimeout(120);
+    for (const next of [profile === "compact" ? "expressive" : "compact", profile]) {
+      await setState(page, { profile: next });
+      await page.waitForTimeout(120);
+    }
+  }
+  const still = await readTable(page);
+  check(
+    still.shown.join() === clean.shown.join() && worstOf(still.cols, clean.cols) <= SHIFT_LIMIT,
+    `reduced motion: measuring again never narrows a column ${label}`,
+    JSON.stringify({ clean: clean.cols, still: still.cols }),
+  );
+  await page.emulateMedia({ reducedMotion: null });
+  await reduced.evaluate((el) => el.remove());
 }
 
 // The first open of a date or month field moves focus into its calendar (not the frame before it is placed and shown).

@@ -218,8 +218,12 @@ function measureColumns<K extends string>(
   if (!table.isConnected || table.getClientRects().length === 0) return null;
   const className = table.className;
   const minWidth = table.style.minWidth;
+  const transition = table.style.getPropertyValue("transition");
+  const transitionPriority = table.style.getPropertyPriority("transition");
   const { scrollLeft, scrollTop } = wrap;
   try {
+    // A least width that is still on its way would be read as the one it is leaving.
+    table.style.setProperty("transition", "none", "important");
     // Without this the table's own least width would stretch every column, and a table that once did not fit would never
     // find out that it fits again.
     table.style.minWidth = "0px";
@@ -239,6 +243,8 @@ function measureColumns<K extends string>(
   } finally {
     table.className = className;
     table.style.minWidth = minWidth;
+    if (transition) table.style.setProperty("transition", transition, transitionPriority);
+    else table.style.removeProperty("transition");
     // The narrower table may have pulled the scroll position in.
     if (wrap.scrollLeft !== scrollLeft) wrap.scrollLeft = scrollLeft;
     if (wrap.scrollTop !== scrollTop) wrap.scrollTop = scrollTop;
