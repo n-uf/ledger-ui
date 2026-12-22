@@ -893,6 +893,23 @@ async function checkCharts(page, label) {
   const maxOver = Math.max(...paced.map((m) => m.overTrack));
   check(minClear >= 4, `pace caret clears the status chip by >= 4px ${label}`, `${minClear.toFixed(2)}px`);
   check(maxOver <= 0.5, `pace caret ends at the track's top ${label}`, `${maxOver.toFixed(2)}px`);
+  // The watch and over zones are visible inside the clipped .lab-meter-bands, not the old faint soft tints.
+  const zones = await page.evaluate(() =>
+    [...document.querySelectorAll('.lab-meter[data-variant="zoned"] .lab-meter-bands')].map((bands) => {
+      const watch = getComputedStyle(bands.querySelector('[data-zone="watch"]'));
+      const over = getComputedStyle(bands.querySelector('[data-zone="over"]'));
+      return {
+        clip: getComputedStyle(bands).overflow,
+        watch: watch.backgroundColor !== "rgba(0, 0, 0, 0)",
+        hatch: over.backgroundImage.includes("repeating-linear-gradient"),
+      };
+    }),
+  );
+  check(
+    zones.length === 3 && zones.every((z) => z.clip === "hidden" && z.watch && z.hatch),
+    `cap meter watch and over zones are visible in the clipped bands ${label}`,
+    JSON.stringify(zones),
+  );
 }
 
 // The tiling dashboard: the renderer and its five panes, the least size, and a reset that is off until the layout
@@ -944,6 +961,58 @@ async function checkTiling(page, label) {
     (await page.locator(".lab-tl-toolbar .lab-tl-mode").isVisible()) &&
       (await page.locator(".lab-tl-toolbar .lab-tl-mode").textContent()) === "Demo",
     `tiling toolbar shows the Demo badge ${label}`,
+  );
+  // The Demo badge is solid amber, flat (no border), as Spendboard's Preview badge is.
+  const demo = await page.evaluate(() => {
+    const style = getComputedStyle(document.querySelector(".lab-tl-toolbar .lab-tl-mode"));
+    return {
+      bg: style.backgroundColor,
+      border: style.borderTopWidth,
+      theme: window.__LEDGER_LAB__.getState().theme,
+    };
+  });
+  const demoWant = demo.theme === "dark" ? "rgb(239, 149, 82)" : "rgb(194, 65, 12)";
+  check(demo.bg === demoWant && demo.border === "0px", `Demo badge is solid amber with no border ${label}`, JSON.stringify(demo));
+  // An active pool toggle is a light --panel chip, not the heavy --solid fill.
+  const toggleLook = await page.evaluate(() => {
+    const on = document.querySelector('.lab-pool-toggle[aria-pressed="true"]');
+    const tokens = window.__qa.tokens(on, ["--panel", "--solid"]);
+    const bg = window.__qa.parse(getComputedStyle(on).backgroundColor);
+    const same = (a, b) => !!a && !!b && [0, 1, 2].every((i) => Math.abs(a[i] - b[i]) <= 1);
+    return { panel: same(bg, tokens["--panel"]), solid: same(bg, tokens["--solid"]) };
+  });
+  check(toggleLook.panel && !toggleLook.solid, `active pool toggle uses the light --panel chip ${label}`, JSON.stringify(toggleLook));
+  // The Pools & 30d meters: the watch band is a visible amber tint and the over band a red hatch, inside the clipped bands.
+  const bands = await page.evaluate(() => {
+    const out = [];
+    for (const meter of document.querySelectorAll(".lab-tl-pools .lab-meter[data-variant='zoned']")) {
+      const watch = meter.querySelector(".lab-meter-bands .lab-zone[data-zone='watch']");
+      const over = meter.querySelector(".lab-meter-bands .lab-zone[data-zone='over']");
+      if (!watch || !over) {
+        out.push(null);
+        continue;
+      }
+      out.push({
+        watchBg: getComputedStyle(watch).backgroundColor,
+        overImg: getComputedStyle(over).backgroundImage,
+        overW: over.getBoundingClientRect().width,
+        watchW: watch.getBoundingClientRect().width,
+      });
+    }
+    return out;
+  });
+  check(
+    bands.length >= 1 &&
+      bands.every(
+        (b) =>
+          b &&
+          b.watchBg !== "rgba(0, 0, 0, 0)" &&
+          b.overImg.includes("repeating-linear-gradient") &&
+          b.watchW > 4 &&
+          b.overW > 4,
+      ),
+    `tiling cap meters show visible watch and over zones ${label}`,
+    JSON.stringify(bands),
   );
   const hyprLink = page.locator('.lab-tl-toolbar a[href="https://hypr-tiling.n-uf.com/"]');
   check(
@@ -1047,13 +1116,13 @@ async function checkTilingWorkspaces(page, reset, label) {
     );
   let tabs = await tabState();
   check(
-    tabs.map((t) => `${t.name}:${t.count}`).join() === "Overview:5,Rollups:3,Fleet:2" && tabs[0]?.active,
-    `tiling workspaces: Overview 5, Rollups 3, Fleet 2 ${label}`,
+    tabs.map((t) => `${t.name}:${t.count}`).join() === "Overview:5,Rollups:3,Fleet:3" && tabs[0]?.active,
+    `tiling workspaces: Overview 5, Rollups 3, Fleet 3 ${label}`,
     JSON.stringify(tabs),
   );
   for (const [id, expected] of [
     ["rollups", ["Pool rollups", "Share mix", "Daily spend"]],
-    ["fleet", ["Cap headroom", "Posting mix"]],
+    ["fleet", ["Cap headroom", "Posting mix", "Cap forecast & watchlist"]],
     ["overview", ["KPIs", "Cap curves", "Pools & 30d", "Ledger", "Activity"]],
   ]) {
     await page.locator(`[data-lab-ws-tab="${id}"]`).click();
@@ -1064,6 +1133,59 @@ async function checkTilingWorkspaces(page, reset, label) {
       `tiling workspace ${id} shows its panes ${label}`,
       shown.join(" | "),
     );
+    if (id === "rollups") {
+      // Daily spend: stacked bars in a framed plot with gridlines, Y and X ticks and a dashed average line.
+      const daily = await page.evaluate(() => {
+        const plot = document.querySelector('[data-pane="daily"] .lab-dsc-plot');
+        if (!plot) return null;
+        const bars = plot.querySelectorAll(".lab-dsc-seg").length;
+        const widths = [...plot.querySelectorAll(".lab-dsc-day-bars")].map((g) => g.getBoundingClientRect().width);
+        return {
+          grid: plot.querySelectorAll(".lab-dsc-grid line").length,
+          ticks: [...plot.querySelectorAll(".lab-dsc-axis text")].map((t) => t.textContent),
+          avg: !!plot.querySelector(".lab-dsc-avg line") && /^Avg \$/.test(plot.querySelector(".lab-dsc-avg text")?.textContent ?? ""),
+          bars,
+          maxBar: Math.max(...widths),
+          scrub: plot.getAttribute("role"),
+        };
+      });
+      check(
+        !!daily &&
+          daily.grid === 3 &&
+          daily.bars >= 30 &&
+          daily.avg &&
+          daily.ticks.filter((t) => /^\$\d+$/.test(t)).length === 3 &&
+          daily.ticks.filter((t) => /^[A-Z][a-z]{2} \d+$/.test(t)).length >= 2 &&
+          daily.maxBar <= 16.5 &&
+          daily.scrub === "slider",
+        `Daily spend draws stacked bars, gridlines, ticks and an average line ${label}`,
+        JSON.stringify(daily),
+      );
+    }
+    if (id === "fleet") {
+      // The top row's panes fill their height: no pane is more than half empty, and none overflows.
+      const fill = await page.evaluate(() =>
+        ["headroom", "posting"].map((paneId) => {
+          const body = document.querySelector(`[data-pane="${paneId}"] .lab-tl-body`);
+          const rect = body.getBoundingClientRect();
+          const bottom = Math.max(...[...body.querySelectorAll("*")].map((el) => el.getBoundingClientRect().bottom));
+          return { paneId, used: (bottom - rect.top) / rect.height, over: body.scrollHeight - body.clientHeight };
+        }),
+      );
+      check(
+        fill.every((f) => f.used >= 0.5),
+        `Fleet top-row panes fill their height, no lopsided void ${label}`,
+        JSON.stringify(fill),
+      );
+      const forecast = await page.evaluate(() => {
+        const watch = document.querySelector('[data-pane="forecast"] .lab-forecast-watch');
+        const head = watch?.querySelector(".lab-ledger thead th");
+        return watch
+          ? { rows: watch.querySelectorAll("tbody tr").length, head: head?.getBoundingClientRect().height }
+          : null;
+      });
+      check(!!forecast && forecast.rows > 0 && Math.abs(forecast.head - 24) <= 0.5, `Fleet watchlist lists items under a 24px header ${label}`, JSON.stringify(forecast));
+    }
     check(await reset.isDisabled(), `tiling reset stays off after switching to ${id} ${label}`);
   }
   // Alt+2 switches by key.

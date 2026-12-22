@@ -1736,6 +1736,15 @@
   }
 }
 
+.lab-daily-tiles {
+  --lab-tile-h: 26px;
+}
+
+.lab-daily-tiles .lab-curves-tile {
+  align-items: center;
+  min-height: var(--lab-tile-h);
+}
+
 .lab-daily-tiles .lab-daily-name {
   min-width: 0;
   overflow: hidden;
@@ -1882,12 +1891,12 @@
 
 /* Cap forecast & watchlist: the trajectory beside the items to watch, stacked when narrow. */
 .lab-tl-body:has(> .lab-forecast) {
+  container: lab-forecast / inline-size;
   padding: 0;
   overflow: hidden;
 }
 
 .lab-forecast {
-  container: lab-forecast / inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: repeat(2, minmax(0, 1fr));
@@ -1915,7 +1924,16 @@
 }
 
 .lab-forecast-watch {
+  container: lab-watch / inline-size;
   border-top: 1px solid var(--hair);
+}
+
+/* A narrow watchlist drops its Item column so Amount and Status stay in view. */
+@container lab-watch (max-width: 440px) {
+  .lab-forecast-watch .lab-ledger th:nth-child(3),
+  .lab-forecast-watch .lab-ledger td:nth-child(3):not([colspan]) {
+    display: none;
+  }
 }
 
 @container lab-forecast (min-width: 720px) {
@@ -2071,6 +2089,60 @@
   padding-top: 6px;
   border-top: 1px solid var(--hair);
   font-size: var(--fs-xs);
+}
+
+/* Stacked in a half-width pane: each card reads as one compact row, so three fit the pane's height. */
+@container lab-runways (min-width: 440px) and (max-width: 979px) {
+  .lab-runways {
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+  }
+
+  .lab-runway {
+    display: grid;
+    grid-template-columns: minmax(150px, 0.8fr) minmax(0, 1.4fr);
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 14px;
+    row-gap: 3px;
+    padding: 6px 10px;
+  }
+
+  .lab-runway header {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .lab-runway .lab-runbar {
+    grid-column: 2;
+    align-self: center;
+  }
+
+  .lab-runway > .lab-runbar:nth-of-type(1) {
+    grid-row: 1 / 3;
+  }
+
+  .lab-runway > .lab-runbar:nth-of-type(2) {
+    grid-row: 3;
+  }
+
+  .lab-runway > .lab-runbar:nth-of-type(3) {
+    grid-row: 4;
+  }
+
+  .lab-runway-facts {
+    grid-column: 1;
+    grid-row: 2 / 5;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 1px;
+    margin: 0;
+    padding-top: 4px;
+  }
+
+  .lab-runway-facts > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
 }
 
 .lab-runway-facts dt {
