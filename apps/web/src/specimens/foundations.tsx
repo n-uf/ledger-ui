@@ -11,7 +11,7 @@ import {
 } from "@n-uf/ledger-ui/foundations";
 import { type ReactElement, useLayoutEffect, useRef, useState } from "react";
 import { contrast, hex, type Rgba, resolveTokens } from "../contrast.ts";
-import { lookStore } from "../lab.ts";
+import { lookStore, setProfile } from "../lab.ts";
 import { Readout, Scope, Specimen } from "../ui.tsx";
 
 export const LOOK_LABEL: Readonly<Record<LookId, string>> = Object.fromEntries(
@@ -154,8 +154,6 @@ function MatrixCell(props: { look: LookId; theme: ThemeId; profile: LookProfileI
 
 export function TokensMatrix(): ReactElement {
   const { profile } = useLook(lookStore);
-  const [shown, setShown] = useState<LookProfileId | "current">("current");
-  const p = shown === "current" ? profile : shown;
   return (
     <Specimen
       knobs={
@@ -163,23 +161,24 @@ export function TokensMatrix(): ReactElement {
           <span className="lu-lbl" id="matrix-profile">
             Profile
           </span>
-          <Segmented<LookProfileId | "current">
+          <Segmented<LookProfileId>
             aria-labelledby="matrix-profile"
             size="sm"
-            value={shown}
+            value={profile}
             options={[
-              { value: "current", label: "Page" },
               { value: "compact", label: "Compact" },
               { value: "expressive", label: "Expressive" },
             ]}
-            onChange={setShown}
+            onChange={setProfile}
           />
         </span>
       }
     >
       <div className="lab-matrix">
         {LOOK_IDS.map((look) =>
-          THEME_IDS.map((theme) => <MatrixCell key={`${look}/${theme}`} look={look} theme={theme} profile={p} />),
+          THEME_IDS.map((theme) => (
+            <MatrixCell key={`${look}/${theme}`} look={look} theme={theme} profile={profile} />
+          )),
         )}
       </div>
     </Specimen>
@@ -259,9 +258,27 @@ function ProfileCard(props: { look: LookId; theme: ThemeId; profile: LookProfile
 }
 
 export function LookProfiles(): ReactElement {
-  const { look, theme } = useLook(lookStore);
+  const { look, theme, profile } = useLook(lookStore);
   return (
-    <Specimen>
+    <Specimen
+      knobs={
+        <span className="lab-knob">
+          <span className="lu-lbl" id="page-profile">
+            Page profile
+          </span>
+          <Segmented<LookProfileId>
+            aria-labelledby="page-profile"
+            size="sm"
+            value={profile}
+            options={[
+              { value: "compact", label: "Compact" },
+              { value: "expressive", label: "Expressive" },
+            ]}
+            onChange={setProfile}
+          />
+        </span>
+      }
+    >
       <div className="lab-two">
         <ProfileCard look={look} theme={theme} profile="compact" />
         <ProfileCard look={look} theme={theme} profile="expressive" />

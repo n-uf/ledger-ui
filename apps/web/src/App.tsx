@@ -1,5 +1,5 @@
-import { Segmented, Select } from "@n-uf/ledger-ui/controls";
-import { type LookId, type LookProfileId, useLook } from "@n-uf/ledger-ui/foundations";
+import { Select } from "@n-uf/ledger-ui/controls";
+import { type LookId, useLook } from "@n-uf/ledger-ui/foundations";
 import { type MouseEvent, type ReactElement, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import {
   explorationPath,
@@ -11,7 +11,7 @@ import {
   libraryPath,
   libraryRouteOf,
 } from "./catalogue.ts";
-import { lookStore, navigate, setProfile, usePath } from "./lab.ts";
+import { lookStore, navigate, usePath } from "./lab.ts";
 import { LibrarySearch } from "./Search.tsx";
 import { EXPLORATION_SPECIMENS, SPECIMENS } from "./specimens/index.ts";
 import { PropTable } from "./ui.tsx";
@@ -326,7 +326,6 @@ const NARROW = "(max-width: 900px)";
 export function App(): ReactElement {
   const path = usePath();
   const route = libraryRouteOf(path);
-  const { profile } = useLook(lookStore);
   const [navOpen, setNavOpen] = useState(false);
   const main = useRef<HTMLElement | null>(null);
 
@@ -359,6 +358,15 @@ export function App(): ReactElement {
   return (
     <div className="lu-shell lab" data-nav={navOpen ? "open" : "closed"}>
       <header className="lab-top">
+        <Link href="/library" className="lab-brand">
+          <span className="lab-brand-mark" aria-hidden="true" />
+          <span className="lab-brand-name">ledger-ui</span>
+          <span className="lu-chip lab-brand-chip">Library</span>
+        </Link>
+        <LibrarySearch />
+        <span className="lab-top-spacer" />
+        <LookSelect />
+        <ThemeToggle />
         <button
           type="button"
           className="lu-btn lab-nav-toggle"
@@ -372,38 +380,8 @@ export function App(): ReactElement {
             <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
           </svg>
         </button>
-        <Link href="/library" className="lab-brand">
-          <span className="lab-brand-mark" aria-hidden="true" />
-          <span className="lab-brand-name">ledger-ui</span>
-          <span className="lu-chip lab-brand-chip">Library</span>
-        </Link>
-        <LibrarySearch />
-        <span className="lab-top-spacer" />
-        <Segmented<LookProfileId>
-          aria-label="Look profile"
-          size="sm"
-          className="lab-profile-switch"
-          value={profile}
-          options={[
-            { value: "compact", label: "Compact" },
-            { value: "expressive", label: "Expressive" },
-          ]}
-          onChange={setProfile}
-        />
-        <LookSelect />
-        <ThemeToggle />
       </header>
       <div className="lu-shell-body lab-body">
-        <div id="lab-nav" className="lab-nav-wrap">
-          <Nav path={path} />
-        </div>
-        <button
-          type="button"
-          className="lab-scrim"
-          aria-label="Close navigation"
-          tabIndex={navOpen ? 0 : -1}
-          onClick={() => setNavOpen(false)}
-        />
         <main ref={main} className="lab-main">
           {route.kind === "home" ? <Home /> : null}
           {route.kind === "layer" ? <LayerPage layer={route.layer} /> : null}
@@ -421,6 +399,16 @@ export function App(): ReactElement {
             </article>
           ) : null}
         </main>
+        <button
+          type="button"
+          className="lab-scrim"
+          aria-label="Close navigation"
+          tabIndex={navOpen ? 0 : -1}
+          onClick={() => setNavOpen(false)}
+        />
+        <div id="lab-nav" className="lab-nav-wrap">
+          <Nav path={path} />
+        </div>
       </div>
     </div>
   );

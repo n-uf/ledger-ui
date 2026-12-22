@@ -234,7 +234,7 @@ async function checkContrastAndScopes(page, state) {
       const rim = rootT["--lu-ctl-line"];
       const hair2 = rootT["--hair2"];
       const rimDelta = rim && hair2 ? Math.max(...[0, 1, 2].map((i) => Math.abs(rim[i] - hair2[i]))) : 999;
-      const seg = document.querySelector(".lab-top .lu-seg");
+      const seg = document.querySelector(".lab-knobs .lu-seg");
       const segBg = seg ? qa.parse(getComputedStyle(seg).backgroundColor) : null;
       const panelT = rootT["--panel"];
       const segDelta = segBg && panelT ? Math.max(...[0, 1, 2].map((i) => Math.abs(segBg[i] - panelT[i]))) : 999;
@@ -298,7 +298,7 @@ function worstDelta(a, b) {
 // the choice to the subpixel.
 async function checkToggleWidths(page, label) {
   const toggles = [
-    { name: "profile switch", path: "/library/controls/select", strip: ".lab-top .lab-profile-switch" },
+    { name: "profile switch", path: "/library/foundations/tokens-matrix", strip: ".lab-knobs .lu-seg" },
     { name: "segmented specimen", path: "/library/controls/segmented", strip: '[data-specimen="segmented"] .lu-seg' },
   ];
   for (const toggle of toggles) {
@@ -341,10 +341,34 @@ async function checkToggleWidths(page, label) {
   }
 }
 
-// The showcase's top bar: across all 5 looks × 2 profiles × 2 themes its search trigger, profile switch, Look select
-// and theme toggle never move or resize, and neither does clicking any of them.
-const TOP_BAR =
-  ".lab-top .lab-search-btn, .lab-top .lab-profile-switch, .lab-top .lab-look-select, .lab-top .lab-theme-btn";
+// The floating sidebar sits on the right: beside the content on a desktop (18px from the viewport edge, as the top
+// bar's right edge), docked flush to the right edge as a drawer on a phone.
+async function checkNavGeometry(page, viewportLabel, narrow) {
+  await go(page, "/library/controls/segmented");
+  if (narrow) {
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    await page.waitForTimeout(320);
+  }
+  const g = await page.evaluate(() => {
+    const nav = document.querySelector(".lab-nav-wrap").getBoundingClientRect();
+    const main = document.querySelector(".lab-main").getBoundingClientRect();
+    return { navLeft: nav.left, navRight: nav.right, mainRight: main.right, inner: innerWidth };
+  });
+  if (narrow) {
+    const gap = Math.abs(g.inner - g.navRight);
+    check(gap <= 1, `nav drawer docked to the right edge ${viewportLabel}`, `${gap.toFixed(2)}px`);
+    await page.getByRole("button", { name: "Close navigation" }).first().click();
+    await page.waitForTimeout(320);
+  } else {
+    check(g.navLeft >= g.mainRight - 1, `sidebar right of the content ${viewportLabel}`, `${g.navLeft} >= ${g.mainRight}`);
+    const gap = g.inner - g.navRight;
+    check(Math.abs(gap - 18) <= 1, `sidebar 18px from the right edge ${viewportLabel}`, `${gap.toFixed(2)}px`);
+  }
+}
+
+// The showcase's top bar: across all 5 looks × 2 profiles × 2 themes its search trigger, Look select and theme toggle
+// never move or resize, and neither does clicking any of them.
+const TOP_BAR = ".lab-top .lab-search-btn, .lab-top .lab-look-select, .lab-top .lab-theme-btn";
 
 async function checkTopBarStability(page, viewportLabel) {
   const sel = TOP_BAR;
@@ -352,7 +376,7 @@ async function checkTopBarStability(page, viewportLabel) {
   await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
   await page.waitForTimeout(260);
   const base = await page.evaluate((s) => window.__qa.rects(s), sel);
-  check(base.length === 4, `top bar controls present ${viewportLabel}`, String(base.length));
+  check(base.length === 3, `top bar controls present ${viewportLabel}`, String(base.length));
   let worst = 0;
   let worstAt = "";
   for (const theme of THEMES)
@@ -372,14 +396,6 @@ async function checkTopBarStability(page, viewportLabel) {
     `top bar stable across looks × profiles ${viewportLabel}`,
     `${worst.toFixed(2)}px at ${worstAt}`,
   );
-  // Clicking the profile switch itself.
-  const switchEl = page.locator(".lab-top .lab-profile-switch");
-  for (const name of ["Expressive", "Compact", "Expressive", "Compact"]) {
-    await switchEl.getByRole("radio", { name, exact: true }).click();
-    await page.waitForTimeout(260);
-    const now = await page.evaluate((s) => window.__qa.rects(s), sel);
-    check(worstDelta(base, now) <= SHIFT_LIMIT, `top bar stable after clicking ${name} ${viewportLabel}`);
-  }
   // The theme toggle: one click each way from Light, its name and pressed state following.
   await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
   await page.waitForTimeout(260);
@@ -986,6 +1002,7 @@ try {
     }
     await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
     await checkTopBarStability(page, "1440x900");
+    await checkNavGeometry(page, "1440x900", false);
     for (const viewport of [
       { width: 1024, height: 768 },
       { width: 390, height: 844 },
@@ -995,6 +1012,7 @@ try {
       await narrow.addInitScript(PAGE_HELPERS);
       await narrow.goto(`${base}/library/controls/segmented`);
       await checkTopBarStability(narrow, `${viewport.width}x${viewport.height}`);
+      await checkNavGeometry(narrow, `${viewport.width}x${viewport.height}`, viewport.width < 900);
       await narrow.close();
     }
     await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });

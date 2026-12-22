@@ -355,14 +355,14 @@ code {
   position: relative;
 }
 
-/* A floating panel card on bare paper, as nuf-ui draws a panel: its left edge lines up with the top bar's 18px. The
+/* A floating panel card on bare paper, as nuf-ui draws a panel: its right edge lines up with the top bar's 18px. The
    mobile drawer below drops the margin and the radius and fills the height. */
 .lab-nav-wrap {
   flex: none;
   box-sizing: border-box;
   width: var(--lab-nav-w);
   min-height: 0;
-  margin: 0 0 12px max(18px, env(safe-area-inset-left, 0px));
+  margin: 0 max(18px, env(safe-area-inset-right, 0px)) 12px 0;
   overflow: auto;
   overscroll-behavior: contain;
   border: var(--bw) solid var(--panel-line);
@@ -1193,15 +1193,16 @@ a.lab-card-title:hover {
     z-index: 20;
     top: 0;
     bottom: 0;
-    left: 0;
+    right: 0;
+    left: auto;
     width: min(300px, 86vw);
     margin: 0;
     border: 0;
-    border-right: 1px solid var(--panel-line);
+    border-left: 1px solid var(--panel-line);
     border-radius: 0;
     background: var(--panel);
     box-shadow: 0 12px 32px -8px var(--shadow);
-    transform: translateX(-102%);
+    transform: translateX(102%);
     visibility: hidden;
     transition:
       transform var(--lu-dur-med) var(--lu-ease),
