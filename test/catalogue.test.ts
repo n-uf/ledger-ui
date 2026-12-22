@@ -28,7 +28,7 @@ describe("library catalogue", () => {
       "patterns",
     ]);
     expect(LIBRARY_LAYERS.slice(2).map((layer) => layer.parts.map((p) => p.id))).toEqual([
-      ["env-badge"],
+      ["env-badge", "tiling-chrome"],
       ["data-table"],
       [],
     ]);
@@ -107,7 +107,7 @@ describe("library catalogue", () => {
     ]) {
       expect(libraryRouteOf(path).kind, path).toBe("missing");
     }
-    expect(libraryPaths()).toHaveLength(1 + 13 + 4);
+    expect(libraryPaths()).toHaveLength(1 + 14 + 4);
   });
 
   it("routes the agent skill page beside the five kit layers, not inside them", () => {
@@ -155,7 +155,11 @@ describe("library search", () => {
     expect(searchLibrary(entries, "badge")[0]?.href).toBe("/library/chrome/env-badge");
     expect(searchLibrary(entries, "table")[0]?.href).toBe("/library/blocks/data-table");
     expect(searchLibrary(entries, "charts")[0]?.href).toBe("/library/explorations/charts");
-    expect(searchLibrary(entries, "tiling")[0]?.href).toBe("/library/explorations/tiling-dashboard");
+    expect(
+      searchLibrary(entries, "tiling")
+        .slice(0, 2)
+        .map((e) => e.href),
+    ).toEqual(["/library/chrome/tiling-chrome", "/library/explorations/tiling-dashboard"]);
     expect(searchLibrary(entries, "").map((e) => e.id)).toEqual(QUICK_JUMP_IDS);
   });
 

@@ -18,9 +18,21 @@ const datesCode = layerCode("dates");
 const styles = files("packages/ledger-ui/src/styles/*.css");
 const LAYER_LINE =
   "@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks;";
-const CSS_FILES = ["blocks.css", "chrome.css", "controls.css", "styles.css", "surfaces.css", "tokens.css"];
+const CSS_FILES = [
+  "blocks.css",
+  "chrome.css",
+  "controls.css",
+  "styles.css",
+  "surfaces.css",
+  "tiling.css",
+  "tokens.css",
+];
 /** The layers in order: each may import the ones before it. */
 const LAYERS = ["dates", "foundations", "controls", "chrome", "blocks"] as const;
+/** A leaf of the chrome layer with its own entry: the only code that may name the tiling package. */
+const TILING_ENTRY = "chrome/tiling";
+const TILING_PACKAGE = "@n-uf/hypr-tiling";
+const tilingCode = layerCode(TILING_ENTRY);
 const dist = join(pkgDir, "dist");
 
 /** Every module a file names: static and dynamic imports, re-exports and bare imports. */
@@ -55,9 +67,20 @@ describe("package manifest", () => {
     expect(JSON.stringify(manifest.publishConfig)).not.toContain("@n-uf/source");
   });
 
-  it("exports the five layers and the six flat stylesheets, nothing else", () => {
-    expect(Object.keys(layers).sort()).toEqual([...LAYERS, ...CSS_FILES].map((file) => `./${file}`).sort());
+  it("exports the five layers, the tiling leaf and the seven flat stylesheets, nothing else", () => {
+    const entries = [...LAYERS, TILING_ENTRY, ...CSS_FILES];
+    expect(Object.keys(layers).sort()).toEqual(entries.map((file) => `./${file}`).sort());
     expect(manifest.scripts.build).toContain("cp src/styles/*.css dist/styles/");
+  });
+
+  it("asks for the tiling package only as an optional peer, so an app without panes never installs it", () => {
+    expect(manifest.peerDependencies[TILING_PACKAGE]).toBe(">=26.12.13");
+    expect(manifest.peerDependenciesMeta).toEqual({ [TILING_PACKAGE]: { optional: true } });
+    expect(manifest.devDependencies[TILING_PACKAGE]).toBe(manifest.peerDependencies[TILING_PACKAGE]);
+    for (const field of ["dependencies", "optionalDependencies", "bundledDependencies"]) {
+      expect(manifest, field).not.toHaveProperty(field);
+    }
+    expect(readFileSync(join(repo, "package.json"), "utf8")).not.toContain(TILING_PACKAGE);
   });
 
   it("accepts next year's calendar versions and points at no registry but npmjs", () => {
@@ -104,33 +127,41 @@ describe("source", () => {
     expect(importsOf(join(pkgDir, "src/foundations/react.tsx"))).toEqual(["react", "./look.ts", "./store.ts"]);
   });
 
-  it("imports no stylesheet from the library, and no tiling into the published package", () => {
+  it("imports no stylesheet from the library", () => {
     expect(libCode.length).toBeGreaterThan(0);
     for (const file of libCode) {
       for (const specifier of importsOf(file)) expect(specifier, name(file)).not.toMatch(/\.css(\?|$)/);
     }
     // The app imports stylesheets itself: that is the contract, not an exception.
     expect(importsOf(join(repo, "apps/web/src/main.tsx"))).toEqual(
-      expect.arrayContaining(["styles", "chrome", "blocks"].map((sheet) => `@n-uf/ledger-ui/${sheet}.css`)),
+      expect.arrayContaining(["styles", "chrome", "tiling", "blocks"].map((sheet) => `@n-uf/ledger-ui/${sheet}.css`)),
     );
-    // @n-uf/ledger-ui never depends on the tiling package: not in its code, tests or manifest, nor at the root.
-    const packageFiles = files("packages/ledger-ui/{src,test}/**/*.{ts,tsx}").filter(
-      (file) => !file.endsWith("boundaries.test.ts"),
-    );
-    expect(packageFiles.length).toBeGreaterThan(libCode.length);
-    for (const file of packageFiles) {
-      for (const specifier of importsOf(file)) {
-        expect(specifier, name(file)).not.toMatch(/^@n-uf\/hypr-tiling(\/|$)/);
-      }
-      expect(readFileSync(file, "utf8"), name(file)).not.toContain("@n-uf/hypr-tiling");
-    }
-    for (const file of files("{package.json,packages/*/package.json}")) {
-      expect(readFileSync(file, "utf8"), name(file)).not.toContain("@n-uf/hypr-tiling");
-    }
-    // The private showcase may use it, and pins it exactly.
+  });
+
+  // Rule 1. A comment counts as well: nothing else in the package has a reason to name it.
+  it("names the tiling package only inside src/chrome/tiling", () => {
+    expect(tilingCode.length).toBeGreaterThan(0);
+    expect(tilingCode.flatMap(importsOf)).toContain(TILING_PACKAGE);
+    const others = libCode.filter((file) => !tilingCode.includes(file));
+    expect(others.length).toBeGreaterThan(tilingCode.length);
+    for (const file of others) expect(readFileSync(file, "utf8"), name(file)).not.toContain(TILING_PACKAGE);
+    // The private showcase draws real panes with it, and pins it exactly.
     const web = JSON.parse(readFileSync(join(repo, "apps/web/package.json"), "utf8"));
     expect(web.private).toBe(true);
-    expect(web.dependencies["@n-uf/hypr-tiling"]).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(web.dependencies[TILING_PACKAGE]).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+
+  // Rule 2. A single import from ./chrome or ./blocks would bring the tiling package to every app that uses them.
+  it("nothing outside src/chrome/tiling imports it", () => {
+    const inside = join(pkgDir, "src", TILING_ENTRY);
+    for (const file of libCode.filter((f) => !tilingCode.includes(f))) {
+      for (const specifier of importsOf(file)) {
+        expect(specifier, name(file)).not.toMatch(/^@n-uf\/ledger-ui(\/|$)/);
+        if (specifier.startsWith(".")) {
+          expect(resolve(dirname(file), specifier).startsWith(inside), `${name(file)}: ${specifier}`).toBe(false);
+        }
+      }
+    }
   });
 
   it("names real files in relative imports, inside the package", () => {
@@ -143,6 +174,7 @@ describe("source", () => {
     }
   });
 
+  // Rule 4.
   it("layers depend one way: dates ← foundations ← controls ← chrome ← blocks", () => {
     // From controls, chrome and blocks take only its small shared parts: anything else there brings react-dom and
     // @n-uf/placement along, and those two layers promise to need React alone.
@@ -154,10 +186,17 @@ describe("source", () => {
       blocks: /^(react|\.\/[^/]+|\.\.\/(dates|foundations|chrome)\/[^/]+|\.\.\/controls\/parts\.tsx)$/,
     };
     for (const layer of LAYERS) {
-      const layerFiles = layerCode(layer);
+      const layerFiles = layerCode(layer).filter((file) => !tilingCode.includes(file));
       expect(layerFiles.length, layer).toBeGreaterThan(0);
       for (const file of layerFiles) {
         for (const specifier of importsOf(file)) expect(specifier, name(file)).toMatch(allowed[layer]);
+      }
+    }
+    for (const file of tilingCode) {
+      for (const specifier of importsOf(file)) {
+        expect(specifier, name(file)).toMatch(
+          /^(react|@n-uf\/hypr-tiling|\.\/[^/]+|\.\.\/[^/.]+\.tsx?|\.\.\/\.\.\/controls\/parts\.tsx)$/,
+        );
       }
     }
     expect(importsOf(join(pkgDir, "src/controls/parts.tsx"))).toEqual(["react"]);
@@ -166,23 +205,24 @@ describe("source", () => {
   });
 
   it("no entry re-exports another layer's", () => {
-    for (const layer of LAYERS) {
+    for (const layer of [...LAYERS, TILING_ENTRY]) {
       const text = readFileSync(join(pkgDir, "src", layer, "index.ts"), "utf8");
       expect(text, layer).not.toMatch(/from\s*["']\.\.\//);
       expect(text, layer).not.toMatch(/export\s*\*/);
     }
   });
 
-  // The types count too: an `import type` left in a .d.ts breaks an app that does not have the package. CI always builds
-  // before it tests; without a build here there is nothing to read.
-  it.skipIf(!existsSync(dist) && !process.env.CI)("the built files never name the tiling package either", () => {
-    for (const layer of LAYERS) {
-      const built = globSync(`${layer}/**/*.{js,d.ts}`, { cwd: dist });
-      expect(built, layer).toContain(join(layer, "index.js"));
-      expect(built, layer).toContain(join(layer, "index.d.ts"));
-      for (const file of built) {
-        expect(readFileSync(join(dist, file), "utf8"), `dist/${file}`).not.toContain("@n-uf/hypr-tiling");
-      }
+  // Rule 3. The types count too: an `import type` left in a .d.ts breaks an app that does not have the package. CI always
+  // builds before it tests; without a build here there is nothing to read.
+  it.skipIf(!existsSync(dist) && !process.env.CI)("the built files name it only in dist/chrome/tiling", () => {
+    const built = globSync("**/*.{js,d.ts}", { cwd: dist });
+    for (const entry of [...LAYERS, TILING_ENTRY]) {
+      expect(built, entry).toContain(join(entry, "index.js"));
+      expect(built, entry).toContain(join(entry, "index.d.ts"));
+    }
+    for (const file of built.filter((f) => !f.startsWith(join(TILING_ENTRY, "/")))) {
+      expect(readFileSync(join(dist, file), "utf8"), `dist/${file}`).not.toContain(TILING_PACKAGE);
+      expect(importsOf(join(dist, file)).join("\n"), `dist/${file}`).not.toMatch(/\/tiling\//);
     }
   });
 
@@ -228,7 +268,7 @@ function topLevel(css: string): { prelude: string; block: boolean }[] {
 }
 
 describe("stylesheets", () => {
-  it("are the six flat files", () => {
+  it("are the seven flat files", () => {
     expect(styles.map((file) => file.split("/").pop()).sort()).toEqual(CSS_FILES);
   });
 
@@ -246,16 +286,38 @@ describe("stylesheets", () => {
     }
   });
 
-  it("keep chrome and blocks in their own layers, and move only by the motion tokens", () => {
-    for (const layer of ["chrome", "blocks"]) {
-      const css = readFileSync(join(pkgDir, `src/styles/${layer}.css`), "utf8");
-      expect(topLevel(css).slice(1), layer).toEqual([{ prelude: `@layer ledger.${layer}`, block: true }]);
+  it("keep chrome, tiling and blocks in their own layers, and move only by the motion tokens", () => {
+    for (const [sheet, layer] of [
+      ["chrome", "chrome"],
+      ["tiling", "chrome"],
+      ["blocks", "blocks"],
+    ]) {
+      const css = readFileSync(join(pkgDir, `src/styles/${sheet}.css`), "utf8");
+      expect(topLevel(css).slice(1), sheet).toEqual([{ prelude: `@layer ledger.${layer}`, block: true }]);
       // Reduced motion sets the --lu-dur-* tokens to 0: a duration written out would escape it.
-      expect(css.replace(/\/\*[\s\S]*?\*\//g, ""), layer).not.toMatch(/\b\d*\.?\d+m?s\b/);
+      expect(css.replace(/\/\*[\s\S]*?\*\//g, ""), sheet).not.toMatch(/\b\d*\.?\d+m?s\b/);
     }
   });
 
-  it("styles.css imports tokens, surfaces and controls, in cascade order, and leaves the opt-in two out", () => {
+  it("tiling.css: a title bar of exactly --ph-h, a held pane with a filter shadow, rings only for the keyboard", () => {
+    const css = readFileSync(join(pkgDir, "src/styles/tiling.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const rules = [...css.matchAll(/([^{};]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1]!.trim(), body: m[2]! }));
+    const bodyOf = (selector: string) => rules.find((rule) => rule.selector === selector)?.body ?? "";
+    expect(bodyOf(".lu-t-head")).toMatch(/box-sizing: border-box;/);
+    expect(bodyOf(".lu-t-head")).toMatch(/(^|\s)height: var\(--ph-h\);/);
+    const collapsed = rules.filter((rule) => /\.lu-t-collapsed \.lu-t-head/.test(rule.selector));
+    expect(collapsed.map((rule) => rule.body.trim())).toEqual(["border-bottom-color: transparent;"]);
+    expect(bodyOf(".lu-t-lifted").trim()).toMatch(/^filter: drop-shadow\([^;]*;$/);
+    const lifted = rules.filter((rule) => rule.selector.includes(".lu-t-lifted"));
+    expect(lifted).toHaveLength(1);
+    // Every outline that draws belongs to :focus-visible.
+    for (const rule of rules.filter((r) => /outline: (?!0;)/.test(r.body))) {
+      expect(rule.selector).toMatch(/:focus-visible$/);
+      expect(rule.body).toContain("outline: 2px solid var(--lu-focus-ring);");
+    }
+  });
+
+  it("styles.css imports tokens, surfaces and controls, in cascade order, and leaves the opt-in three out", () => {
     const css = readFileSync(join(pkgDir, "src/styles/styles.css"), "utf8");
     expect([...css.matchAll(/@import "\.\/([a-z]+)\.css"/g)].map((m) => m[1])).toEqual([
       "tokens",
