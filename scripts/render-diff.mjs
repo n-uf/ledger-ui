@@ -6,7 +6,8 @@
 //   node scripts/render-diff.mjs <before-dir> <after-dir> [options]
 //
 //   --out <dir>             write summary.md and summary.json there, and for each shot with changed pixels
-//                           diff/<shot>.png (changes in magenta) and side-by-side/<shot>.png (before | diff | after)
+//                           diff/<shot>.png (changes in magenta) and side-by-side/<shot>.png (before | diff | after);
+//                           none of these three folders may be a compared one
 //   --glob <pattern>        only the shots whose name matches; `*` and `?`, e.g. "*tiling*"
 //   --px-tolerance <n>      a pixel counts as changed when one of its channels moved by more than n of 255 (default 0)
 //   --rect-tolerance <px>   a box counts as changed when x, y, w or h moved by more than this (default 0.5)
@@ -36,7 +37,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import { crc32, deflateSync, inflateSync } from "node:zlib";
@@ -384,15 +385,37 @@ function parseSnapshot(bytes) {
   return snapshot;
 }
 
+/** The one real path of `path`, whether or not its last folders exist yet: links resolved as far as there is a disk. */
+function canonicalPath(path) {
+  let there = resolve(path);
+  const rest = [];
+  while (!existsSync(there)) {
+    rest.unshift(basename(there));
+    there = dirname(there);
+  }
+  // The native one also gives the case on disk, where `Diff` and `diff` can be the same folder.
+  return join(realpathSync.native(there), ...rest);
+}
+
+const PICTURES = ["diff", "side-by-side"];
+
+/** Throws when a run would delete or overwrite the shots it compares. */
+function keepInputsApart(dirs, out) {
+  const written = [out, ...PICTURES.map((folder) => join(out, folder))];
+  for (const dir of dirs) {
+    const clash = written.find((folder) => canonicalPath(folder) === canonicalPath(dir));
+    if (clash !== undefined) throw new Error(`--out writes to ${resolve(clash)}, which is the compared folder ${dir}`);
+  }
+}
+
 /**
  * Compares the shots of two folders and returns the summary. With `out`, also writes it and the pictures there.
- * Throws when there is nothing to compare or a file cannot be read.
+ * Throws when there is nothing to compare, a file cannot be read, or `out` would write into a compared folder.
  */
 export function compareRenders({ before, after, out, glob = "*", pxTolerance = 0, rectTolerance = 0.5, ledger = [] }) {
   const dirs = [before, after].map((dir) => resolve(dir));
   for (const dir of dirs) if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`no folder ${dir}`);
-  if (out !== undefined && dirs.includes(resolve(out)))
-    throw new Error("--out must not be one of the compared folders");
+  if (out !== undefined) keepInputsApart(dirs, out);
   const matches = globToRegExp(glob);
   const names = [...new Set(dirs.flatMap((dir) => shotsIn(dir, matches)))].sort((a, b) =>
     a.localeCompare(b, "en", { numeric: true }),
@@ -404,7 +427,7 @@ export function compareRenders({ before, after, out, glob = "*", pxTolerance = 0
     const snapshots = readBoth(dirs, `${name}.json`, parseSnapshot);
     const found = [...missing(images, "image"), ...missing(snapshots, "snapshot")];
     let pixels = null;
-    const pictures = ["diff", "side-by-side"].map((folder) => out && join(resolve(out), folder, `${name}.png`));
+    const pictures = PICTURES.map((folder) => out && join(resolve(out), folder, `${name}.png`));
     // A picture left by an earlier run must not outlive the change it showed.
     for (const file of pictures) if (file) rmSync(file, { force: true });
     if (images[0] && images[1]) {
@@ -412,7 +435,7 @@ export function compareRenders({ before, after, out, glob = "*", pxTolerance = 0
       pixels = numbers;
       if (heatmap) found.push({ kind: "pixels", key: "image", ...numbers });
       if (heatmap && out) {
-        for (const folder of ["diff", "side-by-side"]) mkdirSync(join(out, folder), { recursive: true });
+        for (const folder of PICTURES) mkdirSync(join(out, folder), { recursive: true });
         writeFileSync(pictures[0], encodePng(heatmap));
         writeFileSync(pictures[1], encodePng(besideEachOther([images[0], heatmap, images[1]])));
       }
