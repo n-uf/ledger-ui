@@ -1,0 +1,428 @@
+// @vitest-environment happy-dom
+import {
+  Checkbox,
+  DateInput,
+  hasOpenPopupFor,
+  isInsidePopupFor,
+  LookMenu,
+  MonthInput,
+  Segmented,
+  Select,
+} from "@n-uf/ledger-ui/controls";
+import { createLookStore, VENDOR_MARK_IDS, VENDOR_SVG_PATHS } from "@n-uf/ledger-ui/foundations";
+import { act, type ReactElement, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+let container: HTMLElement;
+let root: Root | undefined;
+
+beforeEach(() => {
+  (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+  localStorage.clear();
+  container = document.body.appendChild(document.createElement("div"));
+});
+afterEach(() => {
+  act(() => root?.unmount());
+  root = undefined;
+  container.remove();
+  document.body.innerHTML = "";
+  vi.restoreAllMocks();
+});
+
+function render(element: ReactElement): void {
+  act(() => {
+    root ??= createRoot(container);
+    root.render(element);
+  });
+}
+
+function key(target: Element | Document, name: string, init: KeyboardEventInit = {}): KeyboardEvent {
+  const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...init });
+  act(() => {
+    target.dispatchEvent(event);
+  });
+  return event;
+}
+
+function click(el: Element | null): void {
+  if (!el) throw new Error("nothing to click");
+  act(() => {
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+}
+
+function press(el: Element): void {
+  act(() => {
+    el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  });
+}
+
+const $ = <T extends Element = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
+const $$ = (selector: string): Element[] => [...document.querySelectorAll(selector)];
+
+describe("VENDOR_SVG_PATHS", () => {
+  it("holds a 24×24 path for each shared vendor and nothing else", () => {
+    expect(Object.keys(VENDOR_SVG_PATHS).sort()).toEqual([...VENDOR_MARK_IDS].sort());
+    expect(VENDOR_MARK_IDS).toEqual(["github", "blacksmith", "boat", "local"]);
+    expect(Object.isFrozen(VENDOR_SVG_PATHS)).toBe(true);
+    for (const id of VENDOR_MARK_IDS) {
+      const d = VENDOR_SVG_PATHS[id];
+      expect(d).toMatch(/^[Mm][\d.\-\s,MmLlHhVvCcSsQqTtAaZz]+$/);
+      // Every coordinate stays on the 24×24 grid.
+      for (const n of d.match(/-?\d*\.?\d+/g) ?? []) expect(Math.abs(Number(n))).toBeLessThanOrEqual(24);
+    }
+    expect(VENDOR_SVG_PATHS.blacksmith).toBe(
+      "M2 7h5v3h15v2.5c0 1.6-1.2 2.9-3 3.2V17l2.5 3v1.5H4.5V20L7 17v-1.8C4.1 14.7 2 12.3 2 9.5V7Z",
+    );
+  });
+});
+
+describe("Checkbox", () => {
+  it("reports clicks, mirrors state in data attributes and sets indeterminate", () => {
+    const onChange = vi.fn();
+    render(<Checkbox checked={false} onChange={onChange} label="Fees" dirty invalid aria-describedby="help" />);
+    const input = $<HTMLInputElement>("input")!;
+    expect($(".lu-cb")?.getAttribute("data-state")).toBe("unchecked");
+    expect($(".lu-cb")?.hasAttribute("data-dirty")).toBe(true);
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(input.getAttribute("aria-describedby")).toBe("help");
+    click(input);
+    expect(onChange).toHaveBeenCalledWith(true);
+    render(<Checkbox checked indeterminate onChange={onChange} label="Fees" />);
+    expect(input.indeterminate).toBe(true);
+    expect($(".lu-cb")?.getAttribute("data-state")).toBe("indeterminate");
+    expect(input.getAttribute("aria-checked")).toBe("mixed");
+  });
+
+  it("takes a ref as a plain prop", () => {
+    let el: HTMLInputElement | null = null;
+    render(
+      <Checkbox
+        checked
+        onChange={() => {}}
+        ref={(node) => {
+          el = node;
+        }}
+      />,
+    );
+    expect(el).toBe($("input"));
+  });
+});
+
+describe("Segmented", () => {
+  // biome-ignore lint/correctness/noComponentHookFactories: a describe body runs once, so this is one component
+  function Harness(props: { onChange?: (v: string) => void; disabled?: boolean }): ReactElement {
+    const [value, setValue] = useState("b");
+    return (
+      <Segmented
+        aria-label="Pick"
+        value={value}
+        disabled={props.disabled}
+        size="sm"
+        onChange={(v) => {
+          setValue(v);
+          props.onChange?.(v);
+        }}
+        options={[
+          { value: "a", label: "Alpha" },
+          { value: "b", label: "Beta" },
+          { value: "c", label: "Gamma", disabled: true },
+          { value: "d", label: "Delta" },
+        ]}
+      />
+    );
+  }
+
+  it("is a radiogroup with one tab stop and a bold spacer under every label", () => {
+    render(<Harness />);
+    expect($('[role="radiogroup"]')?.getAttribute("data-size")).toBe("sm");
+    const radios = $$('[role="radio"]');
+    expect(radios.map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "true", "false", "false"]);
+    expect(radios.map((r) => r.getAttribute("tabindex"))).toEqual(["-1", "0", "-1", "-1"]);
+    expect($$(".lu-seg-spacer").map((s) => s.textContent)).toEqual(["Alpha", "Beta", "Gamma", "Delta"]);
+    expect($(".lu-seg-thumb")?.hasAttribute("data-instant")).toBe(true);
+  });
+
+  it("moves with arrows past disabled options and wraps", () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    key($('[role="radio"][aria-checked="true"]')!, "ArrowRight");
+    expect(onChange).toHaveBeenLastCalledWith("d");
+    key($('[role="radio"][aria-checked="true"]')!, "ArrowRight");
+    expect(onChange).toHaveBeenLastCalledWith("a");
+    click($$('[role="radio"]')[1]!);
+    expect(onChange).toHaveBeenLastCalledWith("b");
+  });
+
+  it("ignores keys while disabled", () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} disabled />);
+    key($('[role="radio"][aria-checked="true"]')!, "ArrowRight");
+    expect(onChange).not.toHaveBeenCalled();
+    expect($(".lu-seg")?.hasAttribute("data-disabled")).toBe(true);
+  });
+});
+
+describe("Select", () => {
+  const OPTIONS = [
+    { value: "github", label: "GitHub", note: "Actions" },
+    { value: "aws", label: "Amazon", disabled: true },
+    { value: "boat", label: "Boat" },
+    { value: "ice", label: "Ice" },
+  ];
+
+  // biome-ignore lint/correctness/noComponentHookFactories: a describe body runs once, so this is one component
+  function Harness(props: { onChange?: (v: string) => void; stableWidth?: boolean }): ReactElement {
+    const [value, setValue] = useState("github");
+    return (
+      <Select
+        aria-label="Vendor"
+        value={value}
+        options={OPTIONS}
+        stableWidth={props.stableWidth}
+        onChange={(v) => {
+          setValue(v);
+          props.onChange?.(v);
+        }}
+      />
+    );
+  }
+
+  it("reserves the widest label by default and opens a listbox in a body portal", () => {
+    render(<Harness />);
+    const trigger = $('[role="combobox"]')!;
+    expect($$(".lu-sel-reserve").map((s) => s.textContent)).toEqual(["Select…", "GitHub", "Amazon", "Boat", "Ice"]);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    click(trigger);
+    const list = $('[role="listbox"]')!;
+    expect(list).not.toBeNull();
+    expect(container.contains(list)).toBe(false);
+    expect(list.parentElement?.parentElement).toBe(document.body);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(trigger.getAttribute("aria-activedescendant")).toBe($$('[role="option"]')[0]?.id);
+    expect(hasOpenPopupFor(trigger)).toBe(true);
+    expect(isInsidePopupFor(trigger, list.querySelector('[role="option"]'))).toBe(true);
+  });
+
+  it("no reserve when stableWidth is off", () => {
+    render(<Harness stableWidth={false} />);
+    expect($$(".lu-sel-reserve")).toHaveLength(0);
+  });
+
+  it("keys: arrows skip disabled, Enter picks, Escape closes the leaf and keeps focus", () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    const trigger = $<HTMLButtonElement>('[role="combobox"]')!;
+    trigger.focus();
+    key(trigger, "ArrowDown");
+    expect($('[role="listbox"]')).not.toBeNull();
+    key(trigger, "ArrowDown");
+    expect(trigger.getAttribute("aria-activedescendant")).toBe($$('[role="option"]')[2]?.id);
+    key(trigger, "Enter");
+    expect(onChange).toHaveBeenLastCalledWith("boat");
+    expect($('[role="listbox"]')).toBeNull();
+    key(trigger, "ArrowDown");
+    const esc = key(trigger, "Escape");
+    expect(esc.defaultPrevented).toBe(true);
+    expect($('[role="listbox"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(hasOpenPopupFor(trigger)).toBe(false);
+  });
+
+  it("typeahead while closed picks the first enabled match", () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    const trigger = $('[role="combobox"]')!;
+    key(trigger, "a");
+    expect(onChange).not.toHaveBeenCalled();
+    key(trigger, "i");
+    expect(onChange).toHaveBeenLastCalledWith("ice");
+  });
+
+  it("an outside press closes it without moving focus; a disabled option does nothing", () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    const trigger = $('[role="combobox"]')!;
+    click(trigger);
+    click($$('[role="option"]')[1]!);
+    expect(onChange).not.toHaveBeenCalled();
+    expect($('[role="listbox"]')).not.toBeNull();
+    const outside = document.body.appendChild(document.createElement("p"));
+    press(outside);
+    expect($('[role="listbox"]')).toBeNull();
+  });
+
+  it("mirrors the anchor's [data-ledger-scope] onto the portal", () => {
+    render(
+      <div data-ledger-scope="" data-look="s2-ice" data-theme="dark" data-look-profile="expressive">
+        <Harness />
+      </div>,
+    );
+    click($('[role="combobox"]'));
+    const layer = $('[role="listbox"]')!.closest(".lu-pop-layer")!;
+    expect(layer.getAttribute("data-ledger-scope")).toBe("");
+    expect(layer.getAttribute("data-look")).toBe("s2-ice");
+    expect(layer.getAttribute("data-theme")).toBe("dark");
+    expect(layer.getAttribute("data-look-profile")).toBe("expressive");
+  });
+
+  it("portals to a portalContainer callback", () => {
+    const host = document.body.appendChild(document.createElement("section"));
+    render(<Select aria-label="Here" value="" options={OPTIONS} onChange={() => {}} portalContainer={() => host} />);
+    click($('[role="combobox"]'));
+    expect(host.querySelector('[role="listbox"]')).not.toBeNull();
+    expect($(".lu-sel-text")?.hasAttribute("data-placeholder")).toBe(true);
+  });
+});
+
+describe("DateInput and MonthInput", () => {
+  // biome-ignore lint/correctness/noComponentHookFactories: a describe body runs once, so this is one component
+  function DateHarness(props: { onChange?: (v: string) => void; initial?: string }): ReactElement {
+    const [value, setValue] = useState(props.initial ?? "2026-01-31");
+    return (
+      <DateInput
+        aria-label="Day"
+        value={value}
+        today="2026-01-15"
+        onChange={(v) => {
+          setValue(v);
+          props.onChange?.(v);
+        }}
+      />
+    );
+  }
+
+  it("a 42-cell calendar that pages by month without changing its cell count, and picks", () => {
+    const onChange = vi.fn();
+    render(<DateHarness onChange={onChange} />);
+    click($('[aria-label="Choose date"]'));
+    expect($('[role="dialog"]')).not.toBeNull();
+    expect($$(".lu-cal-cell")).toHaveLength(42);
+    expect($(".lu-cal-title")?.textContent).toBe("January 2026");
+    expect(document.activeElement?.getAttribute("data-iso")).toBe("2026-01-31");
+    click($('[aria-label="Next month"]'));
+    expect($(".lu-cal-title")?.textContent).toBe("February 2026");
+    expect($$(".lu-cal-cell")).toHaveLength(42);
+    expect($('[data-iso="2026-02-28"]')?.getAttribute("tabindex")).toBe("0");
+    click($('[data-iso="2026-02-10"]'));
+    expect(onChange).toHaveBeenLastCalledWith("2026-02-10");
+    expect($('[role="dialog"]')).toBeNull();
+  });
+
+  it("keyboard moves focus by day, week and month; Escape returns focus to the field", () => {
+    render(<DateHarness />);
+    click($('[aria-label="Choose date"]'));
+    const grid = $(".lu-cal-grid")!;
+    key(grid, "ArrowRight");
+    expect(document.activeElement?.getAttribute("data-iso")).toBe("2026-02-01");
+    key($(".lu-cal-grid")!, "ArrowUp");
+    expect(document.activeElement?.getAttribute("data-iso")).toBe("2026-01-25");
+    key($(".lu-cal-grid")!, "PageDown");
+    expect(document.activeElement?.getAttribute("data-iso")).toBe("2026-02-25");
+    key(document.activeElement!, "Escape");
+    expect($('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe($(".lu-date-input"));
+  });
+
+  it("keeps the footer Clear mounted and disabled when empty, and the inline clear in its slot", () => {
+    render(<DateHarness initial="" />);
+    expect($(".lu-date-clear")?.hasAttribute("data-hidden")).toBe(true);
+    click($('[aria-label="Choose date"]'));
+    const clear = $$(".lu-cal-foot button").find((b) => b.textContent === "Clear") as HTMLButtonElement;
+    expect(clear.disabled).toBe(true);
+  });
+
+  it("commits typed valid dates on Enter and reverts invalid ones", () => {
+    const onChange = vi.fn();
+    render(<DateHarness onChange={onChange} />);
+    const input = $<HTMLInputElement>(".lu-date-input")!;
+    const type = (text: string) =>
+      act(() => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        setter.call(input, text);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    type("2026-02-31");
+    key(input, "Enter");
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input.value).toBe("2026-01-31");
+    type("2026-03-01");
+    key(input, "Enter");
+    expect(onChange).toHaveBeenLastCalledWith("2026-03-01");
+  });
+
+  it("Tab cycles inside the dialog", () => {
+    render(<DateHarness />);
+    click($('[aria-label="Choose date"]'));
+    const dialog = $('[role="dialog"]')!;
+    const today = $$(".lu-cal-foot button").find((b) => b.textContent === "Today") as HTMLButtonElement;
+    const clear = $$(".lu-cal-foot button").find((b) => b.textContent === "Clear") as HTMLButtonElement;
+    clear.focus();
+    const tab = key(clear, "Tab");
+    expect(tab.defaultPrevented).toBe(true);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe($('[aria-label="Previous month"]'));
+    expect(today).not.toBeNull();
+  });
+
+  it("MonthInput shows twelve months and picks one", () => {
+    const onChange = vi.fn();
+    render(<MonthInput aria-label="Month" value="2026-12" currentMonth="2026-12" onChange={onChange} />);
+    click($('[aria-label="Choose month"]'));
+    expect($$(".lu-cal-cell")).toHaveLength(12);
+    expect($(".lu-cal-title")?.textContent).toBe("2026");
+    click($('[aria-label="Next year"]'));
+    click($('[data-iso="2027-03"]'));
+    expect(onChange).toHaveBeenLastCalledWith("2027-03");
+  });
+});
+
+describe("LookMenu", () => {
+  it("drives a store: a nested Select for the look and a Segmented Light | Dim", () => {
+    const store = createLookStore({ syncDocument: false, storage: null, defaultTheme: "light" });
+    render(<LookMenu store={store} />);
+    const button = $(".lu-look-btn")!;
+    expect(button.textContent).toContain("Warm paper");
+    click(button);
+    const dialog = $('[role="dialog"]')!;
+    expect(dialog).not.toBeNull();
+    const radios = [...dialog.querySelectorAll('[role="radio"]')];
+    expect(radios.map((r) => r.textContent?.slice(0, r.textContent.length / 2))).toEqual(["Light", "Dim"]);
+    click(radios[1]!);
+    expect(store.getSnapshot().theme).toBe("dark");
+
+    // The look Select is a child popup: Escape closes it first, then the menu.
+    click(dialog.querySelector('[role="combobox"]'));
+    expect($('[role="listbox"]')).not.toBeNull();
+    key(document.activeElement ?? document.body, "Escape");
+    expect($('[role="listbox"]')).toBeNull();
+    expect($('[role="dialog"]')).not.toBeNull();
+    click(dialog.querySelector('[role="combobox"]'));
+    click($$('[role="option"]').find((o) => o.textContent?.includes("Black ink"))!);
+    expect(store.getSnapshot().look).toBe("s2-ink");
+    key(document.activeElement ?? document.body, "Escape");
+    expect($('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("works from props without a store and honours labels", () => {
+    const setLook = vi.fn();
+    render(
+      <LookMenu look="s2-air" theme="dark" setLook={setLook} setTheme={() => {}} lookLabels={{ "s2-air": "Air" }} />,
+    );
+    expect($(".lu-look-btn")?.textContent).toContain("Air");
+    expect($(".lu-look-btn")?.getAttribute("aria-label")).toBe("Look: Air, Dim");
+  });
+
+  it("an outside press closes the menu and its open child together", () => {
+    const store = createLookStore({ syncDocument: false, storage: null });
+    render(<LookMenu store={store} />);
+    click($(".lu-look-btn"));
+    click($('[role="dialog"] [role="combobox"]'));
+    expect($('[role="listbox"]')).not.toBeNull();
+    press(document.body.appendChild(document.createElement("p")));
+    expect($('[role="listbox"]')).toBeNull();
+    expect($('[role="dialog"]')).toBeNull();
+  });
+});
