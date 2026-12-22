@@ -6,7 +6,7 @@ This package uses calendar-aligned versioning (`YY.M.R`), which cannot signal a 
 active development, and any release may include breaking changes. Read the per-release notes below before upgrading: the
 version number alone does not flag them.
 
-## Unreleased
+## 26.12.2 — 2026-12-22
 
 - **`@n-uf/ledger-ui/chrome`** and `./chrome.css` (new, opt-in): `EnvBadge`, the solid pill that names an environment, in
   three tones (`proto`, `preview`, `live`).
@@ -26,6 +26,16 @@ version number alone does not flag them.
   changed field it still commits or reverts first, without submitting. Escape reverts a changed field. A value the owner
   refuses no longer stays in the field. Spaces around a date are dropped as it is typed or pasted.
 - **Tokens**: `--lu-grip` and `--lu-env-{proto,preview,live}-{bg,fg}`.
+- **Data tables, polished while the two consuming apps adopted them**:
+  - Saved column widths are kept from `16` to `900`, so a narrow column persists; a column without a `spec` still clears
+    at the default `48`.
+  - Measuring holds under a host's near-zero reduced-motion `transition-duration`, and keeps `transitionend` on cell
+    descendants, inline transition longhands and the horizontal `scrollLeft`.
+  - `ResizeGrip`'s `currentWidth` is optional. Without it there is no `aria-valuenow`, which WAI-ARIA 1.2 requires on a
+    focusable separator (axe-core `aria-required-attr`), so pass it where you have it.
+  - `ResetColumnsButton` takes a `title`; `SortGlyph` takes a `hintDir`.
+- **Agent skill (`skills/ledger-ui/SKILL.md`)**: data-table notes and a mandatory consumer before/after render-diff gate,
+  run with `scripts/render-diff.mjs` (in the repository only, not in the package).
 
 ## 26.12.1 — 2026-12-22
 
