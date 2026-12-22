@@ -30,6 +30,50 @@ let fit: UseTableFitResult<Col>;
 const inlineTransition = (el: HTMLElement): string =>
   `${el.style.getPropertyValue("transition")} !${el.style.getPropertyPriority("transition")}`;
 
+const LONGHANDS = ["property", "duration", "timing-function", "delay", "behavior"].map((name) => `transition-${name}`);
+/** Inline transitions an app might have set longhand by longhand, as `setProperty` takes them. */
+const OWN_TRANSITIONS: [string, string, string][][] = [
+  [["transition-duration", "150ms", ""]],
+  [["transition-delay", "40ms", "important"]],
+  [
+    ["transition-property", "opacity", ""],
+    ["transition-duration", "1s", "important"],
+  ],
+  [
+    ["transition", "opacity 2s", ""],
+    ["transition-behavior", "allow-discrete", ""],
+  ],
+  [],
+];
+/** An element's inline `transition` and each of its longhands, with priorities. */
+const inlineLonghands = (el: HTMLElement): string[] =>
+  ["transition", ...LONGHANDS].map(
+    (name) => `${name}: ${el.style.getPropertyValue(name)} !${el.style.getPropertyPriority(name)}`,
+  );
+/** Puts `declarations` on each element, in place of any inline transition it had. */
+function giveTransitions(elements: HTMLElement[], declarations: [string, string, string][]): void {
+  for (const el of elements) {
+    for (const name of ["transition", ...LONGHANDS]) el.style.removeProperty(name);
+    for (const declaration of declarations) el.style.setProperty(...declaration);
+  }
+}
+/** happy-dom keeps a shorthand and its longhands apart; in a browser a write to `transition` replaces all five. */
+function writeTransitionAsABrowserDoes(): void {
+  const proto = Object.getPrototypeOf(document.createElement("div").style) as CSSStyleDeclaration;
+  const { setProperty, removeProperty } = proto;
+  const drop = (style: CSSStyleDeclaration): void => {
+    for (const name of LONGHANDS) removeProperty.call(style, name);
+  };
+  vi.spyOn(proto, "setProperty").mockImplementation(function (this: CSSStyleDeclaration, name, value, priority) {
+    if (name === "transition") drop(this);
+    setProperty.call(this, name, value, priority);
+  });
+  vi.spyOn(proto, "removeProperty").mockImplementation(function (this: CSSStyleDeclaration, name) {
+    if (name === "transition") drop(this);
+    return removeProperty.call(this, name);
+  });
+}
+
 beforeEach(() => {
   (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
   content = { ...NEEDS };
@@ -166,6 +210,38 @@ describe("useTableFit", () => {
     await again();
     during();
     expect(inlineTransition(table())).toBe(before);
+  });
+
+  it("gives back the transition longhands the table had", async () => {
+    writeTransitionAsABrowserDoes();
+    await render(<Table remeasureEvent="again" />);
+    for (const declarations of OWN_TRANSITIONS) {
+      giveTransitions([table()], declarations);
+      const before = inlineLonghands(table());
+      passes = [];
+      await act(async () => void window.dispatchEvent(new Event("again")));
+      expect(passes.length).toBeGreaterThan(0);
+      for (const pass of passes) expect(pass.transition).toBe("none !important");
+      expect(inlineLonghands(table())).toEqual(before);
+    }
+  });
+
+  it("flushes the restored least width before the table's transition comes back", async () => {
+    await render(<Table remeasureEvent="again" />);
+    const flushes: string[] = [];
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+      if (this.tagName === "TABLE") flushes.push(`${this.style.minWidth}|${this.className}|${inlineTransition(this)}`);
+      return 0;
+    });
+    table().style.setProperty("transition", "min-width 200ms");
+    // Also when a column cannot be measured.
+    for (const spend of [NEEDS.spend, 0]) {
+      content.spend = spend;
+      flushes.length = 0;
+      await act(async () => void window.dispatchEvent(new Event("again")));
+      expect(flushes).toEqual(["340px|lu-tbl app-table|none !important"]);
+      expect(inlineTransition(table())).toBe("min-width 200ms !");
+    }
   });
 
   it("drops columns as the room shrinks, in both sets of classes, and brings them back", async () => {
@@ -441,6 +517,36 @@ describe("measureGridColLeast", () => {
     expect(() => measure(el)).toThrow("no layout");
     expect(state()).toEqual(before);
     expect(el.style.getPropertyValue("--c1")).toBe("320px");
+  });
+
+  it("gives back transition longhands, also after a failed reading, when a row is a cell too", () => {
+    writeTransitionAsABrowserDoes();
+    const el = container.appendChild(document.createElement("div"));
+    // The inner row is also the outer row's cell, so it is listed twice.
+    el.innerHTML = '<div class="row"><i></i><b class="row"><i></i><b></b></b></div>';
+    const outer = el.firstElementChild as HTMLElement;
+    const inner = outer.children[1] as HTMLElement;
+    const still = [el, outer, inner, inner.children[1] as HTMLElement];
+    const rect = vi.mocked(Element.prototype.getBoundingClientRect);
+    for (const declarations of OWN_TRANSITIONS) {
+      giveTransitions(still, declarations);
+      const before = still.map(inlineLonghands);
+      const during: string[] = [];
+      rect.mockImplementation(() => {
+        during.push(...still.map(inlineTransition));
+        return new DOMRect(0, 0, 100, 10);
+      });
+      expect(measure(el)).toBe(100);
+      expect(during.length).toBeGreaterThan(0);
+      for (const transition of during) expect(transition).toBe("none !important");
+      expect(still.map(inlineLonghands)).toEqual(before);
+
+      rect.mockImplementation(() => {
+        throw new Error("no layout");
+      });
+      expect(() => measure(el)).toThrow("no layout");
+      expect(still.map(inlineLonghands)).toEqual(before);
+    }
   });
 
   it("falls back when there is nothing to measure", () => {

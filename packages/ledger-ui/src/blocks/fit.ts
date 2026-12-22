@@ -1,6 +1,6 @@
 // Which columns a table shows at a width: pure functions of the width, each column's measured need and the widths the
 // user set. The same inputs give the same columns whichever way the width got there, so nothing flaps. No React; only
-// `measureGridColLeast` at the end touches the DOM.
+// `freezeTransitions` and `measureGridColLeast` at the end touch the DOM.
 
 /** The least width a table's name column keeps while optional columns can still drop. */
 export const NAME_FLOOR = 112;
@@ -174,6 +174,44 @@ export function resolveTableFit<K extends string>(input: ResolveTableFitInput<K>
   };
 }
 
+const TRANSITION_LONGHANDS = [
+  "transition-property",
+  "transition-duration",
+  "transition-timing-function",
+  "transition-delay",
+  "transition-behavior",
+];
+
+/**
+ * Stops every transition on `elements` for a measurement, and returns what gives each its own inline transition back.
+ * Writing the `transition` shorthand replaces the longhands, so an app that set only some of them needs them kept one by
+ * one. Internal: not exported from the subpath.
+ */
+export function freezeTransitions(elements: Iterable<HTMLElement>): () => void {
+  // Once each: a second reading of the same element would be of the frozen one.
+  const saved = [...new Set(elements)].map((el) => {
+    const read = (name: string): [string, string, string] => [
+      name,
+      el.style.getPropertyValue(name),
+      el.style.getPropertyPriority(name),
+    ];
+    return { el, shorthand: read("transition"), longhands: TRANSITION_LONGHANDS.map(read) };
+  });
+  for (const { el } of saved) el.style.setProperty("transition", "none", "important");
+  return () => {
+    for (const { el, shorthand, longhands } of saved) {
+      el.style.removeProperty("transition");
+      const [, whole, wholePriority] = shorthand;
+      if (whole) el.style.setProperty("transition", whole, wholePriority);
+      for (const [name, value, priority] of longhands) {
+        if (value && (el.style.getPropertyValue(name) !== value || el.style.getPropertyPriority(name) !== priority)) {
+          el.style.setProperty(name, value, priority);
+        }
+      }
+    }
+  };
+}
+
 /**
  * The least safe width of column `colIndex` in a table built from CSS Grid rows (`rowSelector`, the head row first),
  * where the column's width is the custom property `cssVar` on `container`. It reads the column's declared width without
@@ -199,19 +237,16 @@ export function measureGridColLeast(
   // Only what is added here is taken off again: another measurement may be under way, or the app may use the class.
   const marksContainer = !container.classList.contains(measureClass);
   const marksRows = rows.filter((row) => !row.classList.contains(MEASURING_ROW));
-  // The rows are what `cssVar` sizes, and no measuring class is on them yet when the declared width is read.
-  const still = [container, ...rows, ...rows.map((row) => row.children[colIndex])]
-    .filter((el): el is HTMLElement => el !== undefined)
-    .map((el) => ({
-      el,
-      transition: el.style.getPropertyValue("transition"),
-      priority: el.style.getPropertyPriority("transition"),
-    }));
   let declared = 0;
   let natural = 0;
+  // A width that is still on its way would be read as the one it is leaving. The rows are what `cssVar` sizes, and no
+  // measuring class is on them yet when the declared width is read.
+  const restoreTransitions = freezeTransitions(
+    [container, ...rows, ...rows.map((row) => row.children[colIndex])].filter(
+      (el): el is HTMLElement => el instanceof HTMLElement,
+    ),
+  );
   try {
-    // A width that is still on its way would be read as the one it is leaving.
-    for (const { el } of still) el.style.setProperty("transition", "none", "important");
     if (custom) container.style.removeProperty(cssVar);
     declared = Math.ceil(head.getBoundingClientRect().width);
     container.classList.add(measureClass);
@@ -226,10 +261,7 @@ export function measureGridColLeast(
     if (custom) container.style.setProperty(cssVar, custom, priority);
     // The put-back widths take hold while nothing can move, so the caller reads them at once too.
     void container.offsetWidth;
-    for (const { el, transition, priority } of still) {
-      if (transition) el.style.setProperty("transition", transition, priority);
-      else el.style.removeProperty("transition");
-    }
+    restoreTransitions();
   }
   if (natural <= 0) return Math.max(fallbackMin, declared);
   return Math.min(natural, GRID_LEAST_MAX, declared > 0 ? declared : natural);

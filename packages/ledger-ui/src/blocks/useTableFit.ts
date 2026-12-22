@@ -2,7 +2,7 @@
 
 import { type CSSProperties, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cx } from "../controls/parts.tsx";
-import { droppedClasses, effectiveNeedsOf, NAME_FLOOR, resolveTableFit } from "./fit.ts";
+import { droppedClasses, effectiveNeedsOf, freezeTransitions, NAME_FLOOR, resolveTableFit } from "./fit.ts";
 
 export interface UseTableFitOptions<K extends string> {
   /** The columns that can drop, the one kept longest first. */
@@ -218,12 +218,10 @@ function measureColumns<K extends string>(
   if (!table.isConnected || table.getClientRects().length === 0) return null;
   const className = table.className;
   const minWidth = table.style.minWidth;
-  const transition = table.style.getPropertyValue("transition");
-  const transitionPriority = table.style.getPropertyPriority("transition");
   const { scrollLeft, scrollTop } = wrap;
+  // A least width that is still on its way would be read as the one it is leaving.
+  const restoreTransitions = freezeTransitions([table]);
   try {
-    // A least width that is still on its way would be read as the one it is leaving.
-    table.style.setProperty("transition", "none", "important");
     // Without this the table's own least width would stretch every column, and a table that once did not fit would never
     // find out that it fits again.
     table.style.minWidth = "0px";
@@ -243,8 +241,10 @@ function measureColumns<K extends string>(
   } finally {
     table.className = className;
     table.style.minWidth = minWidth;
-    if (transition) table.style.setProperty("transition", transition, transitionPriority);
-    else table.style.removeProperty("transition");
+    // The least width takes hold while nothing can move: an app's own `min-width` transition would otherwise start from
+    // 0, and the narrow table at its start would pull the scroll position to 0 for good.
+    void table.offsetWidth;
+    restoreTransitions();
     // The narrower table may have pulled the scroll position in.
     if (wrap.scrollLeft !== scrollLeft) wrap.scrollLeft = scrollLeft;
     if (wrap.scrollTop !== scrollTop) wrap.scrollTop = scrollTop;
