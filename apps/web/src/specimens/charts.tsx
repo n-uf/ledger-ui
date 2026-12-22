@@ -187,7 +187,7 @@ export function CapTrendChart(props: CapTrendChartProps): ReactElement {
         <span className="lab-readout-date lu-mono">{dayDate(date)}</span>
         {series.map((s) => (
           <span key={s.pool.id} className="lab-readout-item" data-off={visible.includes(s.pool.id) ? undefined : ""}>
-            <span className="lab-swatch" data-slot={s.pool.slot} />
+            <span className="lab-series-swatch" data-slot={s.pool.slot} />
             <span className="lab-readout-name">{s.pool.label}</span>
             <span className="lab-readout-value lu-num">
               {visible.includes(s.pool.id) ? percent(s.points[at]!.pct) : "—"}
@@ -345,7 +345,7 @@ export function SparkBars(props: SparkBarsProps): ReactElement {
           {data.map((d, i) => (
             <path
               key={d.date}
-              className="lab-bar"
+              className="lab-spark-bar"
               data-slot={slot}
               data-active={i === at && active !== null ? "" : undefined}
               data-last={i === last ? "" : undefined}
@@ -451,7 +451,7 @@ export function SeriesToggles(props: {
           }
           label={
             <span className="lab-legend">
-              <span className="lab-swatch" data-slot={pool.slot} />
+              <span className="lab-series-swatch" data-slot={pool.slot} />
               {pool.label}
             </span>
           }
@@ -511,7 +511,7 @@ export function ChartsExploration(): ReactElement {
               {POOLS.map((pool) => (
                 <div key={pool.id} className="lab-spark-pool">
                   <span className="lab-legend">
-                    <span className="lab-swatch" data-slot={pool.slot} />
+                    <span className="lab-series-swatch" data-slot={pool.slot} />
                     {pool.label}
                   </span>
                   <SparkBars

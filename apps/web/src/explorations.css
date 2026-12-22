@@ -31,7 +31,7 @@
   --lab-series: var(--lab-series-3);
 }
 
-.lab-swatch {
+.lab-series-swatch {
   display: inline-block;
   flex: none;
   width: 10px;
@@ -253,18 +253,18 @@
   min-width: 0;
 }
 
-.lab-bar {
+.lab-spark-bar {
   fill: var(--lab-series);
   opacity: 0.78;
   transition: opacity var(--lu-dur-fast) var(--lu-ease);
 }
 
-.lab-bar[data-last],
-.lab-bar[data-active] {
+.lab-spark-bar[data-last],
+.lab-spark-bar[data-active] {
   opacity: 1;
 }
 
-.lab-bar[data-active] {
+.lab-spark-bar[data-active] {
   fill: var(--ink);
 }
 
@@ -784,6 +784,7 @@
 /* The ledger runs edge to edge: its pane body drops its padding, so the sticky header sits flush at the top. */
 .lab-tl-body:has(> .lab-ledger-wrap) {
   padding: 0;
+  overflow-x: auto;
 }
 
 .lab-ledger {
