@@ -98,6 +98,15 @@
     --lu-solid-line: var(--solid);
     --lu-opt-hover: var(--focus);
     --lu-opt-on: var(--active);
+    /* The column resize grip: >= 5.1:1 on --tint and --panel in every look and theme (3:1 is the floor for an edge). */
+    --lu-grip: var(--mute);
+    /* Environment badges: solid fills that read the same in every look, >= 5.1:1 in light and >= 6.5:1 in dark. */
+    --lu-env-proto-bg: #9e1c73;
+    --lu-env-proto-fg: #ffffff;
+    --lu-env-preview-bg: #c2410c;
+    --lu-env-preview-fg: #ffffff;
+    --lu-env-live-bg: #157a3e;
+    --lu-env-live-fg: #ffffff;
     --lu-lbl-case: uppercase;
     --lu-lbl-fs: var(--fs-xs);
     --lu-lbl-ls: var(--lbl-ls);
@@ -289,6 +298,12 @@
     --log-bg: #1c1a16;
     --log-ink: #ebe5da;
     --lu-solid-line: var(--hair2);
+    --lu-env-proto-bg: #e674b0;
+    --lu-env-proto-fg: #2a071b;
+    --lu-env-preview-bg: #ef9552;
+    --lu-env-preview-fg: #281004;
+    --lu-env-live-bg: #5ec885;
+    --lu-env-live-fg: #062413;
   }
 
   :root[data-theme="dark"][data-look="s2-cool"],
