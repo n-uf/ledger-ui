@@ -140,6 +140,20 @@ describe("the sort head", () => {
     expect($(".lu-sg").getAttribute("aria-hidden")).toBe("true");
   });
 
+  it("hints downwards only while unsorted and asked to", () => {
+    const attributes = () => [$(".lu-sg").getAttribute("data-dir"), $(".lu-sg").getAttribute("data-hint-dir")];
+    render(<SortGlyph dir={null} />);
+    expect(attributes()).toEqual([null, null]);
+    render(<SortGlyph dir={null} hintDir="asc" />);
+    expect(attributes()).toEqual([null, null]);
+    render(<SortGlyph dir={null} hintDir="desc" />);
+    expect(attributes()).toEqual([null, "desc"]);
+    for (const dir of ["asc", "desc"] as const) {
+      render(<SortGlyph dir={dir} hintDir="desc" />);
+      expect(attributes()).toEqual([dir, null]);
+    }
+  });
+
   it("sorts text upwards first when no kind is given", () => {
     const toggle = vi.fn();
     sortHeadProps("name", null, toggle).onClick();
