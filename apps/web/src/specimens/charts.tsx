@@ -37,7 +37,7 @@ import { POOL_MARK_PATHS } from "./pool-marks.ts";
 // ---------- geometry helpers ----------
 
 /** The element's content width, kept current; `fallback` before the first measurement. */
-export function useWidth(ref: RefObject<HTMLElement | null>, fallback = 640): number {
+function useWidth(ref: RefObject<HTMLElement | null>, fallback = 640): number {
   const [width, setWidth] = useState(fallback);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -55,7 +55,7 @@ export function useWidth(ref: RefObject<HTMLElement | null>, fallback = 640): nu
 }
 
 /** A monotone cubic path through the points (Fritsch–Carlson): smooth, and never overshoots a data point. */
-export function monotonePath(points: readonly (readonly [number, number])[]): string {
+function monotonePath(points: readonly (readonly [number, number])[]): string {
   const n = points.length;
   if (n === 0) return "";
   const f = (v: number): string => (Math.round(v * 100) / 100).toString();
@@ -445,10 +445,7 @@ const PERIODS = [
 ] as const;
 
 /** Every pool as a checkbox whose label is its legend entry. */
-export function SeriesToggles(props: {
-  visible: readonly PoolId[];
-  onChange: (visible: PoolId[]) => void;
-}): ReactElement {
+function SeriesToggles(props: { visible: readonly PoolId[]; onChange: (visible: PoolId[]) => void }): ReactElement {
   return (
     <span className="lab-series-toggles">
       {POOLS.map((pool) => (

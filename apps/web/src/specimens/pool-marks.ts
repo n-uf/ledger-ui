@@ -3,8 +3,6 @@
 
 export type PoolMarkId = "burst" | "fleet" | "edge" | "local";
 
-export const POOL_MARK_IDS: readonly PoolMarkId[] = ["burst", "fleet", "edge", "local"];
-
 export const POOL_MARK_PATHS: Readonly<Record<PoolMarkId, string>> = Object.freeze({
   /** A bolt: burst capacity. */
   burst: "M13.5 2 5 13.5h6L10.5 22 19 10.5h-6L13.5 2Z",

@@ -312,7 +312,7 @@ function Pane(props: { args: TilingRenderTileProps }): ReactElement {
   const grouped = Boolean(args.group);
   const cls = ["lu-t-pane lu-t-surf lab-tl-pane"];
   if (grouped) cls.push("lu-t-grouped lab-tl-grouped");
-  if (args.isCollapsed) cls.push("lu-t-collapsed lab-tl-collapsed");
+  if (args.isCollapsed) cls.push("lu-t-collapsed");
   if (args.isMaximized) cls.push("lu-t-maximized");
   // hypr-tiling owns the source pane's look (dragChrome.sourcePane); dimming it here would wash out the lifted bar.
   if (args.isDragSource) cls.push("lu-t-held");

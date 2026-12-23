@@ -16,7 +16,7 @@ import { POOLS } from "./ledger-data.ts";
 export const LOOK_LABEL: Readonly<Record<LookId, string>> = Object.fromEntries(
   lookStore.looks.map((meta) => [meta.id, meta.label]),
 ) as Record<LookId, string>;
-export const THEME_LABEL: Readonly<Record<ThemeId, string>> = { light: "Light", dark: "Dim" };
+const THEME_LABEL: Readonly<Record<ThemeId, string>> = { light: "Light", dark: "Dim" };
 
 const SWATCHES = ["--paper", "--panel", "--tint", "--hair2", "--lu-ctl-line", "--ink", "--teal", "--blue", "--red"];
 
@@ -35,7 +35,7 @@ interface Ratios {
 }
 
 /** The contrast figures a cell shows, measured from what the scope computes. */
-export function measureScope(scope: Element): { ratios: Ratios; colors: Record<string, string> } | null {
+function measureScope(scope: Element): { ratios: Ratios; colors: Record<string, string> } | null {
   const t = resolveTokens(scope, [
     "--ink",
     "--mute",

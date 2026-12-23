@@ -64,7 +64,7 @@ export function useSize(ref: RefObject<HTMLElement | null>): { width: number; he
   return size;
 }
 
-export function PoolMark(props: { mark: PoolMarkId; size?: number }): ReactElement {
+function PoolMark(props: { mark: PoolMarkId; size?: number }): ReactElement {
   const size = props.size ?? 14;
   return (
     <svg className="lab-vmark" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
@@ -675,7 +675,7 @@ const DAILY_M = { l: 40, r: 16, t: 12, b: 22 } as const;
  * date ticks, a dashed window-average line and a readout above it. Pointer or arrow keys scrub a day: its column is
  * highlighted and the other days dim a little. Bars stay slim however wide the pane is.
  */
-export function DailySpendChart(props: {
+function DailySpendChart(props: {
   data: readonly DayTotal[];
   pools: readonly Pool[];
   label: string;

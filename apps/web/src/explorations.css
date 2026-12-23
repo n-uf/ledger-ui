@@ -696,12 +696,6 @@
   white-space: nowrap;
 }
 
-/* A collapsed pane always shows the way back. */
-.lab-tl-collapsed .lab-tl-btns {
-  opacity: 1;
-  pointer-events: auto;
-}
-
 .lab-tl-body {
   padding: 8px 10px;
   overflow-x: hidden;
@@ -710,18 +704,6 @@
   color: var(--ink2);
   font-size: var(--fs-s);
   line-height: 1.45;
-}
-
-/* The drop preview in blue, like the swap mark; the kit's own are neutral. */
-.lab-tl-drop {
-  border: 2px solid var(--blue);
-  background: color-mix(in srgb, var(--blue) 12%, transparent);
-  opacity: 1;
-}
-
-.lab-tl-fill {
-  height: 100%;
-  min-height: 0;
 }
 
 /* The plot sits in its own subtle box: paper inside the panel, a hairline rim. */
@@ -1791,30 +1773,6 @@
 .lab-forecast-plot {
   flex: 1 1 0;
   min-height: 0;
-}
-
-.lab-daily-pools {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.lab-daily-pool {
-  display: grid;
-  grid-template-columns: 112px minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-}
-
-.lab-daily-pool .lab-micro-plot rect {
-  fill: var(--lab-series);
-  opacity: 0.55;
-}
-
-.lab-daily-pool .lab-micro-plot rect[data-last] {
-  opacity: 1;
 }
 
 .lab-daily-name {

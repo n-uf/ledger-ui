@@ -122,7 +122,7 @@ Submit while `!valid`. Enter settles a changed field without submitting the form
 TypeScript source (the `@n-uf/source` export condition) for hot reload, without touching `package.json` or the lockfile.
 `node scripts/consumers-check.mjs --help` type-checks consuming apps against a checkout.
 
-**Versions.** Calendar versions `YY.M.R`, not SemVer: any release may break. Pin an exact version (`"26.12.0"`), read
+**Versions.** Calendar versions `YY.M.R`, not SemVer: any release may break. Pin an exact version (`"26.12.2"`), read
 the changelog before upgrading, and in a range on another calendar-versioned package use `>=26.12.17`, never
 `^26.12.17` (January is `27.1.0`, which a caret refuses). Lockfiles resolve `@n-uf/*` from `registry.npmjs.org` only.
 

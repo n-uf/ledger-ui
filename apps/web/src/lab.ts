@@ -22,7 +22,7 @@ export const LOOK_OPTIONS = {
   defaultTheme: "system",
 } as const;
 
-export const PROFILE_KEY = "ledger-lab-profile";
+const PROFILE_KEY = "ledger-lab-profile";
 
 function storedProfile(): LookProfileId {
   try {
