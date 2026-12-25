@@ -173,18 +173,27 @@ import { Drawer, Modal, Popover } from "@n-uf/ledger-ui/controls";
 ```
 
 - All of them, with popups and tooltips, stand in one stack: whatever opened last is on top, and one Escape closes one
-  layer. Don't listen for Escape yourself. A press outside closes popovers, and a click on a scrim closes a dialog once
-  nothing stands on it.
+  layer, a tooltip first. Don't listen for Escape yourself. A press outside closes popovers, and a click on a scrim closes
+  a dialog once nothing stands on it.
+- An overlay on its way out (`--lu-dur-exit`, 110ms) uses up Escape, so a held key never closes what is under it. A test
+  that presses Escape twice waits for the first overlay to leave.
 - Focus moves in when one opens and back when it closes (`focusReturnRef`, `restoreFocus`). A new `focusKey` moves it in
   again, for a dialog whose next step takes the focused button away.
 - `busy` makes Escape and presses outside wait. You can still close it yourself.
 - Render them with `open`, not `{open && <Modal …>}`, or they leave without their exit.
 - A popover closes once its anchor has scrolled out of sight (`closeOnAnchorLost`). `getAnchorElement` with `focusKey`
   moves one popover along the bars of a chart, and `getAnchorRect` hangs it from a point.
+- A popover's `id` is for `aria-controls` on its trigger, and `portalContainer` mounts it somewhere else than the body.
+  `remeasureEvent` names events on `window` that place it again, for an anchor that moves without a scroll or a resize.
+  `usePopup` takes the last two as well, and its result says in `placed` whether the popup has its first position yet.
+- `data-*` props (a `data-testid`, a hook for your CSS) go on the popover, dialog or drawer itself, and on a
+  `CopyButton`'s button. The kit's own, such as `data-state`, win.
 - A drawer with `portal={false}` stays where it is rendered when `mode` changes, so its fields, focus and scroll stay
   too. Its row needs `overflow: clip` for the slide, and no ancestor with a `transform`. Set its width with
   `--lu-drawer-w`. Without a scrim (`modal={false}`, or inline) the page beside it stays live: name the rows that fill it
   in `outsideIgnore`. An inline drawer closes on an Escape nothing else has used, wherever the focus is.
+- Keep a drawer inline while a modal is open above it: one that turns into an overlay then counts as opened last, and
+  lands on top of the modal.
 
 ## Copying
 
@@ -203,6 +212,9 @@ nothing, so show it from `onCopy`. `useCopyFlash` and `FlashLabel` do the same f
 `@n-uf/ledger-ui/foundations` also has `usePhone()` (760px or less) and `useMediaQuery(query)`, both safe on a server,
 `announce(message)` for screen readers, and `linkClick(navigate)`: an `onClick` for real links that leaves new tabs,
 downloads and other sites to the browser.
+
+`@n-uf/ledger-ui/chrome.css` has `.lu-foot` for a footer strip and `.lu-basis-bar` for a small share bar in it. For parts
+with gaps between them, give the bar `background: transparent` and a `gap`, or its track shows through.
 
 ## Segmented and look menu
 
@@ -253,6 +265,10 @@ function Costs({ rows }) {
 
 With `forced-colors: active` the stylesheets draw in system colors what a fill or a shadow says otherwise: chosen
 options, checked boxes, invalid fields, panel and dialog edges, resize grips. Your own fills need the same.
+
+These rules are in `@layer ledger.*`, so any unlayered rule of yours wins over them. One that takes a border away for a
+look (`[data-look="s2-air"] .lu-panel { border: 0 }`) also takes the edge away here. Put it inside
+`@media not (forced-colors: active)`, or give the border back under `@media (forced-colors: active)`.
 
 ## Tiling panes
 

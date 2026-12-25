@@ -69,11 +69,18 @@ export interface UsePopupOptions {
    * default.
    */
   portalContainer?: HTMLElement | ((anchor: HTMLElement) => HTMLElement | null) | null;
+  /**
+   * Events on `window` that also place it again while it is open, for an anchor that moves without a scroll or a resize,
+   * as when an app's panes change places.
+   */
+  readonly remeasureEvent?: string | readonly string[];
 }
 
 export interface UsePopupResult {
   /** Whether the popup element should be rendered (through `portal`). */
   mounted: boolean;
+  /** False until it has its first position. It is hidden till then, and nothing hidden takes focus. */
+  readonly placed: boolean;
   state: PopupPresenceState;
   side: PopupSide;
   /** Position and stacking for the popup element. */
@@ -102,8 +109,6 @@ export function usePopup(options: UsePopupOptions): UsePopupResult {
 export interface PopupLayerResult extends UsePopupResult {
   /** Its name in the overlay stack. */
   readonly id: string;
-  /** False until it has its first position: it is hidden till then. */
-  readonly placed: boolean;
 }
 
 /** `usePopup` for the kit's own popups, one of which keeps the focus inside while it is open. */
@@ -221,7 +226,11 @@ export function usePopupLayer(options: UsePopupOptions, trapFocus: boolean): Pop
     else seen.current = false;
   }, [live, follow, anchor]);
 
-  // Keep it in place while open: resizes, scrolls outside it, its own size changing.
+  const { remeasureEvent } = options;
+  // As a string, so an array written inline is not a new list on every render.
+  const eventsKey = (typeof remeasureEvent === "string" ? [remeasureEvent] : (remeasureEvent ?? [])).join("\n");
+
+  // Keep it in place while open: resizes, scrolls outside it, its own size changing, and what the app names.
   useEffect(() => {
     if (!live || typeof window === "undefined") return;
     const popup = popupRef.current;
@@ -233,6 +242,9 @@ export function usePopupLayer(options: UsePopupOptions, trapFocus: boolean): Pop
     window.addEventListener("scroll", onScroll, true);
     window.visualViewport?.addEventListener("resize", follow);
     window.visualViewport?.addEventListener("scroll", follow);
+    // A name given twice, or "resize", still adds `follow` once.
+    const events = eventsKey === "" ? [] : eventsKey.split("\n");
+    for (const event of events) window.addEventListener(event, follow);
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => follow()) : null;
     if (popup) observer?.observe(popup);
     if (anchor) observer?.observe(anchor);
@@ -241,9 +253,10 @@ export function usePopupLayer(options: UsePopupOptions, trapFocus: boolean): Pop
       window.removeEventListener("scroll", onScroll, true);
       window.visualViewport?.removeEventListener("resize", follow);
       window.visualViewport?.removeEventListener("scroll", follow);
+      for (const event of events) window.removeEventListener(event, follow);
       observer?.disconnect();
     };
-  }, [live, follow, popupRef, anchor]);
+  }, [live, follow, popupRef, anchor, eventsKey]);
 
   const style: CSSProperties = {
     position: "fixed",

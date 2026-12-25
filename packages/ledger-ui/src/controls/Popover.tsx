@@ -3,11 +3,15 @@
 import { type ReactNode, type RefObject, useId, useRef } from "react";
 import { useIsoLayoutEffect } from "../internal/presence.ts";
 import { keepTabInside, useFocusOnOpen } from "./overlay.ts";
-import { ariaOf, type ControlAriaProps, cx } from "./parts.tsx";
-import { usePopupLayer } from "./popup.tsx";
+import { ariaOf, type ControlAriaProps, cx, dataPropsOf } from "./parts.tsx";
+import { type UsePopupOptions, usePopupLayer } from "./popup.tsx";
 import type { PopupAlign, PopupRect, PopupSide } from "./popup-model.ts";
 
 export interface PopoverProps extends ControlAriaProps {
+  /** For the popover's element. What the kit sets itself (`data-state`, `data-side`) wins. */
+  readonly [key: `data-${string}`]: string | number | boolean | undefined;
+  /** The id of the popover's element, for `aria-controls` on its trigger. Default: one of its own. */
+  readonly id?: string;
   open: boolean;
   onClose: () => void;
   /** What it hangs from. See `UsePopupOptions` for this and the other options the two share. */
@@ -24,6 +28,8 @@ export interface PopoverProps extends ControlAriaProps {
   closeOnAnchorLost?: boolean;
   outsideIgnore?: (target: Node) => boolean;
   openGraceMs?: number;
+  readonly portalContainer?: UsePopupOptions["portalContainer"];
+  readonly remeasureEvent?: UsePopupOptions["remeasureEvent"];
   /** Keeps Tab, and the focus, inside while it is open. Default: false. */
   trapFocus?: boolean;
   /**
@@ -44,7 +50,7 @@ export interface PopoverProps extends ControlAriaProps {
 /** A panel that hangs from an anchor, for anything richer than a tooltip: links, buttons, a small form. */
 export function Popover(props: PopoverProps): ReactNode {
   const { open, autoFocus, children, className, focusKey, role = "dialog", trapFocus = false } = props;
-  const id = useId();
+  const ownId = useId();
   const surface = useRef<HTMLDivElement | null>(null);
   const popup = usePopupLayer(
     {
@@ -63,6 +69,8 @@ export function Popover(props: PopoverProps): ReactNode {
       closeOnAnchorLost: props.closeOnAnchorLost ?? true,
       outsideIgnore: props.outsideIgnore,
       openGraceMs: props.openGraceMs,
+      portalContainer: props.portalContainer,
+      remeasureEvent: props.remeasureEvent,
       focusReturnRef: props.focusReturnRef,
       restoreFocus: props.restoreFocus,
     },
@@ -90,11 +98,12 @@ export function Popover(props: PopoverProps): ReactNode {
     // biome-ignore lint/a11y/useAriaPropsSupportedByRole: aria-modal only as a dialog
     <div
       ref={surface}
-      id={id}
+      id={props.id ?? ownId}
       role={role}
       aria-modal={role === "dialog" ? false : undefined}
       tabIndex={-1}
       className={cx("lu-pop lu-popover", className)}
+      {...dataPropsOf(props)}
       data-state={popup.state}
       data-side={popup.side}
       aria-hidden={popup.state === "closing" || undefined}

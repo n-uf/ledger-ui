@@ -13,7 +13,7 @@ import {
   useScopeMirror,
 } from "./overlay.ts";
 import { overlaySurfaceZIndex } from "./overlay-stack.ts";
-import { ariaOf, type ControlAriaProps, cx } from "./parts.tsx";
+import { ariaOf, type ControlAriaProps, cx, dataPropsOf } from "./parts.tsx";
 import { Scrim } from "./Scrim.tsx";
 
 /** 360, 480, 640 and 880px wide, or as large as the window; always 16px inside it. */
@@ -21,6 +21,8 @@ export type ModalSize = "sm" | "md" | "lg" | "xl" | "full";
 
 /** A dialog needs a name: `aria-label` or `aria-labelledby`. */
 export interface ModalProps extends ControlAriaProps {
+  /** For the dialog's element. What the kit sets itself (`data-state`, `data-size`) wins. */
+  readonly [key: `data-${string}`]: string | number | boolean | undefined;
   open: boolean;
   onClose: () => void;
   /** Something is running: Escape and a press on the backdrop do nothing until it is done. The app may still close it. */
@@ -100,6 +102,7 @@ export function Modal(props: ModalProps): ReactNode {
           aria-busy={busy || undefined}
           tabIndex={-1}
           className={cx("lu-modal-panel", className)}
+          {...dataPropsOf(props)}
           data-size={size}
           data-state={state}
           aria-hidden={state === "closing" || undefined}

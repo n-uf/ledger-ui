@@ -114,6 +114,13 @@ trap, scrim or `z-index` of its own. Take those out when you move one over.
   and have no `transform` above it. The overlay is fixed to the window; to keep it under the app's bar give it
   `position: absolute` in your own CSS. For a list whose rows fill the drawer: `modal={false}` and `outsideIgnore`.
 - Inline it is no overlay: it takes no focus, and closes on an Escape that nothing else has used, wherever the focus is.
+  Hold `mode="inline"` while a modal is open above it: turning into an overlay counts as opening, so it would land on top.
+- An overlay on its way out (`--lu-dur-exit`) uses up Escape, and a tooltip goes before any overlay. A check that presses
+  Escape twice waits until the first layer has left the page.
+- `data-*` props (`data-testid`) go on the surface itself, and on `CopyButton`'s button; the kit's `data-state` and the like
+  win. `<Popover>` takes an `id` for the trigger's `aria-controls`.
+- `<Popover>` and `usePopup` take `portalContainer`, and `remeasureEvent` for `window` events that move the anchor without
+  a scroll or a resize. `usePopup` returns `placed`: false until the first position, while the popup can't take focus.
 - Opening moves the focus in and closing moves it back, at once and only if it was inside. Pass `focusReturnRef` when the
   opener is gone by then. Render with `open`, not `{open && …}`, to keep the exit.
 - `hasOpenPopupFor` and `isInsidePopupFor` still say whether a popup belongs to an element, as a row that commits on blur
@@ -126,6 +133,12 @@ nothing, so tell the user from `onCopy`. For an app's own pill: `useCopyFlash()`
 **Small helpers.** `usePhone()` (760px or less) and `useMediaQuery(query)` replace `matchMedia` hooks, `announce(message)` a
 live region of your own (the kit's is `[data-lu-announcer]`), and `linkClick(navigate)` the modifier-key checks on links.
 `chrome.css` has `.lu-foot`, `.lu-foot-sep`, `.lu-foot-end` and `.lu-basis-bar` for a footer strip and its share bar.
+Parts with a `gap` between them need `background: transparent` on the bar, or the track fills the gaps.
+
+**High contrast.** The kit's `forced-colors` edges are in `@layer ledger.*`, so an app's unlayered rule beats them: one that
+zeroes a border for a look (`s2-air`, say) leaves a panel without any edge there. Put it inside
+`@media not (forced-colors: active)`, or give the border back under `@media (forced-colors: active)`. A layer before
+`ledger.*` is no way out: there the kit's normal border beats the rule as well.
 
 **Segmented options and the look menu.** An option's `aria-label` names a short label and `optionProps` adds `data-*`, a
 class or handlers to its button; the kit's own props win. `LookMenu` has `trigger="icon"` with a `title`, and `footer` for

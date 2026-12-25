@@ -211,6 +211,15 @@ assert.match(
   renderToStaticMarkup(createElement(controls.CopyButton, { text: "x", icon: "i" })),
   /lu-btn lu-copy.*lu-copy-icon.*lu-flash-label">Copy<.*lu-flash-copied" aria-hidden="true">✓ Copied</,
 );
+// An app's data-* props reach the element, and the kit's own win.
+assert.match(
+  renderToStaticMarkup(createElement(controls.CopyButton, { text: "x", "data-testid": "copy", "data-size": "mine" })),
+  /data-testid="copy" data-size="md"/,
+);
+assert.match(
+  renderToStaticMarkup(createElement(controls.Drawer, { ...overlay, mode: "inline", "data-testid": "drawer", "data-mode": "mine" }, "Body")),
+  /data-testid="drawer" data-mode="inline"/,
+);
 assert.match(renderToStaticMarkup(createElement(controls.FlashLabel, { label: "A", copied: true })), /data-copied=""/);
 const area = { x: 0, y: 0, width: 100, height: 100 };
 assert.equal(controls.isRectClipped({ x: 90, y: 0, width: 20, height: 20 }, [area]), false);
@@ -340,20 +349,22 @@ import {
   type UseCopyFlashOptions,
   type UseCopyFlashResult,
   type UsePopupOptions,
+  type UsePopupResult,
   useCopyFlash,
 } from "${NAME}/controls";
 const anchorRef: { current: HTMLButtonElement | null } = { current: null };
 const onClose = () => {};
-export const popupOptions: UsePopupOptions = { open: true, onClose, popupRef: { current: null }, getAnchorRect: (): PopupRect | null => null, preferSide: "top", offset: { x: 1 }, openGraceMs: 700, outsideIgnore: (target: Node) => target.isConnected };
+export const popupOptions: UsePopupOptions = { open: true, onClose, popupRef: { current: null }, getAnchorRect: (): PopupRect | null => null, preferSide: "top", offset: { x: 1 }, openGraceMs: 700, outsideIgnore: (target: Node) => target.isConnected, remeasureEvent: ["a", "b"] };
+export const isPlaced = (popup: UsePopupResult): boolean => popup.placed;
 export const centered: PopupAlign = "center";
-export const popover: PopoverProps = { open: true, onClose, anchorRef, align: centered, autoFocus: anchorRef, focusKey: 1, role: "menu", children: "x" };
+export const popover: PopoverProps = { open: true, onClose, anchorRef, align: centered, autoFocus: anchorRef, focusKey: 1, role: "menu", id: "menu", portalContainer: (anchor: HTMLElement) => anchor.parentElement, remeasureEvent: "a", "data-testid": "menu", children: "x" };
 export const size: ModalSize = "xl";
-export const modal: ModalProps = { open: true, onClose, size, busy: true, initialFocusRef: anchorRef, "aria-label": "Run", children: "x" };
+export const modal: ModalProps = { open: true, onClose, size, busy: true, initialFocusRef: anchorRef, "aria-label": "Run", "data-testid": "run", children: "x" };
 export const side: DrawerSide = "left";
 export const mode: DrawerMode = "inline";
-export const drawer: DrawerProps = { open: true, onClose, side, mode, portal: false, modal: false, children: "x" };
+export const drawer: DrawerProps = { open: true, onClose, side, mode, portal: false, modal: false, "data-testid": "details", children: "x" };
 export const overlays: [typeof Popover, typeof Modal, typeof Drawer] = [Popover, Modal, Drawer];
-export const copyButton: CopyButtonProps = { text: () => "x", icon: "i", onCopy: (ok: boolean) => void ok, ref: anchorRef };
+export const copyButton: CopyButtonProps = { text: () => "x", icon: "i", onCopy: (ok: boolean) => void ok, ref: anchorRef, "data-testid": "copy", "data-row": 7 };
 export const flashLabel: FlashLabelProps = { label: "Copy", copied: false, align: "start" };
 export const copying: [typeof CopyButton, typeof FlashLabel] = [CopyButton, FlashLabel];
 export const copyOptions: UseCopyFlashOptions = { writeText: async () => {}, announce: (message: string) => void message };
@@ -365,6 +376,8 @@ export const ignored: (input: Parameters<typeof shouldIgnoreOutsidePointer>[0]) 
 export const noSize: ModalSize = "huge";
 // @ts-expect-error a modal has to be told how it closes
 export const noModal: ModalProps = { open: true, children: "x" };
+// @ts-expect-error only data-* props pass through
+export const noTitle: ModalProps = { open: true, onClose, title: "x", children: "x" };
 import { type AnnounceOptions, announce, linkClick, PHONE_MAX_WIDTH_PX, useMediaQuery, usePhone } from "${NAME}/foundations";
 export const phoneWidth: 760 = PHONE_MAX_WIDTH_PX;
 export const spoken: AnnounceOptions = { politeness: "assertive", clearAfterMs: 500 };

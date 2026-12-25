@@ -19,6 +19,14 @@ export function ariaOf(props: ControlAriaProps): ControlAriaProps {
   };
 }
 
+/**
+ * The `data-*` props an app put on a control, for the control's own element. Spread them before the kit's attributes, so
+ * that `data-state` and the like always say what the kit means.
+ */
+export function dataPropsOf(props: object): Record<`data-${string}`, string | number | boolean | undefined> {
+  return Object.fromEntries(Object.entries(props).filter(([name]) => name.startsWith("data-")));
+}
+
 /** `data-disabled`, `data-dirty`, `data-invalid` (present or absent) and `data-size`, for styles and checks. */
 export function stateAttributes(flags: {
   disabled?: boolean | undefined;
@@ -106,10 +114,12 @@ function isVisible(el: Element): boolean {
   return true;
 }
 
-/** Whether `focus()` would work on `el`: like a Tab stop, but any `tabindex` will do, -1 too. */
+/**
+ * Whether nothing keeps `focus()` from working on `el`. Not whether `el` is of a kind that takes focus: only the browser
+ * knows them all (an `<iframe>` is one), so try it and see whether it became `activeElement`.
+ */
 export function canFocus(el: Element): boolean {
-  if (!el.isConnected || el.matches(DISABLED_CONTROL) || !isReachable(el) || !isVisible(el)) return false;
-  return !Number.isNaN(Number.parseInt(el.getAttribute("tabindex") ?? "", 10)) || el.matches(NATIVE_FOCUSABLE);
+  return el.isConnected && !el.matches(DISABLED_CONTROL) && isReachable(el) && isVisible(el);
 }
 
 /** Everything in `root` that Tab could stop at, in document order, each radio of a group included. */

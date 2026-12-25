@@ -40,6 +40,8 @@ const CARDS: readonly Card[] = [
       'Keep <Tooltip> mounted and toggle disabled; interactive={false} in 24px rows; title="" on the trigger under an ancestor\'s title.',
       "A popover of your own on window capture asks hasOpenTooltipFor() on Escape and tooltipAnchorOf(event.target) on a press.",
       "Hang links and small forms on <Popover>, ask in a <Modal>, show details in a <Drawer>, copy with <CopyButton>: one Escape closes one layer, and no app listens for it itself.",
+      "Put data-testid on the overlay itself, hold a <Drawer> inline while a modal is above it, and let an overlay leave before the next Escape.",
+      "Keep a rule that takes a border away for a look inside @media not (forced-colors: active): unlayered, it beats the kit's edges there.",
       "Preview another look in place with [data-ledger-scope]; link the live source with LOCAL_LIB_REPOS.",
     ],
   },
