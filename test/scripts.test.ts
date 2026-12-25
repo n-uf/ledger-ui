@@ -39,6 +39,8 @@ describe("local-lib-links", () => {
       "@n-uf/ledger-ui/chrome": join(src, "chrome/index.ts"),
       "@n-uf/ledger-ui/chrome/tiling": join(src, "chrome/tiling/index.ts"),
       "@n-uf/ledger-ui/blocks": join(src, "blocks/index.ts"),
+      "@n-uf/ledger-ui/patterns/math": join(src, "patterns/math.ts"),
+      "@n-uf/ledger-ui/patterns": join(src, "patterns/index.ts"),
       "@n-uf/ledger-ui/tokens.css": join(src, "styles/tokens.css"),
       "@n-uf/ledger-ui/surfaces.css": join(src, "styles/surfaces.css"),
       "@n-uf/ledger-ui/controls.css": join(src, "styles/controls.css"),
@@ -46,6 +48,7 @@ describe("local-lib-links", () => {
       "@n-uf/ledger-ui/chrome.css": join(src, "styles/chrome.css"),
       "@n-uf/ledger-ui/tiling.css": join(src, "styles/tiling.css"),
       "@n-uf/ledger-ui/blocks.css": join(src, "styles/blocks.css"),
+      "@n-uf/ledger-ui/patterns.css": join(src, "styles/patterns.css"),
     });
     expect(links.packages).toEqual(["@n-uf/ledger-ui"]);
     expect(links.dedupe).toEqual(["react", "react-dom", "@n-uf/placement", "@n-uf/hypr-tiling"]);
