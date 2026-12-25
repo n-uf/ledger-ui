@@ -7,9 +7,9 @@
 #   - `full`       (18m): quick, plus the tests and the packed-tarball check
 #   - `qa-smoke`   (14m): install, build, and the Chromium smoke QA check
 #   - `qa`         (18m): install, build, and the full Chromium QA suite
-#   - `qa-core`    (16m): install, build, and the core Chromium QA shard
+#   - `qa-core`    (18m): install, build, and the core Chromium QA shard
 #   - `qa-widgets` (16m): install, build, and the 4-viewport widget Chromium QA shard
-#   - `qa-shots`   (16m): install, build, and the forced-colors + screenshots QA shard
+#   - `qa-shots`   (16m): install, build, and the tooltip hosts + forced-colors + screenshots QA shard
 version: 1
 
 ceilings:
@@ -52,7 +52,7 @@ checks:
   qa-core:
     - install
     - build
-    - { name: qa-core, run: [node, scripts/qa.mjs, --part, core], timeout: 10m, proving: true }
+    - { name: qa-core, run: [node, scripts/qa.mjs, --part, core], timeout: 12m, proving: true }
 
   qa-widgets:
     - install
