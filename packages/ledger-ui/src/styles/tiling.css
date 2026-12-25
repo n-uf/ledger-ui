@@ -502,4 +502,70 @@
       height: 26px;
     }
   }
+
+  /* ---------- forced colors: tints, fills and shadows are gone, so edges and system colors say it ---------- */
+
+  @media (forced-colors: active) {
+    /* Drawn on the overlays that are always there: a border on the pane itself would change a collapsed pane's height. */
+    .lu-t-pane::after,
+    .lu-t-group::after {
+      border: 1px solid CanvasText;
+      opacity: 1;
+    }
+
+    .lu-t-maximized::after,
+    .lu-t-picked::after,
+    .lu-t-group:has(.lu-t-picked)::after {
+      border: 2px solid Highlight;
+    }
+
+    .lu-t-pane:focus-visible,
+    .lu-t-btn:focus-visible,
+    .lu-t-spine-live:focus-visible {
+      outline-color: Highlight;
+    }
+
+    .lu-t-drop {
+      border: 2px solid Highlight;
+      opacity: 1;
+    }
+
+    .lu-t-grip {
+      color: ButtonText;
+    }
+
+    .lu-t-grip:hover,
+    .lu-t-held .lu-t-grip {
+      color: Highlight;
+    }
+
+    /* A gradient is an image, which forced colors keep: it would paint a patch of the panel color. */
+    .lu-t-btns,
+    .lu-t-picked .lu-t-head .lu-t-btns {
+      background: Canvas;
+    }
+
+    .lu-t-btn[aria-pressed="true"],
+    .lu-t-btn-pick[aria-pressed="true"]:hover {
+      border-color: Highlight;
+      background: Highlight;
+      color: HighlightText;
+      forced-color-adjust: none;
+    }
+
+    .lu-t-btn[aria-disabled="true"],
+    .lu-t-btn[aria-disabled="true"]:hover {
+      border-color: GrayText;
+      color: GrayText;
+      opacity: 1;
+    }
+
+    .lu-t-div-live:is(:hover, :focus-visible) {
+      background-color: Highlight;
+    }
+
+    .lu-t-toast {
+      border: 1px solid CanvasText;
+    }
+  }
 }
