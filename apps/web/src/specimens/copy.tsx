@@ -47,7 +47,7 @@ export function CopyButtonSpecimen(): ReactElement {
   return (
     <Specimen
       knobs={
-        <StateKnobBar value={knobs} onChange={setKnobs} size invalid={false}>
+        <StateKnobBar value={knobs} onChange={setKnobs} size dirty={false} invalid={false}>
           <Checkbox label="Writes fail" checked={knobs.fails} onChange={(fails) => setKnobs({ fails })} />
         </StateKnobBar>
       }

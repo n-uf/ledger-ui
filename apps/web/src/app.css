@@ -1078,7 +1078,12 @@ a.lab-card-title:hover {
 /* A phone has no room beside the list: the inline column takes most of it. */
 @media (max-width: 640px) {
   .lab-ov-drawer[data-mode="inline"] {
-    --lu-drawer-w: 72%;
+    --lu-drawer-w: 68%;
+  }
+
+  /* Always, not only beside an open drawer: a column that came and went would jump. The drawer has the figure too. */
+  .lab-tip-rows.lab-ov-pools :is(th, td):nth-child(2) {
+    display: none;
   }
 }
 

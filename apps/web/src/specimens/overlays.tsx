@@ -494,6 +494,18 @@ const POOLS: readonly Pool[] = [
   { id: "local", name: "Local runs", spend: "$0.00" },
 ];
 
+const FACTS: readonly (readonly [name: string, value: string])[] = [
+  ["Region", "Europe"],
+  ["Workers", "12 of 16"],
+  ["Queue", "3 waiting"],
+  ["Alerts", "at 90%"],
+];
+/** More than any window shows at once, so there is a scroll position to keep. */
+const RUNS: readonly (readonly [name: string, value: string])[] = Array.from({ length: 40 }, (_, i) => [
+  `${["Type checks", "Browser suite", "Unit tests"][i % 3]} #${418 - i}`,
+  `${(i % 5) + 1}m ${String((i * 7) % 60).padStart(2, "0")}s`,
+]);
+
 /** The fields of one pool. They count how often they mounted: changing the mode must not. */
 function PoolFields({ pool, onMount }: { pool: Pool; onMount: () => void }): ReactElement {
   const [note, setNote] = useState("");
@@ -512,14 +524,12 @@ function PoolFields({ pool, onMount }: { pool: Pool; onMount: () => void }): Rea
           onChange={(event) => setNote(event.currentTarget.value)}
         />
       </label>
-      {["Cap", "Region", "Workers", "Started", "Last run", "Queue", "Billing", "Owner", "Alerts", "Retention"].map(
-        (name) => (
-          <div key={name} className="lab-ov-fact">
-            <span className="lab-muted">{name}</span>
-            <span className="lu-mono">{name === "Cap" ? pool.spend : "—"}</span>
-          </div>
-        ),
-      )}
+      {[["This month", pool.spend] as const, ...FACTS, ...RUNS].map(([name, value]) => (
+        <div key={name} className="lab-ov-fact">
+          <span className="lab-muted">{name}</span>
+          <span className="lu-mono">{value}</span>
+        </div>
+      ))}
     </>
   );
 }
