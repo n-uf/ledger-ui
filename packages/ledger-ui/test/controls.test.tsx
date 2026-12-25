@@ -7,6 +7,7 @@ import {
   LookMenu,
   MonthInput,
   Segmented,
+  type SegmentedOption,
   Select,
 } from "@n-uf/ledger-ui/controls";
 import { createLookStore } from "@n-uf/ledger-ui/foundations";
@@ -189,6 +190,78 @@ describe("Segmented", () => {
     const radios = $$('[role="radio"]');
     expect(radios.map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "false", "true"]);
     expect(radios.map((r) => r.getAttribute("tabindex"))).toEqual(["-1", "0", "-1"]);
+  });
+});
+
+describe("Segmented: options with their own attributes", () => {
+  it("puts the name, class, hooks and handlers of an option on its button", () => {
+    const onPointerEnter = vi.fn();
+    render(
+      <Segmented
+        aria-label="Range"
+        value="7"
+        onChange={() => {}}
+        options={[
+          {
+            value: "7",
+            label: "7d",
+            "aria-label": "Last 7 days",
+            optionProps: { className: "app-opt", "data-range": 7, title: "A week", onPointerEnter },
+          },
+          { value: "30", label: "30d", title: "A month", optionProps: { title: "Not this", "aria-label": "Thirty" } },
+          { value: "90", label: "90d" },
+        ]}
+      />,
+    );
+    const [week, month, quarter] = $$('[role="radio"]');
+    expect(week!.className).toBe("lu-seg-opt app-opt");
+    expect(["aria-label", "data-range", "title"].map((name) => week!.getAttribute(name))).toEqual([
+      "Last 7 days",
+      "7",
+      "A week",
+    ]);
+    act(() => {
+      week!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    });
+    expect(onPointerEnter).toHaveBeenCalledTimes(1);
+    // An option's own fields win over the same ones in optionProps.
+    expect([month!.getAttribute("title"), month!.getAttribute("aria-label")]).toEqual(["A month", "Thirty"]);
+    expect([quarter!.className, quarter!.hasAttribute("aria-label")]).toEqual(["lu-seg-opt", false]);
+  });
+
+  it("lets nothing in optionProps replace what the kit owns", () => {
+    const onChange = vi.fn();
+    const clobber = {
+      type: "submit",
+      role: "tab",
+      "aria-checked": "mixed",
+      "data-state": "on",
+      disabled: true,
+      tabIndex: 5,
+      onClick: vi.fn(),
+      children: "Gone",
+      ref: vi.fn(),
+    };
+    const draw = (optionProps?: object): string => {
+      render(
+        <Segmented
+          aria-label="Range"
+          value="b"
+          onChange={onChange}
+          options={[
+            { value: "a", label: "Alpha", optionProps: optionProps as SegmentedOption["optionProps"] },
+            { value: "b", label: "Beta" },
+          ]}
+        />,
+      );
+      return $(".lu-seg")!.outerHTML;
+    };
+    const plain = draw();
+    expect(draw(clobber)).toBe(plain);
+    click($$('[role="radio"]')[0]!);
+    expect(onChange).toHaveBeenCalledWith("a");
+    expect(clobber.onClick).not.toHaveBeenCalled();
+    expect(clobber.ref).not.toHaveBeenCalled();
   });
 });
 
