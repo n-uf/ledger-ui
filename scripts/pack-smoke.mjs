@@ -3,16 +3,46 @@
 //
 //   A  without @n-uf/hypr-tiling: every layer and stylesheet but the tiling ones, for an app that has no panes
 //   B  with it: the same again, and ./chrome/tiling with ./tiling.css
+//   C  the package alone, with no React and no types of the DOM: ./patterns/math in plain Node, as a server uses it
 //
 // Usage: node scripts/pack-smoke.mjs
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const NAME = "@n-uf/ledger-ui";
+
+/** What ./patterns/math exports, and ./patterns again beside its components. */
+const MATH = [
+  "bandAnchorRect",
+  "barPath",
+  "clamp",
+  "clamp01",
+  "columnBandLayout",
+  "commonShares",
+  "hitIndexAtX",
+  "insideShare",
+  "linearScale",
+  "monotonePath",
+  "niceScale",
+  "pointAnchorRect",
+  "positiveBarHeights",
+  "pt",
+  "resolveMeterSegments",
+  "scrubIndex",
+  "semanticKeys",
+  "seriesPeak",
+  "share",
+  "spreadLabels",
+  "stackedColumnHeights",
+  "thresholdLines",
+  "thresholdMarks",
+  "toggleLegendSeries",
+  "unionShares",
+];
 
 /** Every runtime export, by subpath. A name added to or dropped from the public API changes this list. */
 const EXPECTED = {
@@ -119,6 +149,21 @@ const EXPECTED = {
     "useTableControls",
     "useTableFit",
   ],
+  "./patterns/math": MATH,
+  "./patterns": [
+    ...MATH,
+    "KpiCard",
+    "KpiGrid",
+    "MeterGroup",
+    "MeterRow",
+    "SeriesLegend",
+    "SeriesSwatch",
+    "SparkBars",
+    "StackedBar",
+    "ZonedMeter",
+    "useChartScrub",
+    "useElementWidth",
+  ],
 };
 
 /** What needs the optional peer, on top of EXPECTED: imported in fixture B only. */
@@ -150,12 +195,13 @@ const STYLESHEETS = [
   "./styles.css",
   "./chrome.css",
   "./blocks.css",
+  "./patterns.css",
 ];
 const TILING_STYLESHEET = "./tiling.css";
 /** The optional peer. Only dist/chrome/tiling may name it, and fixture A does not have it. */
 const TILING = "@n-uf/hypr-tiling";
 const LAYER_LINE =
-  "@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks;";
+  "@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks, ledger.patterns;";
 
 const CONSUMER_MJS = `
 import assert from "node:assert/strict";
@@ -250,6 +296,28 @@ assert.match(renderToStaticMarkup(createElement(blocks.ResetColumnsButton, { sto
 const ref = { current: null };
 const Widths = () => JSON.stringify([blocks.useHeadWidths(ref, ref, ["a"]), blocks.useGridColMetrics(ref, ref, [{ key: "a", cssVar: "--a" }], "[r]")]);
 assert.equal(renderToStaticMarkup(createElement(Widths)).replaceAll("&quot;", '"'), '[{},{"current":{},"least":{}}]');
+// The patterns: a server's HTML holds no style, so a page under a strict content security policy shows it as it is.
+const patterns = await import("${NAME}/patterns");
+const math = await import("${NAME}/patterns/math");
+assert.equal(patterns.monotonePath, math.monotonePath);
+const named = { "aria-label": "Spend" };
+const parts = [{ id: "a", value: 3, pattern: "hatch" }, { id: "b", value: 1, tone: "warn" }];
+const h = createElement;
+const drawn = renderToStaticMarkup(
+  h(patterns.KpiGrid, null, h(patterns.KpiCard, {
+    label: "Spend",
+    value: "$4",
+    visual: h(patterns.StackedBar, { segments: parts, ...named }),
+    children: h(patterns.MeterGroup, null, h(patterns.MeterRow, {
+      label: "Cap",
+      meter: h(patterns.ZonedMeter, { segments: [{ id: "a", x1: 0.5 }], marks: [{ id: "warn", at: 0.8 }], ...named }),
+      action: h("button", { type: "button" }, "Raise"),
+    })),
+  })),
+) + renderToStaticMarkup(h(patterns.SparkBars, { buckets: [{ id: "1", value: 1 }, { id: "2", segments: parts }], renderTooltip: String, ...named }))
+  + renderToStaticMarkup(h(patterns.SeriesLegend, { items: [{ id: "a", label: "A", swatchKind: "stripe" }], onHiddenChange() {}, ...named }));
+assert.doesNotMatch(drawn, /\\sstyle=|<style/);
+assert.match(drawn, /lu-kpi-label.*lu-bar.*<pattern id="lu-[A-Za-z0-9_-]+".*lu-meter-row.*lu-mark-halo.*Raise.*role="application".*aria-pressed="true"/);
 const { readFileSync } = await import("node:fs");
 const { fileURLToPath } = await import("node:url");
 for (const sheet of ${JSON.stringify(STYLESHEETS)}) {
@@ -257,6 +325,58 @@ for (const sheet of ${JSON.stringify(STYLESHEETS)}) {
   assert.match(file, /dist\\/styles\\/[a-z]+\\.css$/, sheet);
   assert.equal(readFileSync(file, "utf8").split("\\n")[0], ${JSON.stringify(LAYER_LINE)}, sheet);
 }
+`;
+
+/** Fixture C: no DOM, no React to be found, and the geometry is right to the digit. */
+const CONSUMER_C_MJS = `
+import assert from "node:assert/strict";
+import * as math from "${NAME}/patterns/math";
+for (const name of ["window", "document", "HTMLElement"]) assert.equal(name in globalThis, false, name);
+await assert.rejects(import("react"), { code: "ERR_MODULE_NOT_FOUND" });
+await assert.rejects(import("${NAME}/patterns"), { code: "ERR_MODULE_NOT_FOUND" });
+assert.deepEqual(Object.keys(math).sort(), ${JSON.stringify(MATH)}.sort());
+// The first coordinate is "0.0" and never "-0.0".
+assert.equal(math.pt(-0, 0).split(",")[0], "0.0");
+assert.equal(math.pt(-0, 0), "0.0,0.0");
+assert.equal(math.pt(-0.04, 12.34), "0.0,12.3");
+assert.equal(math.monotonePath([]), "");
+assert.equal(math.monotonePath([[0, 0], [30, 30]]), "M0.0,0.0C10.0,10.0 20.0,20.0 30.0,30.0");
+// Flat at a peak, and a point that is no number is left out.
+const path = math.monotonePath([[0, 0], [30, 30], [40, NaN], [60, 0]]);
+assert.equal(path.split("C")[2], "40.0,30.0 50.0,10.0 60.0,0.0");
+assert.doesNotMatch(path, /NaN|Infinity|-0\\.0/);
+assert.deepEqual(math.niceScale(87, 5), { max: 100, step: 20, ticks: [0, 20, 40, 60, 80, 100] });
+assert.deepEqual(math.niceScale(NaN), { max: 10, step: 2, ticks: [0, 2, 4, 6, 8, 10] });
+assert.deepEqual(math.thresholdMarks([0, 0.5, 0.75, 1, NaN], 200), [{ share: 0.5, at: 100 }, { share: 0.75, at: 150 }]);
+const [tall, tiny, none] = math.stackedColumnHeights([[30, 10], [0.001, 0], [0, -5]], 40, 40);
+assert.deepEqual(tall, { height: 40, segments: [30, 10] });
+assert.deepEqual(tiny, { height: 2, segments: [2, 0] });
+assert.deepEqual(none, { height: 0, segments: [0, 0] });
+// A gap of float noise closes, the ends of the run are round, and a repeated id gets a key of its own.
+const fills = math.resolveMeterSegments("fill", [{ id: "a", x1: 0.3 }, { id: "a", x0: 0.30005, x1: 0.6 }, { id: "b", x0: 0.8, x1: 0.9 }]);
+assert.deepEqual(fills.map(({ key, x0, x1, edge }) => [key, x0, x1, edge]), [
+  ["fill-a", 0, 0.3, "start"],
+  ["fill-a-1", 0.3, 0.6, "end"],
+  ["fill-b", 0.8, 0.9, "only"],
+]);
+assert.deepEqual(math.scrubIndex("ArrowRight", null, 30), { action: "move", index: 0 });
+assert.deepEqual(math.scrubIndex("PageDown", 28, 30), { action: "move", index: 29 });
+assert.deepEqual(math.scrubIndex("Escape", 3, 30), { action: "clear" });
+assert.equal(math.scrubIndex("Tab", 3, 30), null);
+`;
+
+const CONSUMER_C_TS = `
+import { type FillEdge, monotonePath, type NiceScale, niceScale, resolveMeterSegments, type ScrubResult, scrubIndex, type StackedColumnAlloc, stackedColumnHeights, type ThresholdMark, thresholdMarks } from "${NAME}/patterns/math";
+export const path: string = monotonePath([[0, 1], [2, 3]]);
+export const scale: NiceScale = niceScale(80);
+export const marks: readonly ThresholdMark[] = thresholdMarks([0.8], 100);
+export const columns: StackedColumnAlloc[] = stackedColumnHeights([[1, 2]], 3, 40, { minBarPx: 1 });
+const [fill] = resolveMeterSegments("fill", [{ id: "a", x1: 0.5, tone: "warn" as const }]);
+export const edge: FillEdge | undefined = fill?.edge;
+export const tone: "warn" | undefined = fill?.tone;
+export const step: ScrubResult = scrubIndex("End", null, 3);
+// @ts-expect-error amounts are numbers: a decimal string is converted by its owner
+niceScale("80");
 `;
 
 /** Fixture A: the tiling package really is missing, and only ./chrome/tiling minds. */
@@ -404,6 +524,45 @@ export const useTable = () => {
 };
 // @ts-expect-error a column the table does not have
 export const wrong = () => useTableFit<"a">({ order: ["z"], neverDrop: [] });
+import {
+  type KpiCardProps,
+  KpiCard,
+  type MeterFill,
+  type MeterMark,
+  MeterRow,
+  type MeterZone,
+  type PatternTone,
+  type SeriesLegendItem,
+  type SeriesLegendProps,
+  SeriesSwatch,
+  type SparkBarBucket,
+  type SparkBarsProps,
+  type StackedBarSegment,
+  toggleLegendSeries,
+  type UseChartScrubResult,
+  useChartScrub,
+  useElementWidth,
+  type ZonedMeterProps,
+} from "${NAME}/patterns";
+import { type ColumnBand, columnBandLayout, type MathRect } from "${NAME}/patterns/math";
+export const segments: readonly StackedBarSegment[] = [{ id: "a", value: 1, pattern: "stripe", stripeColor: "red" }];
+export const zones: readonly MeterZone[] = [{ id: "calm", widthShare: 0.8 }, { id: "over", widthShare: 0.2, tone: "danger" }];
+export const marks: readonly MeterMark[] = [{ id: "today", at: 0.4, kind: "elapsed" }];
+export const fills: readonly MeterFill[] = [{ id: "spent", x1: 0.4, tone: "warn" }];
+export const meter: ZonedMeterProps = { segments: fills, zones, marks, capShare: 0.8, overflow: { share: 0.1 }, stale: true, "aria-label": "Cap" };
+export const buckets: readonly SparkBarBucket[] = [{ id: "1", segments, ticks: [{ id: "late" }], dividerBefore: true, muted: true, ariaValueText: "Dec 1" }];
+export const spark: SparkBarsProps = { buckets, max: 4, tickBandPx: 3, renderTooltip: (bucket, index) => bucket.id + index };
+export const kpi: KpiCardProps = { label: "Spend", value: "$1", detailLabel: "By pool", children: "x" };
+export const legendItems: readonly SeriesLegendItem[] = [{ id: "a", label: "A", swatchKind: "dashed" }];
+export const legend: SeriesLegendProps = { items: legendItems, hidden: toggleLegendSeries(["a"], new Set(), "a", "solo"), onHiddenChange: (next: Set<string>) => void next.size };
+export const bands: ColumnBand[] = columnBandLayout(3, 90, { dividerBefore: new Set([1]) });
+export const useScrub = (): UseChartScrubResult => useChartScrub({ count: 3, getLocalRect: (i): MathRect | null => bands[i] ? { ...bands[i], y: 0, height: 8 } : null });
+export const useWidth = (): number => useElementWidth(anchorRef);
+export const parts: [typeof KpiCard, typeof MeterRow, typeof SeriesSwatch] = [KpiCard, MeterRow, SeriesSwatch];
+// @ts-expect-error a tone that does not exist
+export const noPatternTone: PatternTone = "loud";
+// @ts-expect-error a mark has a place
+export const noMark: MeterMark = { id: "x" };
 `;
 
 const CONSUMER_B_TS = `${CONSUMER_TS}
@@ -481,6 +640,7 @@ try {
   const tiling = { [TILING]: installedVersion(TILING) };
   consume("A", `without ${TILING}`, tarball, versions, CONSUMER_A_MJS, CONSUMER_TS);
   consume("B", `with ${TILING}@${tiling[TILING]}`, tarball, { ...versions, ...tiling }, CONSUMER_B_MJS, CONSUMER_B_TS);
+  consumeAlone(files);
   console.log("pack-smoke: PASS");
 } finally {
   rmSync(tmp, { recursive: true, force: true });
@@ -512,6 +672,24 @@ function consume(id, what, tarball, versions, mjs, ts) {
   // Without skipLibCheck, so an error inside the published .d.ts files counts.
   run(process.execPath, [join(root, "node_modules/typescript/bin/tsc"), "-p", "tsconfig.json"], cold);
   console.log(`pack-smoke: fixture ${id}, ${what}: imports and types pass`);
+}
+
+/** Fixture C: the unpacked files in a project that has nothing else, so an import of React would fail. */
+function consumeAlone(files) {
+  const cold = join(tmp, "consumer-c");
+  const target = join(cold, "node_modules", NAME);
+  mkdirSync(target, { recursive: true });
+  cpSync(files, target, { recursive: true });
+  write(cold, "package.json", { name: "cold-consumer-c", private: true, type: "module" });
+  write(cold, "tsconfig.json", {
+    compilerOptions: { module: "NodeNext", strict: true, noEmit: true, types: [], lib: ["ES2023"] },
+    include: ["consumer.ts"],
+  });
+  writeFileSync(join(cold, "consumer.mjs"), CONSUMER_C_MJS);
+  writeFileSync(join(cold, "consumer.ts"), CONSUMER_C_TS);
+  run(process.execPath, ["consumer.mjs"], cold);
+  run(process.execPath, [join(root, "node_modules/typescript/bin/tsc"), "-p", "tsconfig.json"], cold);
+  console.log("pack-smoke: fixture C, the package alone: ./patterns/math runs in plain Node with no React and no DOM");
 }
 
 function run(command, args, cwd) {
