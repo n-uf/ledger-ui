@@ -133,13 +133,14 @@ export function ZonedMeter(props: ZonedMeterProps): ReactElement {
   const runway = 1 - cap;
   // With room past it, the end of the track is square: it says exactly where the cap is.
   const roundEnd = runway === 0;
+  const minFill = Number.isFinite(minFillPx) && minFillPx > 0 ? minFillPx : 0;
 
   const { defs, paints } = createFills(svgIdBase(useId()), [
     ...segments,
     // Painted with no overflow too: it shrinks in its color.
     ...(runway > 0 ? [{ tone: overflow?.tone ?? "danger", pattern: overflow?.pattern ?? "hatch" }] : []),
   ]);
-  const fills = resolveMeterSegments("fill", segments, { trackPx: width * cap, minPx: minFillPx });
+  const fills = resolveMeterSegments("fill", segments, { trackPx: width * cap, minPx: minFill });
 
   const zoneKeys = semanticKeys(
     "zone",
@@ -153,7 +154,7 @@ export function ZonedMeter(props: ZonedMeterProps): ReactElement {
   });
 
   const past = overflow && overflow.share > 0 ? overflow.share * cap : 0;
-  const pastFloor = past > 0 ? (minFillPx + OVERFLOW_GAP) / width : 0;
+  const pastFloor = past > 0 ? (minFill + OVERFLOW_GAP) / width : 0;
   const pastWidth = Math.min(runway, Math.max(past, pastFloor));
 
   const markKeys = semanticKeys(

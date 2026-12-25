@@ -104,7 +104,9 @@ export function useChartScrub(options: UseChartScrubOptions): UseChartScrubResul
   const spokeAt = useRef(Number.NEGATIVE_INFINITY);
   const [state, setState] = useState<Active | null>(null);
   // Data that got shorter leaves an index behind.
-  const active = state !== null && state.index < options.count ? state : null;
+  const valid = state !== null && state.index >= 0 && state.index < options.count;
+  const active = valid ? state : null;
+  const stale = state !== null && !valid;
   const current = useRef(active);
   current.current = active;
 
@@ -145,6 +147,12 @@ export function useChartScrub(options: UseChartScrubOptions): UseChartScrubResul
   }, [hush]);
 
   useEffect(() => hush, [hush]);
+
+  useEffect(() => {
+    if (!stale) return;
+    setState((prev) => (prev !== null && !(prev.index >= 0 && prev.index < latest.current.count) ? null : prev));
+    hush();
+  }, [stale, hush]);
 
   /** The chart or the page moved under what is active. */
   const follow = useCallback(() => {
