@@ -2285,11 +2285,52 @@
   white-space: nowrap;
 }
 
-/* Below 1500px the toolbar needs the room for its controls: the "Window" caption and the "Tiling by" note step aside. */
+/* Below 1500px the toolbar needs the room for its controls: the "Window" caption and the "Tiling by" note step aside,
+   and horizontal spacing tightens so wider fallback fonts (e.g. Linux DejaVu) still fit cleanly on a single row. */
 @media (max-width: 1499px) {
   .lab-tl-hypr-note,
   .lab-tl-field > .lu-lbl {
     display: none;
+  }
+
+  .lab-tl-toolbar {
+    gap: 6px 5px;
+  }
+
+  .lab-ws-strip {
+    gap: 4px;
+  }
+
+  .lab-ws-tab {
+    gap: 4px;
+    padding: 0 6px;
+  }
+
+  .lab-pool-toggle {
+    gap: 4px;
+    padding: 0 6px;
+  }
+
+  .lab-tl-toolbar .lu-seg-opt {
+    padding: 0 6px;
+  }
+
+  .lab-tl-toolbar .lu-date-input {
+    width: calc(10ch + 8px);
+    padding: 0 2px 0 5px;
+  }
+
+  .lab-tl-toolbar .lu-date-btn {
+    width: 19px;
+  }
+
+  .lab-tl-actions {
+    gap: 4px;
+  }
+
+  .lab-tl-hypr-link,
+  .lab-tl-reset {
+    padding: 0 7px;
   }
 }
 
