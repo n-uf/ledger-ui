@@ -1,18 +1,23 @@
-// Charts drawn with plain SVG and the kit's tokens, no chart library: a multi-series % of cap trend with a crosshair,
-// 30-day sparkbars, and zoned and bullet cap meters. Specific to the showcase for now (the explorations try the
-// grammar before a Phase 2 blocks layer owns it). Series colors are the --lab-series-* slots in app.css, validated for
-// both themes; status colors stay reserved for watch and over.
+// Charts on the kit's patterns, no chart library: a multi-series % of cap trend with a crosshair on the math and the
+// scrub hook, 30-day sparkbars, and zoned and bullet cap meters. What is left here is the showcase's own: the axes, the
+// readouts, the pace marker and the hatched band past the cap. Series colors are the --lab-series-* slots in
+// explorations.css, validated for both themes; status colors stay reserved for watch and over.
 
 import { Checkbox, Segmented } from "@n-uf/ledger-ui/controls";
 import {
-  type KeyboardEvent,
-  type ReactElement,
-  type RefObject,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+  columnBandLayout,
+  SparkBars as KitSparkBars,
+  linearScale,
+  type MeterFill,
+  monotonePath,
+  SeriesSwatch,
+  seriesPeak,
+  spreadLabels,
+  useChartScrub,
+  useElementWidth,
+  ZonedMeter,
+} from "@n-uf/ledger-ui/patterns";
+import { type ReactElement, type RefCallback, type RefObject, useCallback, useMemo, useRef, useState } from "react";
 import { Specimen } from "../ui.tsx";
 import { Mark } from "./foundations.tsx";
 import {
@@ -24,98 +29,31 @@ import {
   HISTORY_DAYS,
   money,
   POOLS,
+  type Pool,
   type PoolId,
+  type PoolState,
   type PoolUsage,
   percent,
   poolUsage,
   STATE_LABEL,
+  seriesColor,
   shortDate,
   WARN_PCT,
 } from "./ledger-data.ts";
 import { POOL_MARK_PATHS } from "./pool-marks.ts";
 
-// ---------- geometry helpers ----------
-
-/** The element's content width, kept current; `fallback` before the first measurement. */
-function useWidth(ref: RefObject<HTMLElement | null>, fallback = 640): number {
-  const [width, setWidth] = useState(fallback);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const read = (): void => {
-      const next = Math.round(el.clientWidth);
-      if (next > 0) setWidth((prev) => (prev === next ? prev : next));
-    };
-    read();
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(read) : null;
-    observer?.observe(el);
-    return () => observer?.disconnect();
-  }, [ref]);
-  return width;
-}
-
-/** A monotone cubic path through the points (Fritsch–Carlson): smooth, and never overshoots a data point. */
-function monotonePath(points: readonly (readonly [number, number])[]): string {
-  const n = points.length;
-  if (n === 0) return "";
-  const f = (v: number): string => (Math.round(v * 100) / 100).toString();
-  if (n === 1) return `M${f(points[0]![0])},${f(points[0]![1])}`;
-  const dx: number[] = [];
-  const m: number[] = [];
-  for (let i = 0; i < n - 1; i++) {
-    dx[i] = points[i + 1]![0] - points[i]![0];
-    m[i] = dx[i]! === 0 ? 0 : (points[i + 1]![1] - points[i]![1]) / dx[i]!;
-  }
-  const t: number[] = [m[0]!];
-  for (let i = 1; i < n - 1; i++) t[i] = m[i - 1]! * m[i]! <= 0 ? 0 : (m[i - 1]! + m[i]!) / 2;
-  t[n - 1] = m[n - 2]!;
-  for (let i = 0; i < n - 1; i++) {
-    if (m[i] === 0) {
-      t[i] = 0;
-      t[i + 1] = 0;
-      continue;
-    }
-    const a = t[i]! / m[i]!;
-    const b = t[i + 1]! / m[i]!;
-    const s = a * a + b * b;
-    if (s > 9) {
-      const tau = 3 / Math.sqrt(s);
-      t[i] = tau * a * m[i]!;
-      t[i + 1] = tau * b * m[i]!;
-    }
-  }
-  let d = `M${f(points[0]![0])},${f(points[0]![1])}`;
-  for (let i = 0; i < n - 1; i++) {
-    const [x0, y0] = points[i]!;
-    const [x1, y1] = points[i + 1]!;
-    const h = dx[i]! / 3;
-    d += `C${f(x0 + h)},${f(y0 + t[i]! * h)},${f(x1 - h)},${f(y1 - t[i + 1]! * h)},${f(x1)},${f(y1)}`;
-  }
-  return d;
-}
-
-/** Keys a scrubber answers: arrows one step, Page keys a week, Home and End the ends. Null for others. */
-export function scrub(key: string, current: number, last: number): number | null {
-  const step: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, PageUp: -7, PageDown: 7 };
-  if (key === "Home") return 0;
-  if (key === "End") return last;
-  const d = step[key];
-  return d === undefined ? null : Math.min(last, Math.max(0, current + d));
-}
-
-/** Labels at the right end of each line, pushed apart so none overlaps the next. */
-function spreadLabels(ys: readonly number[], gap: number, top: number, bottom: number): number[] {
-  const order = ys.map((y, i) => ({ y, i })).sort((a, b) => a.y - b.y);
-  const placed = order.map((o) => o.y);
-  for (let k = 1; k < placed.length; k++) placed[k] = Math.max(placed[k]!, placed[k - 1]! + gap);
-  const over = (placed[placed.length - 1] ?? 0) - bottom;
-  if (over > 0) for (let k = 0; k < placed.length; k++) placed[k] = placed[k]! - over;
-  for (let k = 0; k < placed.length; k++) placed[k] = Math.max(top, placed[k]!);
-  const out: number[] = [];
-  order.forEach((o, k) => {
-    out[o.i] = placed[k]!;
-  });
-  return out;
+/** One ref callback for an element that is measured and scrubbed at once. */
+export function useSurfaceRef(
+  box: RefObject<HTMLDivElement | null>,
+  surfaceRef: RefCallback<HTMLElement | SVGSVGElement>,
+): RefCallback<HTMLDivElement> {
+  return useCallback(
+    (el: HTMLDivElement | null) => {
+      box.current = el;
+      surfaceRef(el);
+    },
+    [box, surfaceRef],
+  );
 }
 
 // ---------- cap trend ----------
@@ -136,21 +74,28 @@ export interface CapTrendChartProps {
  */
 export function CapTrendChart(props: CapTrendChartProps): ReactElement {
   const { days, visible, end = HISTORY_DAYS - 1, height = 240, label } = props;
-  const wrap = useRef<HTMLDivElement | null>(null);
-  const width = useWidth(wrap);
-  const [active, setActive] = useState<number | null>(null);
+  const box = useRef<HTMLDivElement | null>(null);
+  const width = useElementWidth(box);
   const series = useMemo(() => POOLS.map((pool) => ({ pool, points: capSeries(pool, days, end) })), [days, end]);
   const last = days - 1;
-  const at = active === null ? last : Math.min(active, last);
 
   const narrow = width < 420;
   const M = { l: 38, r: narrow ? 70 : 88, t: 10, b: 24 };
   const plotW = Math.max(40, width - M.l - M.r);
   const plotH = height - M.t - M.b;
-  const peak = Math.max(...series.flatMap((s) => s.points.map((p) => p.pct)));
+  const peak = seriesPeak(series.map((s) => ({ values: s.points.map((p) => p.pct) })));
   const ymax = Math.max(120, Math.ceil((peak + 4) / 20) * 20);
   const x = (i: number): number => M.l + (last === 0 ? 0 : (i / last) * plotW);
-  const y = (v: number): number => M.t + (1 - v / ymax) * plotH;
+  const rise = linearScale(ymax, plotH);
+  const y = (v: number): number => M.t + plotH - rise(v);
+
+  // A slider says its own value, so nothing is announced beside it.
+  const { surfaceRef, activeIndex, surfaceProps } = useChartScrub({
+    count: days,
+    getLocalRect: (i) => ({ x: x(i), y: M.t, width: 0, height: plotH }),
+  });
+  const attach = useSurfaceRef(box, surfaceRef);
+  const at = activeIndex ?? last;
 
   const ticks = Math.max(2, Math.min(6, Math.floor(plotW / 84)));
   const xTicks = [...new Set(Array.from({ length: ticks }, (_, k) => Math.round((k / (ticks - 1)) * last)))];
@@ -161,20 +106,6 @@ export function CapTrendChart(props: CapTrendChartProps): ReactElement {
     M.t + 4,
     height - M.b,
   );
-
-  const pick = (clientX: number): void => {
-    const rect = wrap.current?.getBoundingClientRect();
-    if (!rect) return;
-    const i = Math.round(((clientX - rect.left - M.l) / plotW) * last);
-    setActive(Math.min(last, Math.max(0, i)));
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const next = scrub(event.key, at, last);
-    if (next === null) return;
-    event.preventDefault();
-    setActive(next);
-  };
 
   const date = series[0]?.points[at]?.date ?? "";
   const valueText = `${shortDate(date)}: ${series
@@ -187,7 +118,7 @@ export function CapTrendChart(props: CapTrendChartProps): ReactElement {
         <span className="lab-readout-date lu-mono">{dayDate(date)}</span>
         {series.map((s) => (
           <span key={s.pool.id} className="lab-readout-item" data-off={visible.includes(s.pool.id) ? undefined : ""}>
-            <span className="lab-series-swatch" data-slot={s.pool.slot} />
+            <SeriesSwatch kind="line" color={seriesColor(s.pool)} />
             <span className="lab-readout-name">{s.pool.label}</span>
             <span className="lab-readout-value lu-num">
               {visible.includes(s.pool.id) ? percent(s.points[at]!.pct) : "—"}
@@ -196,7 +127,8 @@ export function CapTrendChart(props: CapTrendChartProps): ReactElement {
         ))}
       </div>
       <div
-        ref={wrap}
+        {...surfaceProps}
+        ref={attach}
         className="lab-chart-plot"
         role="slider"
         tabIndex={0}
@@ -205,14 +137,9 @@ export function CapTrendChart(props: CapTrendChartProps): ReactElement {
         aria-valuemax={last}
         aria-valuenow={at}
         aria-valuetext={valueText}
-        onKeyDown={onKeyDown}
-        onPointerMove={(event) => pick(event.clientX)}
-        onPointerDown={(event) => pick(event.clientX)}
-        onPointerLeave={() => setActive(null)}
-        onBlur={() => setActive(null)}
-        style={{ height }}
+        onPointerDown={surfaceProps.onPointerMove}
       >
-        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+        <svg width="100%" height={height} aria-hidden="true">
           <g className="lab-chart-grid">
             {[0, 50].map((v) => (
               <line key={v} x1={M.l} x2={M.l + plotW} y1={y(v)} y2={y(v)} />
@@ -261,7 +188,7 @@ export function CapTrendChart(props: CapTrendChartProps): ReactElement {
               </g>
             ))}
           </g>
-          <g className="lab-crosshair" data-live={active === null ? undefined : ""}>
+          <g className="lab-crosshair" data-live={activeIndex === null ? undefined : ""}>
             <line x1={x(at)} x2={x(at)} y1={M.t} y2={M.t + plotH} />
             {shown.map((s) => (
               <circle key={s.pool.id} cx={x(at)} cy={y(s.points[at]!.pct)} r={4} data-slot={s.pool.slot} />
@@ -275,94 +202,82 @@ export function CapTrendChart(props: CapTrendChartProps): ReactElement {
 
 // ---------- sparkbars ----------
 
-export interface SparkBarsProps {
+export interface SpendBarsProps {
   readonly data: readonly DayTotal[];
+  /** The pools each day stacks, from the baseline up. */
+  readonly pools: readonly Pool[];
   readonly label: string;
   readonly height?: number;
-  readonly slot?: 1 | 2 | 3;
 }
 
-/** One bar per day, anchored on a hairline baseline, with a date and value readout on hover or arrow keys. */
-export function SparkBars(props: SparkBarsProps): ReactElement {
-  const { data, label, height = 72, slot = 1 } = props;
-  const wrap = useRef<HTMLDivElement | null>(null);
-  const width = useWidth(wrap, 320);
-  const [active, setActive] = useState<number | null>(null);
+/** The widest a bar gets, px: a week in a wide pane is seven bars, not seven blocks. */
+const BAR_MAX = 14;
+
+/**
+ * One kit bar per day on a hairline baseline, stacked by pool, with a date and value readout on hover or arrow keys. The
+ * plot is a slider here, so the bars inside it are the kit's plain ones, and the other days dim while one is read.
+ */
+export function SpendBars(props: SpendBarsProps): ReactElement {
+  const { data, pools, label, height = 72 } = props;
+  const box = useRef<HTMLDivElement | null>(null);
+  const width = useElementWidth(box, 320);
   const last = data.length - 1;
-  const at = active === null ? last : Math.min(active, last);
-  const max = Math.max(1, ...data.map((d) => d.total));
-  const slotW = width / data.length;
-  const barW = Math.max(1, Math.min(14, slotW * 0.65));
-  const base = height - 1;
-  const total = data.reduce((sum, d) => sum + d.total, 0);
+  const totals = data.map((d) => pools.reduce((sum, pool) => sum + d.byPool[pool.id], 0));
+  const slot = width / Math.max(1, data.length);
+  const gapPx = Math.max(Math.min(2, slot * 0.35), slot - BAR_MAX);
+  const bands = columnBandLayout(data.length, width, { gap: gapPx });
 
-  const pick = (clientX: number): void => {
-    const rect = wrap.current?.getBoundingClientRect();
-    if (!rect) return;
-    setActive(Math.min(last, Math.max(0, Math.floor(((clientX - rect.left) / width) * data.length))));
-  };
-
-  const bar = (i: number, value: number): string => {
-    const x0 = i * slotW + (slotW - barW) / 2;
-    const top = base - Math.max(1.5, (value / max) * (height - 6));
-    const r = Math.min(2, barW / 2, base - top);
-    return `M${x0},${base}V${top + r}Q${x0},${top} ${x0 + r},${top}H${x0 + barW - r}Q${x0 + barW},${top} ${x0 + barW},${top + r}V${base}Z`;
-  };
-
+  const { surfaceRef, activeIndex, surfaceProps } = useChartScrub({
+    count: data.length,
+    getLocalRect: (i) => {
+      const band = bands[i];
+      return band ? { x: band.x, y: 0, width: band.width, height } : null;
+    },
+  });
+  const attach = useSurfaceRef(box, surfaceRef);
+  const at = activeIndex ?? last;
   const point = data[at];
+
   return (
     <div className="lab-spark">
       <div className="lab-chart-readout" aria-hidden="true">
         <span className="lab-readout-date lu-mono">{point ? dayDate(point.date) : ""}</span>
-        <span className="lab-readout-value lu-num">{point ? money(point.total) : ""}</span>
+        <span className="lab-readout-value lu-num">{point ? money(totals[at]!) : ""}</span>
         <span className="lab-readout-total">
-          {data.length}-day total <span className="lu-num">{money(total, 0)}</span>
+          {data.length}-day total{" "}
+          <span className="lu-num">
+            {money(
+              totals.reduce((a, b) => a + b, 0),
+              0,
+            )}
+          </span>
         </span>
       </div>
       <div
-        ref={wrap}
+        {...surfaceProps}
+        ref={attach}
         className="lab-spark-plot"
+        data-half={height >= 64 ? "" : undefined}
         role="slider"
         tabIndex={0}
         aria-label={label}
         aria-valuemin={0}
         aria-valuemax={last}
         aria-valuenow={at}
-        aria-valuetext={point ? `${dayDate(point.date)}: ${money(point.total)}` : ""}
-        onKeyDown={(event) => {
-          const next = scrub(event.key, at, last);
-          if (next === null) return;
-          event.preventDefault();
-          setActive(next);
-        }}
-        onPointerMove={(event) => pick(event.clientX)}
-        onPointerDown={(event) => pick(event.clientX)}
-        onPointerLeave={() => setActive(null)}
-        onBlur={() => setActive(null)}
-        style={{ height }}
+        aria-valuetext={point ? `${dayDate(point.date)}: ${money(totals[at]!)}` : ""}
+        onPointerDown={surfaceProps.onPointerMove}
       >
-        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
-          {height >= 64 ? (
-            <line
-              className="lab-spark-ref"
-              x1={0}
-              x2={width}
-              y1={Math.round(base - (height - 6) / 2) + 0.5}
-              y2={Math.round(base - (height - 6) / 2) + 0.5}
-            />
-          ) : null}
-          {data.map((d, i) => (
-            <path
-              key={d.date}
-              className="lab-spark-bar"
-              data-slot={slot}
-              data-active={i === at && active !== null ? "" : undefined}
-              data-last={i === last ? "" : undefined}
-              d={bar(i, d.total)}
-            />
-          ))}
-          <line className="lab-spark-base" x1={0} x2={width} y1={base + 0.5} y2={base + 0.5} />
-        </svg>
+        <KitSparkBars
+          // The baseline is the plot's own border.
+          height={height - 1}
+          gapPx={gapPx}
+          barRadius={2}
+          buckets={data.map((d, i) => ({
+            id: d.date,
+            segments: pools.map((pool) => ({ id: pool.id, value: d.byPool[pool.id], color: seriesColor(pool) })),
+            muted: activeIndex !== null && i !== activeIndex,
+          }))}
+        />
       </div>
     </div>
   );
@@ -370,19 +285,27 @@ export function SparkBars(props: SparkBarsProps): ReactElement {
 
 // ---------- meters ----------
 
+/** The scale runs to 120%: the track is the cap, and the rest of the width is for what goes past it. */
 const METER_MAX = 120;
+const METER_CAP = CAP_PCT / METER_MAX;
 const pos = (pct: number): string => `${(Math.min(METER_MAX, Math.max(0, pct)) / METER_MAX) * 100}%`;
+const STATE_PAINT: Readonly<Record<PoolState, Pick<MeterFill, "tone" | "color">>> = {
+  calm: { color: "var(--fixed)" },
+  watch: { tone: "warn" },
+  over: { tone: "danger" },
+};
 
 /**
- * A pool's month: the fill is spent so far, the tick at 80% warns, the one at 100% is the cap, and the marker is
- * where the month ends at the last week's pace. "zoned" tints the calm, watch and over bands; "bullet" is a thin bar
- * with the cap as its target. The state is named in words as well as color.
+ * A pool's month on the kit's meter: the fill is spent so far, the mark at 80% warns, the one at 100% is the cap, and the
+ * pointer above is where the month ends at the last week's pace. "zoned" lays the watch tint and the hatched over band
+ * under it; "bullet" is the bar alone. The state is named in words as well as color.
  */
 export function CapMeter(props: { usage: PoolUsage; variant?: "zoned" | "bullet"; endLabel?: string }): ReactElement {
   const { usage, variant = "zoned", endLabel } = props;
-  const { pool } = usage;
+  const { pool, state } = usage;
+  const spent = usage.pct / CAP_PCT;
   return (
-    <div className="lab-meter" data-variant={variant} data-state={usage.state} data-pool={pool.id}>
+    <div className="lab-meter" data-variant={variant} data-state={state} data-pool={pool.id}>
       <div className="lab-meter-head">
         <span className="lab-meter-name">
           <Mark d={POOL_MARK_PATHS[pool.mark]} size={14} label="" />
@@ -393,12 +316,12 @@ export function CapMeter(props: { usage: PoolUsage; variant?: "zoned" | "bullet"
         </span>
         <span
           className="lu-chip lab-meter-chip"
-          data-tone={usage.state === "over" ? "red" : usage.state === "watch" ? "orange" : undefined}
+          data-tone={state === "over" ? "red" : state === "watch" ? "orange" : undefined}
         >
-          {STATE_LABEL[usage.state]}
+          {STATE_LABEL[state]}
         </span>
       </div>
-      {/* biome-ignore lint/a11y/useSemanticElements: a native <meter> cannot hold the zones, ticks and pace marker */}
+      {/* biome-ignore lint/a11y/useSemanticElements: a native <meter> cannot hold the zones, marks and pace marker */}
       <div
         className="lab-meter-track"
         role="meter"
@@ -410,18 +333,19 @@ export function CapMeter(props: { usage: PoolUsage; variant?: "zoned" | "bullet"
       >
         {variant === "zoned" ? (
           <span className="lab-meter-bands" aria-hidden="true">
-            <span className="lab-zone" data-zone="calm" style={{ left: 0, width: pos(WARN_PCT) }} />
-            <span
-              className="lab-zone"
-              data-zone="watch"
-              style={{ left: pos(WARN_PCT), width: `${(20 / METER_MAX) * 100}%` }}
-            />
-            <span className="lab-zone" data-zone="over" style={{ left: pos(CAP_PCT), right: 0 }} />
+            <span className="lab-zone" data-zone="watch" />
+            <span className="lab-zone" data-zone="over" />
           </span>
         ) : null}
-        <span className="lab-meter-fill" style={{ width: pos(usage.pct) }} />
-        <span className="lab-meter-tick" data-at="80" style={{ left: pos(WARN_PCT) }} />
-        <span className="lab-meter-tick" data-at="100" style={{ left: pos(CAP_PCT) }} />
+        <ZonedMeter
+          capShare={METER_CAP}
+          segments={[{ id: "spent", x1: Math.min(1, spent), ...STATE_PAINT[state] }]}
+          overflow={{ share: Math.max(0, spent - 1) }}
+          marks={[
+            { id: "warn", at: WARN_PCT / CAP_PCT },
+            { id: "cap", at: 1 },
+          ]}
+        />
         <span className="lab-meter-pace" style={{ left: `clamp(4px, ${pos(usage.projectedPct)}, calc(100% - 4px))` }} />
       </div>
       <div className="lab-meter-foot">
@@ -457,7 +381,7 @@ function SeriesToggles(props: { visible: readonly PoolId[]; onChange: (visible: 
           }
           label={
             <span className="lab-legend">
-              <span className="lab-series-swatch" data-slot={pool.slot} />
+              <SeriesSwatch kind="line" color={seriesColor(pool)} />
               {pool.label}
             </span>
           }
@@ -512,19 +436,19 @@ export function ChartsExploration(): ReactElement {
                 <p className="lab-chart-sub">All pools, last 30 days</p>
               </div>
             </header>
-            <SparkBars data={totals} label="Daily spend, last 30 days" />
+            <SpendBars data={totals} pools={POOLS} label="Daily spend, last 30 days" />
             <div className="lab-spark-pools">
               {POOLS.map((pool) => (
                 <div key={pool.id} className="lab-spark-pool">
                   <span className="lab-legend">
-                    <span className="lab-series-swatch" data-slot={pool.slot} />
+                    <SeriesSwatch color={seriesColor(pool)} />
                     {pool.label}
                   </span>
-                  <SparkBars
-                    data={totals.map((d) => ({ ...d, total: d.byPool[pool.id] }))}
+                  <SpendBars
+                    data={totals}
+                    pools={[pool]}
                     label={`${pool.label} daily spend, last 30 days`}
                     height={34}
-                    slot={pool.slot}
                   />
                 </div>
               ))}
@@ -534,7 +458,7 @@ export function ChartsExploration(): ReactElement {
             <header className="lab-chart-head">
               <div className="lab-chart-heading">
                 <h2 className="lab-chart-title">Pools this month</h2>
-                <p className="lab-chart-sub">Spend so far, 80% and cap ticks, and the pace marker for Dec 31</p>
+                <p className="lab-chart-sub">Spend so far, 80% and cap marks, and the pace marker for Dec 31</p>
               </div>
             </header>
             <div className="lab-meters">

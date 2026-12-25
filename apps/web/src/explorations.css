@@ -37,15 +37,6 @@
   --lab-series: var(--lab-series-3);
 }
 
-.lab-series-swatch {
-  display: inline-block;
-  flex: none;
-  width: 10px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--lab-series);
-}
-
 .lab-legend {
   display: inline-flex;
   align-items: center;
@@ -168,8 +159,7 @@
   outline-offset: 3px;
 }
 
-.lab-chart-plot svg,
-.lab-spark-plot svg {
+.lab-chart-plot svg {
   display: block;
   overflow: visible;
 }
@@ -259,32 +249,27 @@
   min-width: 0;
 }
 
-.lab-spark-bar {
-  fill: var(--lab-series);
-  opacity: 0.78;
-  transition: opacity var(--lu-dur-fast) var(--lu-ease);
+.lab-spark-plot {
+  border-bottom: 1px solid var(--hair2);
 }
 
-.lab-spark-bar[data-last],
-.lab-spark-bar[data-active] {
-  opacity: 1;
+/* Half of the tallest day, behind the bars. */
+.lab-spark-plot[data-half]::before {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  border-top: 1px dashed var(--hair2);
+  content: "";
 }
 
-.lab-spark-bar[data-active] {
-  fill: var(--ink);
+.lab-spark-plot > .lu-spark {
+  position: relative;
 }
 
-.lab-spark-ref {
-  stroke: var(--hair2);
-  stroke-width: 1;
-  stroke-dasharray: 3 3;
-  shape-rendering: crispEdges;
-}
-
-.lab-spark-base {
-  stroke: var(--hair2);
-  stroke-width: 1;
-  shape-rendering: crispEdges;
+/* While one day is read the others step back, further than a day that is not final. */
+.lab-spark-plot [data-muted] > .lu-spark-bar {
+  opacity: 0.45;
 }
 
 .lab-spark-pools {
@@ -367,12 +352,21 @@
   position: relative;
   height: 8px;
   margin: 8px 0 3px;
-  border-radius: 3px;
+  border-radius: 4px;
   background: color-mix(in srgb, var(--hair) 75%, var(--tint));
   box-shadow: inset 0 0 0 1px var(--hair2);
 }
 
-/* The zone tints clip to the rounded track; ticks and the pace caret sit outside this clip. */
+/* The kit's meter over this page's own ground: its track lets the bands below it through. */
+.lab-meter-track > .lu-meter {
+  position: relative;
+}
+
+.lab-meter-track .lu-track {
+  fill: transparent;
+}
+
+/* The zone tints clip to the rounded track; the pace caret sits outside this clip. */
 .lab-meter-bands {
   position: absolute;
   inset: 0;
@@ -381,7 +375,6 @@
 }
 
 .lab-meter[data-variant="bullet"] .lab-meter-track {
-  height: 6px;
   margin: 6px 0 2px;
 }
 
@@ -399,11 +392,10 @@
   bottom: 0;
 }
 
-.lab-zone[data-zone="calm"] {
-  background: transparent;
-}
-
+/* 80% and 100% of the cap, on a scale that runs to 120%. */
 .lab-zone[data-zone="watch"] {
+  right: calc(100% / 6);
+  left: calc(200% / 3);
   background: color-mix(in srgb, var(--orange) var(--lab-watch-pct), var(--panel));
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--orange) 24%, transparent),
@@ -411,55 +403,13 @@
 }
 
 .lab-zone[data-zone="over"] {
+  right: 0;
+  left: calc(500% / 6);
   background: repeating-linear-gradient(
     -45deg,
     color-mix(in srgb, var(--red) var(--lab-over-hi), var(--panel)) 0 3px,
     color-mix(in srgb, var(--red) var(--lab-over-lo), var(--panel)) 3px 6px
   );
-}
-
-.lab-meter-fill {
-  position: absolute;
-  top: 1px;
-  bottom: 1px;
-  left: 1px;
-  max-width: calc(100% - 2px);
-  border-radius: 2px;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--panel) 65%, transparent);
-  background: var(--fixed);
-  transition:
-    width var(--lu-dur-med) var(--lu-ease),
-    background-color var(--lu-dur-fast) var(--lu-ease);
-}
-
-.lab-meter[data-variant="bullet"] .lab-meter-fill {
-  top: 1px;
-  bottom: 1px;
-}
-
-.lab-meter[data-state="watch"] .lab-meter-fill {
-  background: var(--orange);
-}
-
-.lab-meter[data-state="over"] .lab-meter-fill {
-  background: var(--red);
-}
-
-.lab-meter-tick {
-  position: absolute;
-  top: -2px;
-  bottom: auto;
-  height: calc(100% + 4px);
-  width: 1px;
-  background: color-mix(in srgb, var(--orange) 75%, var(--ink2));
-}
-
-.lab-meter-tick[data-at="100"] {
-  top: -3px;
-  height: calc(100% + 6px);
-  width: 2px;
-  margin-left: -0.5px;
-  background: var(--ink);
 }
 
 /* The pace marker: a crisp pointer just above the track. */
@@ -855,6 +805,7 @@
 }
 
 .lab-tl-pools .lab-meter {
+  --lu-chart-bg: var(--paper);
   gap: 3px;
   padding: 6px 8px;
   border: 1px solid var(--hair);
@@ -882,7 +833,6 @@
 }
 
 .lab-tl-pools .lab-meter-track {
-  height: 8px;
   margin: 10px 0 2px;
 }
 
@@ -906,10 +856,6 @@
   border: 1px solid var(--hair);
   border-radius: var(--r-ctl);
   background: var(--paper);
-}
-
-.lab-tl-pools .lab-mixbar {
-  height: 6px;
 }
 
 .lab-tl-pools .lab-mixtop {
@@ -1279,22 +1225,10 @@
   background: var(--lab-hue);
 }
 
-/* A proportional bar: each part as wide as its share of the whole. */
+/* The kit's stacked bar, as wide as its row lets it. */
 .lab-mixbar {
-  display: flex;
   flex: 1 1 auto;
-  gap: 1px;
   min-width: 24px;
-  height: 7px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: var(--hair);
-}
-
-.lab-mixbar > span {
-  flex: 0 1 auto;
-  min-width: 2px;
-  background: var(--lab-hue);
 }
 
 .lab-mix {
@@ -1336,24 +1270,9 @@
 
 .lab-micro-plot {
   flex: 1 1 auto;
-  width: 100%;
-  min-width: 0;
   height: 16px;
-}
-
-.lab-micro-plot rect {
-  fill: var(--mute2);
-  opacity: 0.7;
-}
-
-.lab-micro-plot rect[data-last] {
-  fill: var(--ink2);
-  opacity: 1;
-}
-
-.lab-micro-plot line {
-  stroke: var(--hair2);
-  stroke-width: 1;
+  border-bottom: 1px solid var(--hair2);
+  border-radius: 0;
 }
 
 .lab-micro-cap {
@@ -1366,7 +1285,6 @@
 
 .lab-micro .lab-mixbar {
   align-self: center;
-  height: 6px;
 }
 
 .lab-kpi .lab-micro {
@@ -1948,7 +1866,6 @@
 
 .lab-posting .lab-mixbar {
   flex: none;
-  height: 8px;
 }
 
 .lab-posting-table th:first-child,
@@ -2343,11 +2260,9 @@
 
 /* The strip under the panes carries a 42px bar: how much of the spend is posted and how much is still an estimate. */
 .lab-tl-status .lab-mixbar {
-  display: inline-flex;
-  flex: none;
+  display: inline-block;
   width: 42px;
   min-width: 0;
-  height: 5px;
   vertical-align: middle;
 }
 
