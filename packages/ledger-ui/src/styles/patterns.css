@@ -1,0 +1,539 @@
+@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks, ledger.patterns;
+
+/*
+ * @n-uf/ledger-ui patterns: bars, meters, sparkbars, legends and KPI cards. Opt-in: styles.css does not include it.
+ *
+ * Geometry is in SVG attributes, never in a `style`, so all of it works under `default-src 'self'`. The attributes are
+ * CSS properties too: a new width transitions here, and an app can set one, such as `rx`, from its own class. A tone
+ * colors a shape that has no `fill` of its own.
+ *
+ * What an app may set: --lu-chart-bg (the ground marks are cut out of, default --panel), --lu-meter-gap (between a
+ * meter's end and its overflow, 2px), --lu-kpi-min (the least width of a card, 180px).
+ */
+
+@layer ledger.patterns {
+  /* ---------- shapes every chart shares ---------- */
+
+  .lu-chart {
+    display: block;
+    overflow: visible;
+  }
+
+  .lu-seg-vp {
+    overflow: hidden;
+    transition:
+      x var(--lu-dur-med) var(--lu-ease),
+      y var(--lu-dur-med) var(--lu-ease),
+      width var(--lu-dur-med) var(--lu-ease),
+      height var(--lu-dur-med) var(--lu-ease),
+      opacity var(--lu-dur-med) var(--lu-ease);
+  }
+
+  .lu-fill {
+    transition: fill var(--lu-dur-med) var(--lu-ease);
+  }
+
+  .lu-fill[data-tone="accent"] {
+    fill: var(--teal);
+  }
+
+  .lu-fill[data-tone="ok"] {
+    fill: var(--green);
+  }
+
+  .lu-fill[data-tone="warn"] {
+    fill: var(--orange);
+  }
+
+  .lu-fill[data-tone="danger"] {
+    fill: var(--red);
+  }
+
+  .lu-fill[data-tone="ink"] {
+    fill: var(--ink);
+  }
+
+  .lu-fill[data-tone="neutral"] {
+    fill: var(--ink2);
+  }
+
+  /* Not --taupe, which is only 2.4:1 on a track. */
+  .lu-fill[data-tone="muted"] {
+    fill: var(--mute);
+  }
+
+  /* The second stripe with no color given: the ground shows through. */
+  .lu-fill-gap {
+    fill: var(--lu-chart-bg, var(--panel));
+  }
+
+  .lu-track {
+    fill: var(--track);
+  }
+
+  /* ---------- StackedBar ---------- */
+
+  .lu-bar {
+    display: block;
+    flex: none;
+    width: 100%;
+    height: 8px;
+  }
+
+  .lu-bar[data-size="xs"] {
+    height: 5px;
+  }
+
+  .lu-bar[data-size="md"] {
+    height: 10px;
+  }
+
+  /* ---------- ZonedMeter ---------- */
+
+  .lu-meter {
+    display: block;
+    width: 100%;
+    height: 8px;
+  }
+
+  .lu-meter-fills {
+    transition: filter var(--lu-dur-med) var(--lu-ease);
+  }
+
+  .lu-zone-neutral {
+    fill: var(--track);
+  }
+
+  .lu-zone-tint {
+    fill: color-mix(in srgb, var(--green) 14%, var(--track));
+  }
+
+  .lu-zone-warn {
+    fill: color-mix(in srgb, var(--orange) 24%, var(--track));
+  }
+
+  .lu-zone-danger {
+    fill: color-mix(in srgb, var(--red) 24%, var(--track));
+  }
+
+  .lu-meter-gap {
+    width: var(--lu-meter-gap, 2px);
+    fill: var(--lu-chart-bg, var(--panel));
+    transition:
+      x var(--lu-dur-med) var(--lu-ease),
+      fill var(--lu-dur-med) var(--lu-ease);
+  }
+
+  /*
+   * A mark is a 1px line on a 3px cut-out of the ground, so it only has to read against the ground (>= 3:1) and never
+   * against the fill it crosses. Crisp edges keep the thin line one full pixel.
+   */
+  .lu-mark {
+    overflow: visible;
+    transition: x var(--lu-dur-med) var(--lu-ease);
+  }
+
+  .lu-mark-halo,
+  .lu-mark-ink {
+    shape-rendering: crispEdges;
+    transition: stroke var(--lu-dur-med) var(--lu-ease);
+  }
+
+  .lu-mark-halo {
+    stroke: var(--lu-chart-bg, var(--panel));
+  }
+
+  .lu-mark-ink {
+    stroke: var(--ink2);
+  }
+
+  [data-tone="danger"] > .lu-mark-ink {
+    stroke: var(--red);
+  }
+
+  /* Old figures: the colors that mean something go, the lengths stay as clear as before. */
+  .lu-meter[data-stale] .lu-meter-fills {
+    filter: saturate(0.25);
+  }
+
+  .lu-meter {
+    border-radius: 4px;
+    outline: 1px solid transparent;
+    transition: outline-color var(--lu-dur-med) var(--lu-ease);
+  }
+
+  .lu-meter[data-stale] {
+    outline-color: color-mix(in srgb, var(--mute) 55%, transparent);
+  }
+
+  /* ---------- MeterGroup, MeterRow ---------- */
+
+  .lu-meters {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 8px;
+    row-gap: 6px;
+    min-width: 0;
+  }
+
+  .lu-meter-row {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    min-height: 16px;
+    color: var(--ink2);
+    font: 400 var(--fs-s) / 16px var(--sans);
+  }
+
+  .lu-meter-label {
+    white-space: nowrap;
+  }
+
+  .lu-meter-cell {
+    min-width: 0;
+  }
+
+  .lu-meter-end {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .lu-meter-figure {
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- KpiGrid, KpiCard ---------- */
+
+  /* Four rows per line of cards: label, value, visual, detail. */
+  .lu-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--lu-kpi-min, 180px)), 1fr));
+    grid-auto-rows: auto auto auto minmax(0, 1fr);
+    column-gap: var(--gap);
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .lu-kpi {
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+    padding: 9px 12px;
+    color: var(--ink);
+    font: 400 var(--fs-s) / 16px var(--sans);
+  }
+
+  .lu-kpis > .lu-kpi {
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+  }
+
+  /* Each part keeps its own row, whether the ones before it are there or not. */
+  .lu-kpi-head {
+    display: flex;
+    grid-row: 1;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: 8px;
+    min-width: 0;
+  }
+
+  .lu-kpi-label {
+    min-width: 0;
+    color: var(--mute);
+    font: var(--w-strong) var(--lu-lbl-fs) / 16px var(--sans);
+    letter-spacing: var(--lu-lbl-ls);
+    text-transform: var(--lu-lbl-case);
+  }
+
+  .lu-kpi-meta {
+    color: var(--mute);
+    font-size: var(--fs-xs);
+  }
+
+  .lu-kpi-value {
+    grid-row: 2;
+    min-width: 0;
+    font: var(--w-strong) var(--fs-big) / 1.35 var(--disp);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .lu-kpi-visual {
+    grid-row: 3;
+    min-width: 0;
+    padding-block: 2px;
+  }
+
+  /*
+   * The fade is a mask, so it fits any ground. It is always there, one fade taller than the box, and comes into view when
+   * there is more below: that moves only paint, and it transitions.
+   */
+  .lu-kpi-detail {
+    grid-row: 4;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
+    mask-repeat: no-repeat;
+    mask-size: 100% calc(100% + 16px);
+    transition: mask-size var(--lu-dur-med) var(--lu-ease);
+  }
+
+  .lu-kpi-detail[data-scroll-more] {
+    mask-size: 100% 100%;
+  }
+
+  .lu-kpi-detail:focus-visible {
+    outline: 2px solid var(--lu-focus-ring);
+    outline-offset: -2px;
+  }
+
+  .lu-kpi-detail-in {
+    padding-top: 4px;
+  }
+
+  /* ---------- SparkBars ---------- */
+
+  .lu-spark {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    border-radius: 2px;
+  }
+
+  .lu-spark:focus-visible {
+    outline: 2px solid var(--lu-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .lu-spark-bar > .lu-fill {
+    transition:
+      y var(--lu-dur-med) var(--lu-ease),
+      height var(--lu-dur-med) var(--lu-ease),
+      fill var(--lu-dur-med) var(--lu-ease);
+  }
+
+  [data-muted] > .lu-spark-bar {
+    opacity: 0.6;
+  }
+
+  .lu-spark-cursor {
+    fill: color-mix(in srgb, var(--ink) 12%, transparent);
+    opacity: 0;
+    transition: opacity var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-spark-cursor[data-active] {
+    opacity: 1;
+  }
+
+  .lu-spark-divider {
+    stroke: var(--ink2);
+    stroke-dasharray: 2 2;
+    shape-rendering: crispEdges;
+  }
+
+  .lu-spark-tick {
+    transition:
+      opacity var(--lu-dur-med) var(--lu-ease),
+      x var(--lu-dur-med) var(--lu-ease),
+      width var(--lu-dur-med) var(--lu-ease),
+      fill var(--lu-dur-med) var(--lu-ease);
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+
+  /* ---------- SeriesSwatch, SeriesLegend ---------- */
+
+  .lu-swatch {
+    display: inline-block;
+    flex: none;
+    vertical-align: -1px;
+  }
+
+  .lu-swatch-ink {
+    transition: opacity var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  /* Hidden: a hollow square, or a faint line. */
+  .lu-swatch[data-muted] > .lu-swatch-ink {
+    opacity: 0;
+  }
+
+  .lu-swatch[data-muted]:is([data-kind="line"], [data-kind="dashed"]) > .lu-swatch-ink {
+    opacity: 0.4;
+  }
+
+  .lu-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 6px;
+    min-width: 0;
+  }
+
+  .lu-legend[data-dense] {
+    gap: 0 2px;
+  }
+
+  .lu-legend-item {
+    box-sizing: border-box;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    min-height: var(--lu-ctl-h-sm);
+    margin: 0;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--r-ctl);
+    background: transparent;
+    color: var(--ink2);
+    font: 500 var(--fs-s) / 1.2 var(--sans);
+    letter-spacing: normal;
+    white-space: nowrap;
+  }
+
+  .lu-legend[data-dense] .lu-legend-item {
+    gap: 5px;
+    min-height: 18px;
+    padding: 0 4px;
+    font-size: var(--fs-xs);
+  }
+
+  button.lu-legend-item {
+    cursor: pointer;
+    user-select: none;
+    transition:
+      background-color var(--lu-dur-fast) var(--lu-ease),
+      color var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  button.lu-legend-item:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+
+  button.lu-legend-item:focus-visible {
+    outline: 2px solid var(--lu-focus-ring);
+    outline-offset: -2px;
+  }
+
+  /* Hidden is paint only: a line through the name and a quieter color, never another weight. */
+  .lu-legend-item[data-hidden] {
+    color: var(--mute);
+  }
+
+  .lu-legend-label {
+    text-decoration: line-through;
+    text-decoration-color: transparent;
+    transition: text-decoration-color var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-legend-item[data-hidden] .lu-legend-label {
+    text-decoration-color: currentColor;
+  }
+
+  .lu-legend-value {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- reduced motion ---------- */
+
+  /* The motion tokens are 0 already; this also holds where an app sets its own. */
+  @media (prefers-reduced-motion: reduce) {
+    .lu-seg-vp,
+    .lu-fill,
+    .lu-spark-bar > .lu-fill,
+    .lu-spark-tick,
+    .lu-spark-cursor,
+    .lu-meter,
+    .lu-meter-fills,
+    .lu-meter-gap,
+    .lu-mark,
+    .lu-mark-halo,
+    .lu-mark-ink,
+    .lu-kpi-detail,
+    .lu-swatch-ink,
+    .lu-legend-label,
+    button.lu-legend-item {
+      transition: none;
+    }
+  }
+
+  /* ---------- forced colors: the fills are the data and stay, what frames them takes system colors ---------- */
+
+  @media (forced-colors: active) {
+    .lu-chart,
+    .lu-swatch {
+      forced-color-adjust: none;
+    }
+
+    .lu-track,
+    .lu-zone,
+    .lu-meter-gap,
+    .lu-fill-gap {
+      fill: Canvas;
+    }
+
+    .lu-bar,
+    .lu-meter,
+    .lu-meter[data-stale] {
+      outline: 1px solid CanvasText;
+    }
+
+    .lu-mark-halo {
+      stroke: Canvas;
+    }
+
+    .lu-mark-ink,
+    [data-tone="danger"] > .lu-mark-ink,
+    .lu-spark-divider {
+      stroke: CanvasText;
+    }
+
+    .lu-spark-cursor {
+      fill: Highlight;
+      fill-opacity: 0.35;
+    }
+
+    /* A cut edge says there is more; a faded one would lower the contrast of its text. */
+    .lu-kpi-detail,
+    .lu-kpi-detail[data-scroll-more] {
+      mask-image: none;
+    }
+
+    .lu-kpi-detail:focus-visible,
+    .lu-spark:focus-visible,
+    button.lu-legend-item:focus-visible {
+      outline-color: Highlight;
+    }
+
+    button.lu-legend-item {
+      border: 1px solid ButtonBorder;
+      padding: 0 5px;
+    }
+
+    .lu-legend[data-dense] button.lu-legend-item {
+      padding: 0 3px;
+    }
+
+    .lu-legend-item[data-hidden] {
+      color: GrayText;
+    }
+  }
+}
