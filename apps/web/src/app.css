@@ -2280,3 +2280,160 @@ a.lab-card-title:hover {
     animation: none;
   }
 }
+
+/* ---------- patterns ---------- */
+
+.lab-pt-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 26px 28px;
+}
+
+.lab-pt-grid > [data-wide] {
+  grid-column: 1 / -1;
+}
+
+.lab-pt-grid .lab-note {
+  margin-top: 0;
+}
+
+.lab-pt-wide {
+  width: 100%;
+  min-width: 0;
+}
+
+.lab-pt-foot {
+  width: 100%;
+}
+
+.lab-pt-inline {
+  flex: none;
+  width: 64px;
+}
+
+/* A row per pool: room for the tall mark above and under its meter. */
+.lab-pt-meters {
+  width: 100%;
+  row-gap: 8px;
+}
+
+/* A button in a dense row. */
+.lab-pt-act {
+  height: var(--lu-ctl-h-sm);
+  padding: 0 8px;
+  font-size: var(--fs-s);
+}
+
+.lab-pt-day {
+  display: inline-block;
+  min-width: 7ch;
+}
+
+/* KPI cards. The gap between two lines of cards is the card's own: the grid's rows are the card's rows. */
+.lab-pt-kpis {
+  --lab-detail-h: 60px;
+}
+
+.lab-pt-kpis[data-height="tall"] {
+  --lab-detail-h: 280px;
+}
+
+.lab-pt-kpi {
+  margin-bottom: var(--gap);
+}
+
+.lab-pt-kpi .lu-kpi-detail {
+  max-height: var(--lab-detail-h);
+  transition:
+    max-height var(--lu-dur-med) var(--lu-ease),
+    mask-size var(--lu-dur-med) var(--lu-ease);
+}
+
+.lab-pt-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+
+.lab-pt-lines > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lab-pt-lines dt {
+  color: var(--mute);
+}
+
+.lab-pt-lines dd {
+  margin: 0;
+  color: var(--ink);
+}
+
+/* A chart of the app's own */
+.lab-pt-own {
+  border-radius: 2px;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.lab-pt-own:focus-visible {
+  outline: 2px solid var(--lu-focus-ring);
+  outline-offset: 2px;
+}
+
+.lab-pt-own-svg {
+  display: block;
+  overflow: visible;
+}
+
+.lab-pt-axis {
+  stroke: var(--hair2);
+  shape-rendering: crispEdges;
+}
+
+.lab-pt-axis[data-dashed] {
+  stroke: var(--mute2);
+  stroke-dasharray: 4 3;
+}
+
+.lab-pt-text {
+  fill: var(--mute);
+  font: 400 10px / 1 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-pt-line {
+  fill: none;
+  stroke: var(--lab-series-1);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lab-pt-cursor {
+  opacity: 0;
+  transition: opacity var(--lu-dur-fast) var(--lu-ease);
+}
+
+.lab-pt-cursor[data-active] {
+  opacity: 1;
+}
+
+.lab-pt-cursor line {
+  stroke: var(--mute);
+  shape-rendering: crispEdges;
+}
+
+.lab-pt-cursor circle {
+  fill: var(--lab-series-1);
+  stroke: var(--panel);
+  stroke-width: 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-pt-kpi .lu-kpi-detail,
+  .lab-pt-cursor {
+    transition: none;
+  }
+}
