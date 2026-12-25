@@ -15,7 +15,7 @@ import {
   useSpareEscape,
 } from "./overlay.ts";
 import { overlaySurfaceZIndex } from "./overlay-stack.ts";
-import { ariaOf, type ControlAriaProps, cx } from "./parts.tsx";
+import { ariaOf, type ControlAriaProps, cx, dataPropsOf } from "./parts.tsx";
 import { Scrim } from "./Scrim.tsx";
 
 export type DrawerSide = "right" | "left";
@@ -23,6 +23,8 @@ export type DrawerMode = "overlay" | "inline";
 
 /** A drawer needs a name: `aria-label` or `aria-labelledby`. */
 export interface DrawerProps extends ControlAriaProps {
+  /** For the drawer's element. What the kit sets itself (`data-state`, `data-side`, `data-mode`) wins. */
+  readonly [key: `data-${string}`]: string | number | boolean | undefined;
   open: boolean;
   onClose: () => void;
   /** Default: "right". */
@@ -130,6 +132,7 @@ export function Drawer(props: DrawerProps): ReactNode {
           aria-busy={busy || undefined}
           tabIndex={overlay ? -1 : undefined}
           className={cx("lu-drawer-panel", className)}
+          {...dataPropsOf(props)}
           data-side={side}
           data-mode={mode}
           data-state={state}

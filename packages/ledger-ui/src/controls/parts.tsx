@@ -8,6 +8,7 @@ export {
   type ControlSize,
   cx,
   cycleTab,
+  dataPropsOf,
   focusablesIn,
   stateAttributes,
 } from "../internal/dom.ts";

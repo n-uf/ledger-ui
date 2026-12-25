@@ -336,6 +336,17 @@ describe("CopyButton", () => {
     expect(second!.getAttribute("aria-label")).toBe("Copy the command");
     expect(second!.disabled).toBe(true);
   });
+
+  it("takes data-* for its button, which never replace what the kit sets there", async () => {
+    clipboard("works");
+    render(<CopyButton text="x" data-testid="copy" data-row={7} data-copied="mine" data-size="mine" />);
+    const button = $<HTMLButtonElement>('[data-testid="copy"]');
+    expect(button.classList.contains("lu-copy")).toBe(true);
+    expect(button.dataset).toMatchObject({ row: "7", size: "md" });
+    expect(button.hasAttribute("data-copied")).toBe(false);
+    await act(async () => button.click());
+    expect(button.dataset.copied).toBe("");
+  });
 });
 
 describe("FlashLabel", () => {

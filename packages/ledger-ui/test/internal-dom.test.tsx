@@ -6,8 +6,10 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ariaOf,
+  canFocus,
   cx,
   cycleTab,
+  dataPropsOf,
   focusablesIn,
   isAnchorClipped,
   mirrorScopeAttributes,
@@ -50,6 +52,38 @@ describe("props", () => {
       "data-invalid": "",
       "data-size": "sm",
     });
+  });
+
+  it("picks an app's own data-* props and nothing else", () => {
+    const props = Object.assign(Object.create({ "data-inherited": "no" }) as object, {
+      "data-testid": "x",
+      "data-n": 0,
+      "data-off": false,
+      dataset: 1,
+      id: "y",
+    });
+    expect(dataPropsOf(props)).toEqual({ "data-testid": "x", "data-n": 0, "data-off": false });
+    expect(dataPropsOf({})).toEqual({});
+  });
+});
+
+describe("canFocus", () => {
+  it("rules out only what stops focus(), and leaves the kinds of element to the browser", () => {
+    const root = mount(`
+      <iframe id="frame"></iframe><video id="video" controls></video><button id="button"></button>
+      <div id="minus" tabindex="-1"></div><details><summary id="summary"></summary></details>
+      <button id="disabled" disabled></button><input id="hidden-input" type="hidden" />
+      <div inert><iframe id="inert"></iframe></div>
+      <iframe id="undrawn" style="display: none"></iframe>
+      <div style="visibility: hidden"><button id="invisible"></button></div>
+      <fieldset disabled><input id="in-fieldset" /></fieldset>
+      <details><button id="in-closed"></button></details>
+      <div data-lu-focus-exempt><button id="exempt"></button></div>`);
+    const able = [...root.querySelectorAll("[id]")].filter(canFocus);
+    expect(ids(able)).toEqual(["frame", "video", "button", "minus", "summary"]);
+    const button = byId("button");
+    button.remove();
+    expect(canFocus(button)).toBe(false);
   });
 });
 

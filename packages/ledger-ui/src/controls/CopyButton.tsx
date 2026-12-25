@@ -2,7 +2,7 @@
 
 import type { ReactElement, ReactNode, Ref } from "react";
 import { type UseCopyFlashOptions, useCopyFlash } from "./copy.ts";
-import { ariaOf, type ControlAriaProps, type ControlSize, cx } from "./parts.tsx";
+import { ariaOf, type ControlAriaProps, type ControlSize, cx, dataPropsOf } from "./parts.tsx";
 
 export interface FlashLabelProps {
   readonly label: ReactNode;
@@ -31,6 +31,8 @@ export function FlashLabel(props: FlashLabelProps): ReactElement {
 }
 
 export interface CopyButtonProps extends ControlAriaProps {
+  /** For the button. What the kit sets itself (`data-size`, `data-copied`) wins. */
+  readonly [key: `data-${string}`]: string | number | boolean | undefined;
   /** What to copy. A function is called on the click, for text that is costly or changes. */
   readonly text: string | (() => string);
   /** Default: "Copy". */
@@ -61,6 +63,7 @@ export function CopyButton(props: CopyButtonProps): ReactElement {
       ref={props.ref}
       type="button"
       className={cx("lu-btn lu-copy", props.className)}
+      {...dataPropsOf(props)}
       data-size={size}
       data-copied={copied ? "" : undefined}
       disabled={props.disabled}

@@ -15,6 +15,7 @@ import {
   type PopupRect,
   Select,
   Tooltip,
+  usePopup,
 } from "@n-uf/ledger-ui/controls";
 import fc from "fast-check";
 import { act, type ReactElement, type ReactNode, type RefObject, StrictMode, useEffect, useRef, useState } from "react";
@@ -99,6 +100,16 @@ const seqs = (): number[] =>
   [...document.querySelectorAll<HTMLElement>('[role="dialog"], [role="listbox"]')].map((el) =>
     Number(/\+ (\d+)\)$/.exec(el.style.zIndex)?.[1]),
   );
+
+/** `data-*` props of an app's own, and tries at every one the kit sets. */
+const DATA = {
+  "data-testid": "mine",
+  "data-row": 7,
+  "data-state": "mine",
+  "data-side": "mine",
+  "data-size": "mine",
+  "data-mode": "mine",
+};
 
 /** A page as it is, then in strict mode, where React runs every effect twice. */
 const twice = (page: ReactElement): ReactElement[] => [page, <StrictMode key="strict">{page}</StrictMode>];
@@ -338,6 +349,28 @@ describe("nested overlays", () => {
   });
 });
 
+describe("data-* props", () => {
+  it("reach the surface of every overlay, and never replace what the kit sets there", () => {
+    animate();
+    const kit = {
+      modal: { size: "md" },
+      drawer: { side: "right", mode: "overlay" },
+      popover: { side: "bottom" },
+    } as const;
+    for (const kind of ["modal", "drawer", "popover"] as const) {
+      render(<Opens key={kind} kind={kind} id={kind} {...DATA} />);
+      mouse($(`#${kind}`));
+      wait(20);
+      const surface = $('[data-testid="mine"]');
+      expect(surface).toBe($(`.${kind}-surface`));
+      expect(surface.dataset).toMatchObject({ row: "7", state: "open", ...kit[kind] });
+      key("Escape");
+      expect(surface.dataset.state).toBe("closing");
+      wait(200);
+    }
+  });
+});
+
 /** A dialog that says where focus goes, on a page with a place for it to go back to. */
 function Steps({ step, open, restore }: { step: number; open: boolean; restore?: boolean }): ReactElement {
   const first = useRef<HTMLButtonElement | null>(null);
@@ -528,6 +561,27 @@ describe("Modal", () => {
       expect(pause.disabled).toBe(true);
       expect(document.activeElement).toBe(stop ? $("#stop") : $(".lu-modal-panel"));
     }
+  });
+
+  it("focus goes to an initialFocusRef the browser can focus without a tabindex, such as a frame, and past one it can't", () => {
+    const wanted: RefObject<HTMLElement | null> = { current: null };
+    const draw = (inside: ReactElement): void => {
+      render(
+        <Modal key={inside.type as string} open onClose={() => {}} initialFocusRef={wanted} aria-label="Preview">
+          <button type="button" id="first" />
+          {inside}
+        </Modal>,
+      );
+    };
+    draw(<iframe ref={wanted as RefObject<HTMLIFrameElement | null>} id="frame" title="Preview" />);
+    expect(document.activeElement?.id).toBe("frame");
+    // This DOM would focus a plain element too: in a browser that does nothing.
+    const plain = (el: HTMLElement | null): void => {
+      if (el) el.focus = () => {};
+      wanted.current = el;
+    };
+    draw(<p ref={plain} id="text" />);
+    expect(document.activeElement?.id).toBe("first");
   });
 
   it("gives the focus back when its owner takes it away without closing it, in strict mode too", () => {
@@ -725,6 +779,15 @@ describe("Drawer", () => {
 
 // ---------- Popover ----------
 
+/** An element of an app's own on `usePopup`, which reports `placed` after each commit. */
+function OwnPopup(props: { open: boolean; rect: PopupRect | null; placed: (placed: boolean) => void }): ReactNode {
+  const { open, rect, placed } = props;
+  const popupRef = useRef<HTMLDivElement | null>(null);
+  const popup = usePopup({ open, onClose: () => {}, popupRef, getAnchorRect: () => rect });
+  useEffect(() => placed(popup.placed));
+  return popup.portal(<div ref={popupRef} id="own" style={popup.style} />);
+}
+
 describe("Popover", () => {
   /** A page 1000×800 with an anchor whose box the test moves. */
   function layOut(box: { current: PopupRect }): void {
@@ -904,6 +967,79 @@ describe("Popover", () => {
         expect(document.activeElement?.id).toBe("p");
       }
     }
+  });
+
+  it("takes an id for aria-controls, else has one of its own", () => {
+    const draw = (id?: string): void =>
+      render(
+        <Popover open id={id} onClose={() => {}} getAnchorRect={() => new DOMRect(1, 1, 1, 1)} aria-label="Day">
+          Day
+        </Popover>,
+      );
+    draw("day-details");
+    expect($(".lu-popover").id).toBe("day-details");
+    draw();
+    expect($(".lu-popover").id).not.toBe("");
+    expect($(".lu-popover").id).not.toBe("day-details");
+  });
+
+  it("mounts in portalContainer, an element or a function of the anchor, and in the body when that gives none", () => {
+    const host = document.body.appendChild(document.createElement("section"));
+    const parentOf = (portalContainer: PopoverProps["portalContainer"]): Element | null | undefined => {
+      render(<Opens key={String(portalContainer)} kind="popover" id="p" portalContainer={portalContainer} />);
+      mouse($("#p"));
+      return $(".p-surface").closest("[data-lu-popup]")?.parentElement;
+    };
+    expect(parentOf(host)).toBe(host);
+    const pick = vi.fn(() => host);
+    expect(parentOf(pick)).toBe(host);
+    expect(pick).toHaveBeenLastCalledWith($("#p"));
+    expect(parentOf(() => null)).toBe(document.body);
+    expect(parentOf(undefined)).toBe(document.body);
+  });
+
+  it("places itself again on each remeasureEvent while it is open, and listens no longer once it is closed", () => {
+    const box = { current: { x: 100, y: 100, width: 80, height: 20 } };
+    layOut(box);
+    const add = vi.spyOn(window, "addEventListener");
+    const remove = vi.spyOn(window, "removeEventListener");
+    const named = (spy: { mock: { calls: unknown[][] } }): unknown[] =>
+      spy.mock.calls.map(([name]) => name).filter((name) => String(name).startsWith("app:"));
+    const draw = (events: PopoverProps["remeasureEvent"]): void =>
+      render(<Opens kind="popover" id="p" remeasureEvent={events} />);
+    const moveTo = (x: number, event: string): string => {
+      box.current = { ...box.current, x };
+      act(() => void window.dispatchEvent(new Event(event)));
+      return $(".p-surface").style.left;
+    };
+    draw("app:panes");
+    expect(named(add)).toEqual([]);
+    mouse($("#p"));
+    expect(moveTo(200, "app:panes")).toBe("200px");
+    expect(moveTo(300, "app:other")).toBe("200px");
+    draw(["app:panes", "app:other"]);
+    expect(moveTo(400, "app:other")).toBe("400px");
+    expect(moveTo(500, "app:panes")).toBe("500px");
+    // The same names in a new array: nothing to do.
+    const before = named(add).length;
+    draw(["app:panes", "app:other"]);
+    expect(named(add)).toHaveLength(before);
+    key("Escape");
+    expect(named(remove).sort()).toEqual(named(add).sort());
+  });
+
+  it("usePopup says whether it is placed: not without an anchor rect, and not once it is closed", () => {
+    const placed = vi.fn();
+    render(<OwnPopup open rect={null} placed={placed} />);
+    expect($("#own").style.visibility).toBe("hidden");
+    expect(placed).toHaveBeenLastCalledWith(false);
+    render(<OwnPopup open rect={{ x: 10, y: 10, width: 10, height: 10 }} placed={placed} />);
+    act(() => void window.dispatchEvent(new Event("resize")));
+    expect($("#own").style.visibility).toBe("");
+    expect(placed).toHaveBeenLastCalledWith(true);
+    render(<OwnPopup open={false} rect={null} placed={placed} />);
+    expect(has("#own")).toBe(false);
+    expect(placed).toHaveBeenLastCalledWith(false);
   });
 
   it("closeOnTab closes it and goes on from the anchor", () => {
