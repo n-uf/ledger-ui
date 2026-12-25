@@ -37,12 +37,12 @@ pnpm add @n-uf/ledger-ui @n-uf/placement react react-dom   # pin the exact versi
 | `@n-uf/ledger-ui/{chrome,tiling,blocks,patterns}.css` | Opt-in: import each beside its subpath; `styles.css` never includes them | `tokens.css` (`patterns.css` also `controls.css`, for its tooltips) |
 
 Layers import one way: `dates ← foundations ← controls ← chrome ← blocks`, and `patterns` takes from `foundations` and
-`controls` only, so an app that uses an earlier layer never pulls in a later one.
+`controls` only, so an app that uses an earlier Layer never pulls in a later one.
 The package ships no brand, vendor or logo marks: an app draws its own (the showcase keeps its sample pool marks in
-`apps/web`), and the kit and its showcase name only n-uf things and generic ones, which a boundaries test holds.
+`apps/web`), and the kit and its showcase name only n-uf things and generic ones, which a boundaries Guard holds.
 
 **Stylesheets.** JavaScript never imports CSS: the app imports `@n-uf/ledger-ui/styles.css` itself, once, at its entry.
-Every rule lives in an `@layer ledger.*` (the order line opens each file), so the app's own unlayered CSS always wins.
+Every rule lives in a CSS layer (`@layer ledger.*`, with the 7-band order line opening each file), so the app's own unlayered CSS always wins.
 Classes are `.lu-*` only.
 
 - Cascade gotcha: unlayered host element resets such as `.app button { color: inherit; font: inherit; }` beat
@@ -231,17 +231,20 @@ the changelog before upgrading, and in a range on another calendar-versioned pac
 
 ## 2. Design & extend
 
-**Where code lives.** The kit has five layers, in order: **Foundations → Controls → Chrome → Blocks → Patterns**.
-Patterns build on foundations and controls alone, never on chrome or blocks. Lower tiers own the concepts and the kit keeps only wiring:
-`@n-uf/motion` (how things move), `@n-uf/placement` (where things fit), `@n-uf/hypr-tiling` (tiling panes). Only
-`src/chrome/tiling` may name `@n-uf/hypr-tiling`, and nothing else in the package imports that folder, so an app without
-panes never needs the package. Search the lower tiers before writing placement, motion or tiling code here.
+Canonical glossary (**Tier** = cross-repo boundary, **Layer** = internal subpath layer, **CSS layer** = `@layer ledger.*`
+cascade band, **Look / Theme / Profile**, **Guard / Gate**), the full Tier & Layer DAG, and the complete invariants →
+guards matrix live in [`docs/architecture.md`](../../docs/architecture.md).
+
+**Where code lives.** Tier 0–1 packages own mechanics (`@n-uf/motion` motion, `@n-uf/placement` geometry/popups,
+`@n-uf/docking` docking, `@n-uf/hypr-tiling` tiling panes); Tier 2 (`@n-uf/ledger-ui`) keeps only wiring across five
+internal Layers: **Foundations → Controls → Chrome → Blocks → Patterns** (plus pure `./dates`, pure `./patterns/math`,
+leaf `./chrome/tiling`, and private `src/internal/`). Search lower Tiers before writing placement, motion or tiling code here.
 
 **Tokens.** 59 shared semantic tokens (`--paper`, `--panel`, `--tint`, `--hair`, `--hair2`, `--ink`, `--ink2`, `--mute`,
 `--panel-line`, `--r-panel`, `--r-ctl`, `--ph-h`, …) across 5 Looks × 2 Themes × 2 Profiles, plus `--lu-*` control,
 focus, popup and motion tokens (`--lu-focus-ring`, `--lu-dur-fast`, `--lu-ease`, `--lu-z-popup: 200`), the `--lu-tip-*` card, `--lu-grip` and the
 `--lu-env-*` badge colors. Every token added since the 59 is `--lu-*`. `compact` is the
-base (one set of metrics for every look); `expressive` is additive (fonts, radii and borders follow the look). Add a
+base (one set of metrics for every Look); `expressive` is additive (fonts, radii and borders follow the Look). Add a
 token to every Look × Theme, never one. No `.s2-*` classes and no `--spent-col`.
 
 **Invariant geometry.** No state change (hover, open, dirty, invalid, selected, toggled label) moves a control or its
@@ -249,73 +252,45 @@ neighbours by more than 0.5px: reserve width for label swaps (`Copy` / `Copied`)
 constant, keep `Segmented` segments equal width, never put volatile counts inside left-aligned buttons, and put
 contextual banners below controls.
 
-**Overlays.** `controls/overlay-stack.ts` is the one place that knows which overlay is on top, which one opened from which,
-what an Escape closes, where focus goes and when the page's scroll is locked. `controls/overlay.ts` is its React half
-(`useOverlay`) with the page's other listeners: a press outside, Tab, focus leaving a trap. A new overlay uses that hook
-and `usePresence`; it never adds a listener, a `z-index` or a timer of its own.
+**Overlays & tooltips.** `controls/overlay-stack.ts` (`useOverlay` + `usePresence`) owns z-order (`--lu-z-popup: 200` +
+`2n`, tooltips above at `>= --lu-z-tooltip: 300`), containment, Escape (busy or exiting overlays swallow it), focus
+return, and scroll lock; `role="dialog"` in a portal, never `<dialog>.showModal()`. `controls/tooltip-model.ts` holds
+tooltip timing and nesting as a pure reducer asked before overlays on Escape; its edge is `--lu-tip-line` (at least
+3.5:1 on `--panel` and `--paper`).
 
-- Slots: the scrim is at `--lu-z-popup` (200) `+ 2n`, the surface one above it, tooltips above the highest slot and never
-  under `--lu-z-tooltip` (300). A slot can rise while an overlay is open, so read it from `useOverlay`.
-- Escape goes to the top overlay only. One that is busy or on its way out swallows it, so a held key closes one layer.
-- An overlay leaves the stack when its element leaves the page, not when `open` turns false.
-- `role="dialog"` in a portal, never `<dialog>.showModal()`: that silences live regions and covers the kit's popups.
-- The viewport clamps the box, scope attributes are mirrored into the portal, and `prefers-reduced-motion: reduce` zeroes
-  the motion tokens. Every visible transition is animated with those tokens.
+**Forced colors & patterns.** Each component CSS layer ends with `@media (forced-colors: active)` edges in system
+colors (no `!important`). In `patterns.css`, data fills keep `forced-color-adjust: none`. Patterns write geometry as
+SVG attributes (zero inline `style`) with `<rect class="lu-seg-vp">` clipped by `<clipPath><rect class="lu-seg-clip">`
+(never animated nested `<svg>` widths), keeping every tone at 3:1 on every zone and muted bars at 3:1 on `--panel`.
 
-**Shared helpers.** `src/internal/` holds what several layers need (`cx`, Tab stops, clipping, presence). No entry exports
-it, and foundations, chrome and blocks never import from `controls`.
-
-**Forced colors.** Each component sheet ends with a `@media (forced-colors: active)` block. Whatever a fill, a shadow or a
-color says must also be said there by an edge in a system color, at the widths the element already has. No `!important`.
-In `patterns.css` the fills are the data: they keep their colors (`forced-color-adjust: none`), and what frames them does not.
-
-**Patterns.** `src/patterns/math.ts` has no import and no DOM name, and every function takes any number and gives a finite
-one. Components write geometry as SVG attributes and tones as `data-tone`, never a `style`. A bar's fill is a
-`<rect class="lu-seg-vp">` cut by the `<rect class="lu-seg-clip">` of a `<clipPath>`, both with the same transition of `x` and
-`width`. Never a nested `<svg>` with a width that changes: Chromium computes it to `auto` and does not animate it. Keep the
-clip on every edge, as an edge changes while the bar moves. A new tone or zone color keeps every fill at 3:1 on every zone
-and a muted bar at 3:1 on `--panel`, in every Look × Theme.
-
-**Tooltips.** `tooltip-model.ts` holds the timing and nesting rules as a pure reducer: change a rule there, with its
-property test, never in the component. Tooltips are not in the overlay stack, but its one Escape listener asks them
-first; adding a second listener brings back the registration-order bug. The edge is
-`--lu-tip-line` (80% `--mute`, 20% `--hair2`), at least 3.5:1 on `--panel` and `--paper`: `--lu-ctl-line` is far below 3:1.
-
-**Tiling integration.** Tiling panes come from `@n-uf/hypr-tiling` (docs and demos: https://hypr-tiling.n-uf.com/); the
-kit only dresses them. `createTilingTheme` and `tiling.css` hold these rules, and an app's own theme needs them too:
-
-- `dragChrome.liftedPane` uses `filter: drop-shadow(...)`, never `box-shadow`: hypr-tiling folds a lifted pane to its
-  title bar with a `clip-path` on the pane, so a shadow on the unclipped wrapper draws an empty rectangle under the bar.
-- `dragChrome.dropTarget` is empty, so only the snap preview marks the target.
-- `renderTile` never dims `args.isDragSource` itself: the library owns `dragChrome.sourcePane`, and dimming the pane
-  washes out the lifted bar. This one is always the app's to keep.
+**Tiling integration.** Tiling panes come from Tier 1 `@n-uf/hypr-tiling` (https://hypr-tiling.n-uf.com/); `./chrome/tiling`
+and `./tiling.css` only dress them: `dragChrome.liftedPane` uses `filter: drop-shadow(...)` (never `box-shadow`),
+`dragChrome.dropTarget` stays empty, and `renderTile` never dims `args.isDragSource` itself.
 
 **Look parity with nuf-ui and Spendboard.** Chrome sits bare on `--paper`; panes are `--panel` cards with a calm
-`--panel-line` border (never a black focus frame: keyboard focus draws only `outline: 2px solid var(--lu-focus-ring)`
-inside the edge); control rims use `--hair2`; a pane header is one 26px row (`--ph-h`) with an uppercase label left, a
-quiet tabular summary right and hover-revealed 20px icon actions; tables are dense with a sticky 24px `--tint` header.
-Contrast: 4.5:1 for text, 3:1 for interactive edges, in every Look × Theme × Profile.
+`--panel-line` border (`outline: 2px solid var(--lu-focus-ring)` for keyboard focus only); control rims use `--hair2`;
+pane headers are 26px (`--ph-h`); tables have a sticky 24px `--tint` header; contrast is 4.5:1 text / 3:1 interactive
+edges in every Look × Theme × Profile.
 
 ### Elements not in the kit (Build local → Add vs. Skip)
 
-1. **Check lower tiers first.** `@n-uf/motion` owns motion, `@n-uf/placement` owns geometry and popups, and
-   `@n-uf/hypr-tiling` owns tiling and workspaces. Never re-implement lower-tier mechanics in an app or in
-   `@n-uf/ledger-ui`.
+1. **Check Tier 0–1 first.** `@n-uf/motion` owns motion, `@n-uf/placement` owns geometry and popups, `@n-uf/docking` owns
+   docking, and `@n-uf/hypr-tiling` owns tiling and workspaces. Never re-implement lower-Tier mechanics in Tier 2 or Tier 3.
 2. **Build local on kit tokens first.** Never block a feature waiting for a kit release. Compose shipped kit primitives
    (`.lu-panel`, `.lu-btn`, `.lu-chip`, `usePopup`, `<Segmented>`, `<Select>`) and consume only semantic tokens
    (`--paper`, `--panel`, `--hair`, `--hair2`, `--ink`, `--ink2`, `--mute`, `--r-*`, `--lu-dur-*`, `--lu-ease`). Use an
    app-local class prefix (never `.lu-*`), keep host resets guarded with `:where(:not([class^="lu-"], [class*=" lu-"]))`,
    and verify across all 5 Looks × Light/Dim.
 3. **When to add (promote) to `@n-uf/ledger-ui`** — require all four gates:
-   - **Rule of Two:** needed by both consuming apps (or fills an obvious foundational gap in a shipped layer). Do not
+   - **Rule of Two:** needed by both consuming apps (or fills an obvious foundational gap in a shipped Layer). Do not
      pre-extract single-app experiments.
    - **Domain-agnostic contract:** zero product nouns (no billing cycles, vCPU, e-stop, readers) and zero third-party
      vendor names or logos.
    - **Non-trivial invariant worth centralizing:** ARIA/keyboard rules, popup-tree focus/stacking, `<= 0.5px` geometry
      stability, `5×2` contrast parity, or resize/fit math that would drift if copied twice.
-   - **Full graduation bar:** Council 2-round gate for new public concepts/subpaths → pure logic + unit/property tests →
-     `/library` live specimen + `qa.mjs` checks → cross-family review → `LOCAL_LIB_REPOS` consumer verification →
-     wave-boundary release.
+   - **Full graduation bar:** Council 2-round gate (`Ledger UI · Council` for Tier 2; `Motion & placement (libraries + lab) · Council`
+     for Tier 0–1) → pure logic + unit/property tests → `/library` live specimen + `qa.mjs` checks → cross-family review →
+     `LOCAL_LIB_REPOS` consumer verification → wave-boundary release.
 4. **When to skip (keep app-local permanently):** product-domain views and widgets (app headers, footers, settings,
    domain analytics), app-specific tiling layout controllers (`Tiles`, `GuardrailsTiles`, `MetricsTiles` — never a
    god-component `<Tiles>`), third-party marks and app-specific palettes (`--v-*`, `--spent-col`, `--cat-*`), and thin

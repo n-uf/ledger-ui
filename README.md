@@ -4,10 +4,13 @@ The monorepo of [`@n-uf/ledger-ui`](packages/ledger-ui): shared foundations for 
 
 | Folder | What it is |
 |---|---|
+| `docs/architecture.md` | Canonical architecture guide: glossary (Tier, Layer, CSS layer, Look/Theme/Profile, Guard/Gate), Layer DAG, invariants → guards, and Build Local → Add vs. Skip rubric. |
 | `packages/ledger-ui` | The published library. Subpaths only: `./dates`, `./foundations`, `./controls`, `./chrome`, `./chrome/tiling`, `./blocks`, `./patterns`, `./patterns/math` and eight stylesheets. |
 | `packages/typescript-config` | Internal TypeScript presets. |
 | `apps/web` | The showcase: the live `/library` (`pnpm --filter web dev`). |
 | `scripts` | Versioning, packaging, consumer and showcase checks, and live linking. |
+
+For the package's Tier/Layer boundaries, invariants, and enforcing guards, read [`docs/architecture.md`](docs/architecture.md).
 
 `node scripts/qa.mjs` checks the showcase in a headless browser on port 5446: contrast in all 20 look × theme × profile
 states, control stability, the popup tree, the patterns, forced colors and the zero-scroll shell, with screenshots in `/tmp/ledger-ui-qa/`. It needs
