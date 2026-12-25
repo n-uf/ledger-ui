@@ -4190,7 +4190,7 @@ try {
     await checkTiling(page, "dark");
     await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
     await checkPopups(page, browser, base);
-    await checkTooltipHosts(browser, base, errors);
+    if (runPart("shots")) await checkTooltipHosts(browser, base, errors);
     if (runPart("widgets")) await checkWidgets(browser, base, errors);
 
     for (const path of lab.paths) {
@@ -4203,8 +4203,9 @@ try {
     }
     await page.close();
   }
-  // The widgets shard on its own; in the full suite the same checks run within core, above.
+  // The widgets and shots shards on their own; in the full suite the same checks run within core, above.
   if (MODE !== "shots" && PART === "widgets") await checkWidgets(browser, base, errors);
+  if (MODE !== "shots" && PART === "shots") await checkTooltipHosts(browser, base, errors);
   if (MODE === "shots" || runPart("shots")) {
     shots = [...(await checkForcedColors(browser, base, errors)), ...(await screenshots(browser, base, errors))];
   }
