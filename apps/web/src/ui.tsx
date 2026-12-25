@@ -48,6 +48,7 @@ export function StateKnobBar(props: {
   value: StateKnobs;
   onChange: (patch: StateKnobs) => void;
   size?: boolean;
+  dirty?: boolean;
   invalid?: boolean;
   children?: ReactNode;
 }): ReactElement {
@@ -55,7 +56,9 @@ export function StateKnobBar(props: {
   return (
     <>
       <Checkbox label="Disabled" checked={!!value.disabled} onChange={(disabled) => onChange({ disabled })} />
-      <Checkbox label="Dirty" checked={!!value.dirty} onChange={(dirty) => onChange({ dirty })} />
+      {props.dirty === false ? null : (
+        <Checkbox label="Dirty" checked={!!value.dirty} onChange={(dirty) => onChange({ dirty })} />
+      )}
       {props.invalid === false ? null : (
         <Checkbox label="Invalid" checked={!!value.invalid} onChange={(invalid) => onChange({ invalid })} />
       )}
