@@ -1,6 +1,7 @@
 // Headless checks of the /library showcase: contrast and nested-scope fidelity in all 20 look × theme × profile states,
-// control stability (<= 0.5px), the popup tree (Escape, outside press, stacking, viewport clamp, reduced motion), the
-// S42 zero-scroll shell, zero console or page errors, and screenshots at four viewports.
+// control stability (<= 0.5px), the popup tree (Escape, outside press, stacking, viewport clamp, reduced motion), tooltips
+// (timing, nesting, touch, popups, a chart, every scope) at four viewports, the S42 zero-scroll shell, zero console or
+// page errors, and screenshots at four viewports.
 //
 // Usage:
 //   node scripts/qa.mjs                            all checks and screenshots
@@ -10,8 +11,8 @@
 //
 // It builds the showcase into apps/web/dist-qa (not dist, so `pnpm build` can run beside it) and serves it with
 // `vite preview` on port 5446 (QA_PORT to change; never 5445, the operator's dev server). Screenshots go to
-// /tmp/ledger-ui-qa/ (QA_OUT to change), the tiling, badge and table ones with a JSON snapshot of their boxes and styles
-// beside them. scripts/render-diff.mjs compares two such folders.
+// /tmp/ledger-ui-qa/ (QA_OUT to change), the tiling, badge, table, tooltip, segmented and icon look menu ones with a JSON
+// snapshot of their boxes and styles beside them. scripts/render-diff.mjs compares two such folders.
 //
 // Browser: playwright-core from PLAYWRIGHT_CORE_PATH (its index.js or package directory), else from this repository's
 // node_modules. Chromium from CHROMIUM_PATH, else the one playwright-core expects in its cache.
@@ -219,6 +220,15 @@ const SNAPSHOT_PARTS = [
   ["resize grip", ".lu-grip"],
   ["reset", ".lu-tbl-reset"],
   ["chip", ".lu-chip"],
+  ["tooltip", ".lu-tip"],
+  ["tooltip head", ".lu-tip-head"],
+  ["tooltip text", ".lu-tip-grid span"],
+  ["tooltip note", ".lu-tip-note"],
+  ["tooltip trigger", '[data-specimen="tooltip"] .lu-btn'],
+  ["look trigger", ".lu-look-btn"],
+  ["look menu", ".lu-look-pop"],
+  ["look menu footer", ".lu-look-footer"],
+  ["segment", '[data-specimen="segmented"] .lu-seg-opt'],
 ];
 const SNAPSHOT_STYLES = [
   "display",
@@ -348,6 +358,13 @@ const TOKENS = [
   "--lu-env-preview-fg",
   "--lu-env-live-bg",
   "--lu-env-live-fg",
+  "--lu-tip-bg",
+  "--lu-tip-line",
+  "--lu-tip-ink",
+  "--lu-tip-mute",
+  "--lu-tip-accent",
+  "--lu-tip-warn",
+  "--lu-tip-danger",
 ];
 
 async function setState(page, state) {
@@ -377,6 +394,8 @@ async function maxShift(page, before, selector) {
 
 /** The measured --lu-grip contrast of every state, printed at the end. */
 const gripRatios = [];
+/** The tooltip's edge and text contrast of every state, the lowest printed at the end. */
+const tipRatios = [];
 
 async function checkContrastAndScopes(page, state) {
   const label = `${state.look}/${state.theme}/${state.profile}`;
@@ -420,6 +439,12 @@ async function checkContrastAndScopes(page, state) {
         solid: r("--solid-ink", "--solid"),
         gripTint: r("--lu-grip", "--tint"),
         gripPanel: r("--lu-grip", "--panel"),
+        tipLinePanel: r("--lu-tip-line", "--panel"),
+        tipLinePaper: r("--lu-tip-line", "--paper"),
+        tipText: Object.fromEntries(
+          ["ink", "mute", "accent", "warn", "danger"].map((t) => [t, r(`--lu-tip-${t}`, "--lu-tip-bg")]),
+        ),
+        tipInk2: r("--ink2", "--lu-tip-bg"),
         rimDelta,
         segDelta,
         topBg,
@@ -439,6 +464,12 @@ async function checkContrastAndScopes(page, state) {
   check(result.gripTint >= 3, `contrast resize grip on --tint ${label}`, result.gripTint.toFixed(2));
   check(result.gripPanel >= 3, `contrast resize grip on --panel ${label}`, result.gripPanel.toFixed(2));
   gripRatios.push({ ...state, tint: result.gripTint, panel: result.gripPanel });
+  check(result.tipLinePanel >= 3, `contrast tooltip edge on --panel ${label}`, result.tipLinePanel.toFixed(2));
+  check(result.tipLinePaper >= 3, `contrast tooltip edge on --paper ${label}`, result.tipLinePaper.toFixed(2));
+  for (const [name, ratio] of Object.entries({ ...result.tipText, "--ink2": result.tipInk2 })) {
+    check(ratio >= 4.5, `contrast tooltip ${name} ${label}`, ratio.toFixed(2));
+  }
+  tipRatios.push({ ...state, panel: result.tipLinePanel, paper: result.tipLinePaper, ...result.tipText });
   check(result.rimDelta <= 1, `control rim equals --hair2 ${label}`, `max channel delta ${result.rimDelta.toFixed(2)}`);
   check(
     result.segDelta <= 1,
@@ -2388,6 +2419,501 @@ async function checkPopups(page, browser, base) {
   await reduced.close();
 }
 
+// ---------- tooltip, look menu trigger and footer, segmented option attributes ----------
+
+const TIP = '.lu-tip-layer > [role="tooltip"]';
+const TIP_PAGE = "/library/controls/tooltip";
+/** Every trigger of the page and what stands beside it. */
+const TIP_BOXES =
+  '[data-specimen="tooltip"] .lu-btn, [data-specimen="tooltip"] [data-sibling], [data-testid="tip-rows"] :is(tr, td, th), ' +
+  '[data-specimen="tooltip"] .lab-tip-part, [data-testid^="tip-part-"], [data-testid="tip-chart"], .lab-tip-scope';
+
+/** The tooltips on screen that are not on their way out. */
+function readTips(page) {
+  return page.evaluate(
+    (s) =>
+      [...document.querySelectorAll(s)]
+        .filter((el) => el.dataset.state !== "closing")
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            text: el.textContent,
+            side: el.dataset.side,
+            z: Number(getComputedStyle(el).zIndex),
+            inset: Math.min(r.left, r.top, innerWidth - r.right, innerHeight - r.bottom),
+            theme: el.parentElement.getAttribute("data-theme"),
+            described: document.querySelectorAll(`[aria-describedby~="${CSS.escape(el.id)}"]`).length,
+          };
+        }),
+    TIP,
+  );
+}
+
+const testIdOf = (id) => `[data-testid="${id}"]`;
+
+/** Opens the tooltip page with the pointer out of the way and the group cold. */
+async function openTooltips(page) {
+  await page.mouse.move(2, 2);
+  await go(page, TIP_PAGE);
+  await page.evaluate(() => {
+    window.__LEDGER_LAB__.resetKnobs();
+    document.querySelector(".lab-main").scrollTop = 0;
+  });
+  await page.waitForTimeout(500);
+}
+
+/** The pointer onto the middle of an element, scrolled into view first. */
+async function pointAt(page, selector) {
+  const el = page.locator(selector).first();
+  await el.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(60);
+  const box = await el.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 3 });
+  return box;
+}
+
+// The cards as painted, in every nested scope of the page: text and tones at 4.5:1, the edge at 3:1 on the card and on
+// the scope's paper, swatches that read on the card, and nothing cut.
+async function checkTooltipCards(page, label) {
+  await openTooltips(page);
+  const cards = await page.evaluate(() => {
+    const qa = window.__qa;
+    const color = (el, property) => qa.parse(getComputedStyle(el).getPropertyValue(property));
+    return [...document.querySelectorAll("[data-tip-still]")].map((card) => {
+      const bg = color(card, "background-color");
+      const paper = color(card.parentElement, "background-color");
+      const text = [...card.querySelectorAll(".lu-tip-heading, .lu-tip-meta, .lu-tip-row > span, .lu-tip-note")].filter(
+        (el) => el.textContent,
+      );
+      const swatches = [...card.querySelectorAll(".lu-tip-swatch")];
+      const striped = swatches.find((el) => getComputedStyle(el).backgroundImage !== "none");
+      const frame = /^(?:rgba?|color)\([^)]*\)/.exec(getComputedStyle(striped).boxShadow)?.[0];
+      return {
+        name: card.dataset.tipStill,
+        text: Math.min(...text.map((el) => qa.ratio(color(el, "color"), bg))),
+        edgeCard: qa.ratio(color(card, "border-top-color"), bg),
+        edgePaper: qa.ratio(color(card, "border-top-color"), paper),
+        flat: Math.min(
+          ...swatches.filter((el) => el !== striped).map((el) => qa.ratio(color(el, "background-color"), bg)),
+        ),
+        striped: qa.ratio(qa.parse(frame), bg),
+        box: swatches.every((el) => el.offsetWidth === 8 && el.offsetHeight === 8),
+        cut: card.scrollWidth > card.clientWidth || card.scrollHeight > card.clientHeight,
+        tabular: getComputedStyle(card.querySelector(".lu-tip-value")).fontVariantNumeric,
+      };
+    });
+  });
+  const low = (key) => Math.min(...cards.map((card) => card[key]));
+  check(cards.length === 10, `tooltip: a card per look and theme ${label}`, String(cards.length));
+  check(low("text") >= 4.5, `tooltip: every text and tone at 4.5:1 ${label}`, low("text").toFixed(2));
+  check(low("edgeCard") >= 3, `tooltip: edge at 3:1 on the card ${label}`, low("edgeCard").toFixed(2));
+  check(low("edgePaper") >= 3, `tooltip: edge at 3:1 on the page ${label}`, low("edgePaper").toFixed(2));
+  check(low("flat") >= 3, `tooltip: flat swatches read on the card ${label}`, low("flat").toFixed(2));
+  check(low("striped") >= 2.5, `tooltip: a striped swatch's frame reads ${label}`, low("striped").toFixed(2));
+  check(
+    cards.every((card) => card.box && !card.cut && card.tabular.includes("tabular-nums")),
+    `tooltip: 8px swatches, tabular figures, nothing cut ${label}`,
+    JSON.stringify(cards.filter((card) => !card.box || card.cut).map((card) => card.name)),
+  );
+}
+
+// Hover, keyboard, nesting, popups and the viewport, with a real pointer.
+async function checkTooltips(page, label) {
+  await openTooltips(page);
+  const mark = () => page.evaluate((s) => window.__qa.rects(s), TIP_BOXES);
+  const nodes = () => page.evaluate(() => document.querySelectorAll(".lab-main *").length);
+
+  // Each kind of trigger: nothing moves by more than 0.5px, no element is added beside it, and it is described.
+  for (const [kind, id] of [
+    ["button", "tip-prose"],
+    ["breakdown", "tip-breakdown"],
+    ["row", "tip-row-1"],
+    ["cell", "tip-cell-1"],
+    ["span", "tip-part-1-pool"],
+    ["svg group", "tip-part-1-outcome"],
+  ]) {
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(500);
+    const target = kind === "row" ? `${testIdOf(id)} > td:first-child` : testIdOf(id);
+    await page.locator(target).scrollIntoViewIfNeeded();
+    await page.waitForTimeout(60);
+    const before = await mark();
+    const count = await nodes();
+    await pointAt(page, target);
+    await page.waitForTimeout(150);
+    const early = await readTips(page);
+    await page.waitForTimeout(400);
+    const tips = await readTips(page);
+    const shift = worstDelta(before, await mark());
+    check(early.length === 0, `tooltip on a ${kind}: a cold hover waits ${label}`, JSON.stringify(early));
+    check(tips.length === 1 && tips[0].described === 1, `tooltip on a ${kind}: opens ${label}`, JSON.stringify(tips));
+    check(tips[0]?.inset >= 7.5, `tooltip on a ${kind}: 8px inside the viewport ${label}`, `${tips[0]?.inset}px`);
+    check(shift <= SHIFT_LIMIT, `tooltip on a ${kind}: nothing moves ${label}`, `${shift.toFixed(2)}px`);
+    check((await nodes()) === count, `tooltip on a ${kind}: no wrapper ${label}`);
+  }
+
+  // Warm: the next one is there at once, and only that one.
+  await openTooltips(page);
+  await pointAt(page, testIdOf("tip-prose"));
+  await page.waitForTimeout(500);
+  await pointAt(page, testIdOf("tip-prose-next"));
+  await page.waitForTimeout(50);
+  const warm = await readTips(page);
+  check(
+    warm.length === 1 && warm[0].text.startsWith("Reads the ledger"),
+    `tooltip: a warm neighbour opens at once ${label}`,
+    JSON.stringify(warm),
+  );
+
+  // Onto the tooltip and it stays; Escape closes it and the focus stays.
+  await pointAt(page, testIdOf("tip-breakdown"));
+  await page.waitForTimeout(500);
+  const card = await page.locator(`${TIP}:not([data-state="closing"])`).boundingBox();
+  await page.mouse.move(card.x + card.width / 2, card.y + card.height / 2, { steps: 4 });
+  await page.waitForTimeout(400);
+  check((await readTips(page)).length === 1, `tooltip: stays under the pointer ${label}`);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(200);
+  check((await page.locator(TIP).count()) === 0, `tooltip: Escape closes it ${label}`);
+
+  // Across the 4px gaps between the charts of a row: the row's own tooltip never shows.
+  await openTooltips(page);
+  await page.evaluate((s) => {
+    window.__rowTips = 0;
+    const count = () => {
+      for (const el of document.querySelectorAll(s)) if (el.textContent.includes("in all")) window.__rowTips++;
+    };
+    window.__rowWatch = new MutationObserver(count);
+    window.__rowWatch.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }, TIP);
+  await pointAt(page, testIdOf("tip-part-1-kind"));
+  await page.waitForTimeout(500);
+  const parts = [];
+  for (const id of ["kind", "pool", "outcome"]) {
+    parts.push(await page.locator(testIdOf(`tip-part-1-${id}`)).boundingBox());
+  }
+  const middle = parts[0].y + parts[0].height / 2;
+  for (const [i, j, title] of [
+    [0, 1, "By pool"],
+    [1, 2, "By outcome"],
+    [2, 1, "By pool"],
+    [1, 0, "By kind"],
+  ]) {
+    const [a, b] = i < j ? [parts[i], parts[j]] : [parts[j], parts[i]];
+    await page.mouse.move((a.x + a.width + b.x) / 2, middle);
+    await page.waitForTimeout(50);
+    await page.mouse.move(parts[j].x + parts[j].width / 2, middle);
+    await page.waitForTimeout(30);
+    const now = await readTips(page);
+    check(
+      now.length === 1 && now[0].text.startsWith(title),
+      `tooltip: ${title} opens at once across a gap ${label}`,
+      JSON.stringify(now),
+    );
+  }
+  check((await page.evaluate(() => window.__rowTips)) === 0, `tooltip: the row never flashes in a gap ${label}`);
+  // Resting on the row, off its charts, does open it.
+  await pointAt(page, `${testIdOf("tip-row-1")} > td:first-child`);
+  await page.waitForTimeout(700);
+  const row = await readTips(page);
+  check(row.length === 1 && row[0].text.includes("in all"), `tooltip: the row opens when rested on ${label}`);
+  await page.evaluate(() => window.__rowWatch.disconnect());
+
+  // The keyboard: focus opens at once, a press on the way to focus does not.
+  await openTooltips(page);
+  await page.locator(testIdOf("tip-prose")).focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await page.waitForTimeout(60);
+  const focused = await readTips(page);
+  check(focused.length === 1, `tooltip: keyboard focus opens it at once ${label}`, JSON.stringify(focused));
+  await page.keyboard.press("Tab");
+  await page.waitForTimeout(60);
+  const next = await readTips(page);
+  check(
+    next.length === 1 && next[0].text.startsWith("Reads the ledger"),
+    `tooltip: moves with the focus ${label}`,
+    JSON.stringify(next),
+  );
+  await page.locator(testIdOf("tip-touch")).click();
+  await page.waitForTimeout(600);
+  check((await readTips(page)).length === 0, `tooltip: a press closes it and keeps it closed ${label}`);
+
+  // The chart: one tooltip on a point follows the pointer and lets it through.
+  await openTooltips(page);
+  const chart = await pointAt(page, testIdOf("tip-chart"));
+  let scrubbed = 0;
+  // Past the entrance; from here on it only follows.
+  await page.waitForTimeout(250);
+  for (const share of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+    await page.mouse.move(chart.x + chart.width * share, chart.y + chart.height - 4);
+    await page.waitForTimeout(40);
+    const at = await page.evaluate(
+      ([chartSel, tipSel]) => {
+        const svg = document.querySelector(chartSel);
+        const tip = document.querySelector(tipSel);
+        const bar = svg.querySelector("[data-on]")?.getBoundingClientRect();
+        const r = tip?.getBoundingClientRect();
+        return {
+          day: tip?.textContent.startsWith(`Dec ${Number(svg.dataset.hover) + 1}`),
+          gap: bar && r ? bar.top - r.bottom : null,
+          through: tip ? getComputedStyle(tip).pointerEvents : null,
+          inset: r ? Math.min(r.left, r.top, innerWidth - r.right) : -1,
+        };
+      },
+      [testIdOf("tip-chart"), TIP],
+    );
+    if (at.day && Math.abs(at.gap - 14) <= 1 && at.through === "none" && at.inset >= 7.5) scrubbed++;
+    else check(false, `tooltip: follows the chart at ${share} ${label}`, JSON.stringify(at));
+  }
+  check(scrubbed === 5, `tooltip: scrubs the chart 14px above each bar ${label}`, `${scrubbed} of 5`);
+  await page.mouse.move(2, 2);
+  await page.waitForTimeout(250);
+  check((await page.locator(TIP).count()) === 0, `tooltip: leaves with the chart's pointer ${label}`);
+
+  // Inside a popup: above it, and Escape takes the tooltip, then the popup.
+  await page.locator(testIdOf("tip-popup")).scrollIntoViewIfNeeded();
+  await page.locator(testIdOf("tip-popup")).click();
+  await page.waitForTimeout(250);
+  await page.locator(testIdOf("tip-inner")).focus();
+  await pointAt(page, testIdOf("tip-inner"));
+  await page.waitForTimeout(550);
+  const popup = () =>
+    page.evaluate((tipSel) => {
+      const pop = document.querySelector('[data-testid="tip-popup-popup"]:not([data-state="closing"])');
+      return {
+        popup: pop ? Number(getComputedStyle(pop).zIndex) : null,
+        tip: Number(getComputedStyle(document.querySelector(tipSel) ?? document.body).zIndex) || null,
+        focus: document.activeElement?.getAttribute("data-testid"),
+      };
+    }, `${TIP}:not([data-state="closing"])`);
+  const both = await popup();
+  check(both.popup >= 200 && both.tip > both.popup, `tooltip: stacks above its popup ${label}`, JSON.stringify(both));
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(200);
+  const first = await popup();
+  check(
+    first.popup !== null && first.tip === null && first.focus === "tip-inner",
+    `tooltip: the first Escape closes only the tooltip ${label}`,
+    JSON.stringify(first),
+  );
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(250);
+  const second = await popup();
+  check(
+    second.popup === null && second.focus === "tip-popup",
+    `tooltip: the second Escape closes the popup ${label}`,
+    JSON.stringify(second),
+  );
+
+  // A nested scope's tooltip is drawn in that scope's look.
+  for (const theme of THEMES) {
+    await pointAt(page, testIdOf(`tip-scope-s2-air-${theme}`));
+    await page.waitForTimeout(550);
+    const scoped = await readTips(page);
+    const same = await page.evaluate(
+      ([tipSel, still]) => {
+        const of = (el) => {
+          const { backgroundColor, borderTopColor, color, fontFamily, borderTopLeftRadius } = getComputedStyle(el);
+          return JSON.stringify({ backgroundColor, borderTopColor, color, fontFamily, borderTopLeftRadius });
+        };
+        const tip = document.querySelector(tipSel);
+        return tip !== null && of(tip) === of(document.querySelector(still));
+      },
+      [`${TIP}:not([data-state="closing"])`, `[data-tip-still="s2-air/${theme}"]`],
+    );
+    check(scoped[0]?.theme === theme && same, `tooltip: carries a ${theme} scope ${label}`, JSON.stringify(scoped));
+  }
+
+  // Every side and alignment keeps it inside the viewport.
+  for (const side of ["top", "bottom", "left", "right"]) {
+    for (const align of ["start", "center", "end"]) {
+      await openTooltips(page);
+      await page.evaluate((knobs) => window.__LEDGER_LAB__.setKnobs("tooltip", knobs), { side, align });
+      await pointAt(page, testIdOf("tip-breakdown"));
+      await page.waitForTimeout(500);
+      const [tip] = await readTips(page);
+      check(tip?.inset >= 7.5, `tooltip: ${side} ${align} stays in the viewport ${label}`, JSON.stringify(tip));
+    }
+  }
+  await openTooltips(page);
+}
+
+// An app's unlayered resets do not reach the card, a finger never opens it, and reduced motion takes it away at once.
+async function checkTooltipHosts(browser, base, errors) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  watch(page, errors);
+  await page.addInitScript(PAGE_HELPERS);
+  await page.goto(`${base}${TIP_PAGE}`);
+  const look = async () => {
+    await openTooltips(page);
+    await pointAt(page, testIdOf("tip-breakdown"));
+    await page.waitForTimeout(550);
+    return page.evaluate((s) => {
+      const tip = document.querySelector(s);
+      // Boxes from the card's own corner: the resets may move the page, and the card with its trigger.
+      const from = window.__qa.rect(tip);
+      return JSON.stringify(
+        [tip, ...tip.querySelectorAll("*")].map((el) => {
+          const { color, font, padding, margin, display, backgroundColor, borderTopColor } = getComputedStyle(el);
+          const box = window.__qa.rect(el);
+          const at = [box.x - from.x, box.y - from.y, box.w, box.h].map((v) => v.toFixed(1));
+          return { name: el.className, color, font, padding, margin, display, backgroundColor, borderTopColor, at };
+        }),
+      );
+    }, TIP);
+  };
+  const calm = await look();
+  await page.addStyleTag({
+    content:
+      ':where(div, span):where(:not([class^="lu-"], [class*=" lu-"], [class^="lab"], #root)) { color: red; font: 20px serif }',
+  });
+  const [was, now] = [JSON.parse(calm), JSON.parse(await look())];
+  const differs = was.findIndex((el, i) => JSON.stringify(el) !== JSON.stringify(now[i]));
+  check(
+    was.length > 10 && was.length === now.length && differs === -1,
+    "tooltip: a guarded host reset leaves the card as it is",
+    JSON.stringify([was[differs], now[differs]]),
+  );
+  await page.close();
+
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const touch = await phone.newPage();
+  watch(touch, errors);
+  await touch.goto(`${base}${TIP_PAGE}`);
+  await touch.evaluate((s) => {
+    window.__tips = 0;
+    new MutationObserver(() => {
+      window.__tips += document.querySelectorAll(s).length;
+    }).observe(document.body, { childList: true, subtree: true });
+  }, TIP);
+  for (const id of ["tip-touch", "tip-touch", "tip-breakdown", "tip-row-0", "tip-part-0-pool", "tip-chart"]) {
+    await touch.locator(testIdOf(id)).scrollIntoViewIfNeeded();
+    await touch.locator(testIdOf(id)).tap();
+    await touch.waitForTimeout(500);
+  }
+  const tapped = await touch.evaluate(() => ({
+    tips: window.__tips,
+    taps: document.querySelector('[data-testid="tip-taps"]').textContent,
+  }));
+  check(tapped.tips === 0 && tapped.taps === "2", "tooltip: taps click and never open one", JSON.stringify(tapped));
+  await phone.close();
+
+  const reduced = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+  watch(reduced, errors);
+  await reduced.addInitScript(PAGE_HELPERS);
+  await reduced.goto(`${base}${TIP_PAGE}`);
+  await openTooltips(reduced);
+  await pointAt(reduced, testIdOf("tip-prose"));
+  await reduced.waitForTimeout(500);
+  const still = await reduced.evaluate(async (s) => {
+    const tip = document.querySelector(s);
+    const duration = tip ? getComputedStyle(tip).transitionDuration : "missing";
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    return { duration, gone: !document.querySelector(s) };
+  }, TIP);
+  check(
+    still.gone && still.duration.split(",").every((d) => Number.parseFloat(d) === 0),
+    "tooltip: reduced motion takes it away with Escape, no transition",
+    JSON.stringify(still),
+  );
+  await reduced.close();
+}
+
+// The look menu's square trigger never changes its box, and its footer is under the theme switch and in the Tab cycle.
+async function checkLookTrigger(page, label) {
+  await page.mouse.move(2, 2);
+  await go(page, "/library/controls/look-menu");
+  const start = await page.evaluate(() => window.__LEDGER_LAB__.getState());
+  const boxes = '.lu-look-btn[data-trigger="icon"], .lu-look-btn[data-trigger="icon"] ~ [data-sibling]';
+  const read = () => page.evaluate((s) => window.__qa.rects(s), boxes);
+  const before = await read();
+  const height = await page.evaluate(() => {
+    const button = document.querySelector('.lu-look-btn[data-trigger="icon"]');
+    return Number.parseFloat(getComputedStyle(button).getPropertyValue("--lu-ctl-h"));
+  });
+  check(
+    before.length === 2 && Math.abs(before[0].w - height) < 0.01 && Math.abs(before[0].h - height) < 0.01,
+    `look menu icon is a square as tall as a control ${label}`,
+    JSON.stringify(before[0]),
+  );
+  const trigger = page.locator('.lu-look-btn[data-trigger="icon"]');
+  check(
+    (await trigger.getAttribute("title")) === "Look and theme" &&
+      /^Look: .+, (Light|Dim)$/.test(await trigger.getAttribute("aria-label")),
+    `look menu icon has a name and a title ${label}`,
+  );
+  await trigger.hover();
+  await page.waitForTimeout(120);
+  let worst = worstDelta(before, await read());
+  await trigger.click();
+  await page.waitForTimeout(250);
+  worst = Math.max(worst, worstDelta(before, await read()));
+  const dialog = page.getByRole("dialog", { name: "Look and theme" });
+  const footer = await dialog.evaluate((el) => {
+    const foot = el.querySelector(".lu-look-footer");
+    const theme = el.querySelector(".lu-seg").getBoundingClientRect();
+    const box = foot.getBoundingClientRect();
+    return {
+      under: box.top - theme.bottom,
+      rule: getComputedStyle(foot).borderTopWidth,
+      last: el.lastElementChild === foot,
+      cut: el.scrollWidth > el.clientWidth,
+      inset: Math.min(el.getBoundingClientRect().left, innerWidth - el.getBoundingClientRect().right),
+    };
+  });
+  check(
+    footer.under > 0 && footer.rule === "1px" && footer.last && !footer.cut && footer.inset >= 7.5,
+    `look menu footer sits under the theme switch ${label}`,
+    JSON.stringify(footer),
+  );
+  // Tab from the first control visits the footer's, then comes back.
+  const active = () => page.evaluate(() => document.activeElement?.closest("a, input, button")?.className ?? "");
+  await dialog.getByRole("combobox").focus();
+  const visited = [];
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press("Tab");
+    visited.push(await active());
+  }
+  check(
+    visited.join(" ") === "lu-seg-opt lu-cb-input lab-look-link lu-sel",
+    `look menu Tab cycle goes through the footer ${label}`,
+    visited.join(" > "),
+  );
+  // The other theme, picked in the menu itself: the same box.
+  const other = start.theme === "dark" ? "Light" : "Dim";
+  await dialog.getByRole("radio", { name: other }).click();
+  await page.waitForTimeout(250);
+  worst = Math.max(worst, worstDelta(before, await read()));
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(250);
+  await setState(page, start);
+  await page.waitForTimeout(200);
+  worst = Math.max(worst, worstDelta(before, await read()));
+  check(worst <= SHIFT_LIMIT, `look menu icon never moves ${label}`, `${worst.toFixed(2)}px`);
+}
+
+// Options with a full name and a data- hook: found by both, and as still as the rest.
+async function checkSegmentedOptions(page, label) {
+  await go(page, "/library/controls/segmented");
+  const options = '[data-specimen="segmented"] [data-range]';
+  const before = await page.evaluate((s) => window.__qa.rects(s), options);
+  for (const [name, range] of [
+    ["Last 7 days", "7"],
+    ["Last 90 days", "90"],
+    ["Last 30 days", "30"],
+  ]) {
+    await page.getByRole("radio", { name, exact: true }).click();
+    await page.waitForTimeout(200);
+    const chosen = page.locator(`${options}[data-state="on"]`);
+    const on = await chosen.evaluateAll((els) => els.map((el) => el.dataset.range));
+    check(on.join() === range, `segmented option "${name}" by name and data-range ${label}`, on.join());
+  }
+  const shift = worstDelta(before, await page.evaluate((s) => window.__qa.rects(s), options));
+  check(before.length === 3 && shift <= SHIFT_LIMIT, `segmented options stay put ${label}`, `${shift.toFixed(2)}px`);
+}
+
 // The tiling dashboard fills the viewport under the top bar: .lab-main never scrolls, and on a desktop the toolbar's top
 // and the bottom status strip line up with the sidebar card's top and bottom.
 async function checkTilingFills(page, label) {
@@ -2450,6 +2976,12 @@ const DARK_SHOTS = [
   "date-open",
   "date-draft",
   "look-menu-open",
+  "look-menu-icon",
+  "segmented",
+  "tooltip-breakdown",
+  "tooltip-chart",
+  "tooltip-rows",
+  "tooltip-scopes",
   "search-open",
   "env-badge",
   "tiling-chrome",
@@ -2462,6 +2994,26 @@ const DARK_SHOTS = [
   "skill",
 ];
 
+/** Tooltips, the look menu trigger and segmented option names, on a fresh page at every viewport. */
+async function checkTooltipViewports(browser, base, errors) {
+  for (const [i, vp] of VIEWPORTS.entries()) {
+    const at = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
+    watch(at, errors);
+    await at.addInitScript(PAGE_HELPERS);
+    await at.goto(`${base}${TIP_PAGE}`);
+    const state = [
+      { look: "s2-paper", theme: "light", profile: "compact" },
+      { look: "s2-air", theme: "dark", profile: "expressive" },
+    ][i % 2];
+    await setState(at, state);
+    const label = `${vp.name} ${state.look}/${state.theme}/${state.profile}`;
+    await checkTooltips(at, label);
+    await checkLookTrigger(at, label);
+    await checkSegmentedOptions(at, label);
+    await at.close();
+  }
+}
+
 /** The shots with a `<shot>.json` beside them: boxes, styles, columns and overflow, for scripts/render-diff.mjs. */
 const SNAPSHOT_SHOTS = [
   "tiling-dashboard",
@@ -2471,6 +3023,12 @@ const SNAPSHOT_SHOTS = [
   "tiling-chrome-states",
   "env-badge",
   "data-table",
+  "look-menu-icon",
+  "segmented",
+  "tooltip-breakdown",
+  "tooltip-chart",
+  "tooltip-rows",
+  "tooltip-scopes",
 ];
 
 async function screenshots(browser, base, errors) {
@@ -2504,6 +3062,12 @@ async function screenshots(browser, base, errors) {
       click: `${TABLE} th[data-lu-col="spend"] .lab-dt-label`,
     },
     { name: "look-menu-open", path: "/library/controls/look-menu", open: '[data-specimen="look-menu"] .lu-look-btn' },
+    { name: "look-menu-icon", path: "/library/controls/look-menu", open: '.lu-look-btn[data-trigger="icon"]' },
+    { name: "segmented", path: "/library/controls/segmented" },
+    { name: "tooltip-breakdown", path: TIP_PAGE, hover: testIdOf("tip-breakdown") },
+    { name: "tooltip-chart", path: TIP_PAGE, hover: testIdOf("tip-chart") },
+    { name: "tooltip-rows", path: TIP_PAGE, hover: testIdOf("tip-part-1-pool") },
+    { name: "tooltip-scopes", path: TIP_PAGE, hover: testIdOf("tip-scope-s2-air-dark") },
     { name: "search-open", path: "/library/controls/select", open: ".lab-top .lab-search-btn", type: "se" },
     { name: "toolbar", path: "/library/explorations/toolbar-stability" },
     { name: "charts", path: "/library/explorations/charts" },
@@ -2554,6 +3118,11 @@ async function screenshots(browser, base, errors) {
             await page.waitForTimeout(120);
           }
         }
+        if (spec.hover) {
+          await pointAt(page, spec.hover);
+          await page.waitForTimeout(600);
+          check((await readTips(page)).length === 1, `tooltip shows for its shot ${vp.name} ${spec.name} ${theme}`);
+        }
         const shot = `${vp.name}-${spec.name}-${theme}`;
         const file = join(OUT, `${shot}.png`);
         if (SNAPSHOT_SHOTS.includes(spec.name)) {
@@ -2569,6 +3138,7 @@ async function screenshots(browser, base, errors) {
         await page.screenshot({ path: file });
         shots.push(file);
         if (spec.open) await page.keyboard.press("Escape");
+        if (spec.hover) await page.mouse.move(2, 2);
       }
     }
     if (vp.width < 900) {
@@ -2627,6 +3197,8 @@ try {
       await checkEnvBadges(page, `${state.look}/${state.theme}/${state.profile}`);
       await checkPaneButtons(page, `${state.look}/${state.theme}/${state.profile}`);
       await checkTableStability(page, `${state.look}/${state.theme}/${state.profile}`);
+      await checkTooltipCards(page, `${state.look}/${state.theme}/${state.profile}`);
+      await checkLookTrigger(page, `${state.look}/${state.theme}/${state.profile}`);
     }
     const stabilityStates =
       MODE === "full"
@@ -2693,6 +3265,8 @@ try {
     await checkTiling(page, "dark");
     await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
     await checkPopups(page, browser, base);
+    await checkTooltipHosts(browser, base, errors);
+    if (runPart("widgets")) await checkTooltipViewports(browser, base, errors);
 
     for (const path of lab.paths) {
       await go(page, path);
@@ -2704,6 +3278,8 @@ try {
     }
     await page.close();
   }
+  // The widgets shard on its own; in the full suite the same checks run within core, above.
+  if (MODE !== "shots" && PART === "widgets") await checkTooltipViewports(browser, base, errors);
   if (MODE === "shots" || runPart("shots")) {
     shots = await screenshots(browser, base, errors);
   }
@@ -2712,6 +3288,16 @@ try {
   for (const f of failures) console.log(`  FAIL ${f}`);
   for (const g of gripRatios.filter((r) => r.profile === "compact")) {
     console.log(`  --lu-grip ${g.look} ${g.theme}: ${g.tint.toFixed(2)} on --tint, ${g.panel.toFixed(2)} on --panel`);
+  }
+  if (tipRatios.length > 0) {
+    const lowest = (key) => {
+      const at = tipRatios.reduce((low, r) => (r[key] < low[key] ? r : low));
+      return `${at[key].toFixed(2)} (${at.look} ${at.theme})`;
+    };
+    console.log(
+      `  tooltip, lowest of ${tipRatios.length} states: edge ${lowest("panel")} on --panel, ${lowest("paper")} on --paper; ` +
+        `text ${["ink", "mute", "accent", "warn", "danger"].map((key) => `${key} ${lowest(key)}`).join(", ")}`,
+    );
   }
   if (MODE === "shots" || runPart("shots")) console.log(`qa: ${shots.length} screenshots in ${OUT}`);
 } finally {
