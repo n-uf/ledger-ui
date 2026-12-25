@@ -1344,6 +1344,10 @@
       color: HighlightText;
     }
 
+    .lu-sel-opt[data-active] :is(.lu-sel-check, .lu-sel-note) {
+      color: HighlightText;
+    }
+
     /* The option carries the fill: the thumb under it has a color of its own, which is dropped. */
     .lu-seg-thumb {
       box-shadow: none;

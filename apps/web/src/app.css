@@ -984,6 +984,18 @@ a.lab-card-title:hover {
   outline-offset: 1px;
 }
 
+@media (forced-colors: active) {
+  .lab-ov-bar > span {
+    border: 1px solid ButtonText;
+    background: ButtonText;
+  }
+
+  .lab-ov-bar[data-on] > span {
+    border-color: Highlight;
+    background: Highlight;
+  }
+}
+
 .lab-ov-day {
   display: grid;
   grid-template-columns: 1fr auto;
