@@ -2,6 +2,7 @@ import { type ComponentType, lazy } from "react";
 import { DataTableSpecimen } from "./blocks.tsx";
 import { ChartsExploration } from "./charts.tsx";
 import { EnvBadgeSpecimen } from "./chrome.tsx";
+import { ColumnWidthsSpecimen } from "./column-widths.tsx";
 import {
   CheckboxSpecimen,
   DateInputSpecimen,
@@ -11,8 +12,10 @@ import {
   SegmentedSpecimen,
   SelectSpecimen,
 } from "./controls.tsx";
+import { CopyButtonSpecimen } from "./copy.tsx";
 import { DarkRedContrast, ToolbarStability } from "./explorations.tsx";
 import { LookProfiles, SurfacesShell, TokensMatrix, Typography } from "./foundations.tsx";
+import { DrawerSpecimen, ModalSpecimen, PopoverSpecimen } from "./overlays.tsx";
 import { SkillSpecimen } from "./skill.tsx";
 import { TooltipSpecimen } from "./tooltip.tsx";
 
@@ -33,6 +36,10 @@ export const SPECIMENS: Readonly<Record<string, ComponentType>> = {
   "foundations/typography": Typography,
   "controls/popup": PopupSpecimen,
   "controls/tooltip": TooltipSpecimen,
+  "controls/popover": PopoverSpecimen,
+  "controls/modal": ModalSpecimen,
+  "controls/drawer": DrawerSpecimen,
+  "controls/copy-button": CopyButtonSpecimen,
   "controls/checkbox": CheckboxSpecimen,
   "controls/segmented": SegmentedSpecimen,
   "controls/select": SelectSpecimen,
@@ -42,6 +49,7 @@ export const SPECIMENS: Readonly<Record<string, ComponentType>> = {
   "chrome/env-badge": EnvBadgeSpecimen,
   "chrome/tiling-chrome": TilingChromeSpecimen,
   "blocks/data-table": DataTableSpecimen,
+  "blocks/column-widths": ColumnWidthsSpecimen,
 };
 
 export const EXPLORATION_SPECIMENS: Readonly<Record<string, ComponentType>> = {

@@ -67,6 +67,49 @@ const DRAFT_PROP: LibraryProp = {
   does: "The text while someone types, before it is committed. Never the same three twice in a row.",
 };
 
+const ANCHOR_PROPS: readonly LibraryProp[] = [
+  {
+    name: "getAnchorElement / getAnchorRect",
+    values: "() => HTMLElement / () => { x, y, width, height }",
+    default: "anchorRef",
+    does: "An anchor that changes while it is open; a point on a chart.",
+  },
+  { name: "align", values: '"left" | "center" | "right"', default: '"left"', does: "What it lines up with." },
+  { name: "preferSide", values: '"bottom" | "top"', default: '"bottom"', does: "Flips when only the other side fits." },
+  { name: "offset", values: "number | { x?, y? }", default: "4", does: "Gap to the anchor; x moves it right." },
+];
+
+const PRESS_PROPS: readonly LibraryProp[] = [
+  { name: "outsideIgnore", values: "(target) => boolean", default: "—", does: "Targets whose press leaves it open." },
+  {
+    name: "openGraceMs",
+    values: "number",
+    default: "0",
+    does: "How long a press within 12px of the anchor is still the one that opened it.",
+  },
+];
+
+/** What a modal and a drawer share. */
+const DIALOG_PROPS: readonly LibraryProp[] = [
+  { name: "open / onClose", values: "boolean / () => void", default: "—", does: "Controlled presence." },
+  {
+    name: "busy",
+    values: "boolean",
+    default: "false",
+    does: "Escape and a press outside wait until it is done. You can still close it.",
+  },
+  { name: "closeOnEscape", values: "boolean", default: "true", does: "Escape closes it, after what stands on it." },
+  { name: "initialFocusRef", values: "RefObject", default: "the first control", does: "Where focus goes on opening." },
+  { name: "focusKey", values: "string | number", default: "—", does: "A new value moves focus in again." },
+  {
+    name: "focusReturnRef / restoreFocus",
+    values: "RefObject / boolean",
+    default: "what had focus / true",
+    does: "Where focus goes on closing.",
+  },
+  { name: "scopeRef", values: "RefObject", default: "what it opened from", does: "Whose look it wears." },
+];
+
 export const LIBRARY_LAYERS: readonly LibraryLayer[] = [
   {
     id: "foundations",
@@ -116,10 +159,18 @@ export const LIBRARY_LAYERS: readonly LibraryLayer[] = [
         props: [
           { name: "open / onClose", values: "boolean / () => void", default: "—", does: "Controlled presence." },
           { name: "anchorRef / popupRef", values: "RefObject", default: "—", does: "What it hangs from; what moves." },
-          { name: "align", values: '"left" | "right"', default: '"left"', does: "Which anchor edge it lines up with." },
+          ...ANCHOR_PROPS,
           { name: "matchWidth / minWidth", values: "boolean / number", default: "false / —", does: "Width floor." },
           { name: "closeOnTab", values: "boolean", default: "false", does: "Tab from inside closes it." },
-          { name: "focusReturnRef", values: "RefObject", default: "anchorRef", does: "Where Escape puts focus." },
+          {
+            name: "closeOnAnchorLost",
+            values: "boolean",
+            default: "false",
+            does: "Closes once its anchor is out of sight.",
+          },
+          ...PRESS_PROPS,
+          { name: "focusReturnRef", values: "RefObject", default: "anchorRef", does: "Where closing puts focus." },
+          { name: "restoreFocus", values: "boolean", default: "true", does: "Whether closing moves focus at all." },
           PORTAL_PROP,
         ],
       },
@@ -171,6 +222,128 @@ export const LIBRARY_LAYERS: readonly LibraryLayer[] = [
             does: "Rows of swatch, label, value, detail and one of five tones.",
           },
           PORTAL_PROP,
+        ],
+      },
+      {
+        id: "popover",
+        title: "Popover",
+        group: "Overlays",
+        lede: "A panel that hangs from an anchor and holds what a tooltip can't: links, buttons, a small form.",
+        code: 'import { Popover } from "@n-uf/ledger-ui/controls";',
+        props: [
+          { name: "open / onClose", values: "boolean / () => void", default: "—", does: "Controlled presence." },
+          { name: "anchorRef", values: "RefObject", default: "—", does: "What it hangs from." },
+          ...ANCHOR_PROPS,
+          {
+            name: "closeOnAnchorLost",
+            values: "boolean",
+            default: "true",
+            does: "Closes once its anchor is out of sight.",
+          },
+          ...PRESS_PROPS,
+          { name: "trapFocus", values: "boolean", default: "false", does: "Tab stays inside while it is open." },
+          {
+            name: "autoFocus",
+            values: "boolean | RefObject",
+            default: "true for a dialog",
+            does: "Moves focus in on opening: to the ref, else the first control.",
+          },
+          { name: "focusKey", values: "string | number", default: "—", does: "New: placed and focused again." },
+          {
+            name: "role",
+            values: '"dialog" | "menu" | "listbox" | "region"',
+            default: '"dialog"',
+            does: "What it is to a screen reader.",
+          },
+          { name: "matchWidth / minWidth", values: "boolean / number", default: "false / —", does: "Width floor." },
+          { name: "closeOnTab", values: "boolean", default: "false", does: "Tab goes on from the anchor." },
+          {
+            name: "focusReturnRef / restoreFocus",
+            values: "RefObject / boolean",
+            default: "anchorRef / true",
+            does: "Where focus goes on closing.",
+          },
+          ...ARIA_PROPS,
+        ],
+      },
+      {
+        id: "modal",
+        title: "Modal",
+        group: "Overlays",
+        lede: "A dialog over the page: it keeps focus and scroll, and Escape takes one layer at a time.",
+        code: 'import { Modal } from "@n-uf/ledger-ui/controls";',
+        props: [
+          ...DIALOG_PROPS,
+          { name: "closeOnBackdrop", values: "boolean", default: "true", does: "A click beside it closes it." },
+          {
+            name: "size",
+            values: '"sm" | "md" | "lg" | "xl" | "full"',
+            default: '"md"',
+            does: "360, 480, 640, 880px, or the window less 16px a side.",
+          },
+          ...ARIA_PROPS,
+        ],
+      },
+      {
+        id: "drawer",
+        title: "Drawer",
+        group: "Overlays",
+        lede: "Details at the edge: a column of its row, an overlay when there is no room, and the same fields in both.",
+        code: 'import { Drawer } from "@n-uf/ledger-ui/controls";',
+        props: [
+          ...DIALOG_PROPS,
+          { name: "side", values: '"right" | "left"', default: '"right"', does: "The edge it stands at." },
+          { name: "mode", values: '"overlay" | "inline"', default: '"overlay"', does: "Over the page, or beside it." },
+          {
+            name: "portal",
+            values: "boolean",
+            default: "true for an overlay",
+            does: "false keeps it in place, so changing the mode keeps its fields.",
+          },
+          {
+            name: "modal",
+            values: "boolean",
+            default: "true for an overlay",
+            does: "A scrim, focus kept inside, no page scroll.",
+          },
+          { name: "closeOnOutside", values: "boolean", default: "true for an overlay", does: "A press outside." },
+          {
+            name: "outsideIgnore",
+            values: "(target) => boolean",
+            default: "—",
+            does: "Without a scrim: the rows that fill it.",
+          },
+          { name: "--lu-drawer-w", values: "CSS length", default: "400px", does: "Its width, never over its row's." },
+          ...ARIA_PROPS,
+        ],
+      },
+      {
+        id: "copy-button",
+        title: "Copy button",
+        group: "Feedback",
+        lede: "Copies, and says so in its own place: no jump, nothing said when the write failed, and it works in a modal.",
+        code: 'import { CopyButton, FlashLabel, useCopyFlash } from "@n-uf/ledger-ui/controls";',
+        props: [
+          { name: "text", values: "string | () => string", default: "—", does: "What to copy, or what makes it." },
+          {
+            name: "label / copiedLabel",
+            values: "ReactNode",
+            default: '"Copy" / "✓ Copied"',
+            does: "Two labels in one cell, as wide as the wider.",
+          },
+          { name: "icon", values: "ReactNode", default: "—", does: "Before the label." },
+          {
+            name: "announcement",
+            values: "string",
+            default: '"Copied to clipboard"',
+            does: "What a screen reader hears.",
+          },
+          { name: "onCopy", values: "(ok) => void", default: "—", does: "Whether it worked, after each try." },
+          { name: "writeText", values: "(text) => boolean | Promise", default: "—", does: "Your own way to write it." },
+          { name: "durationMs", values: "number", default: "1500", does: "How long it says so." },
+          SIZE_PROP,
+          { name: "disabled", values: "boolean", default: "false", does: "Dims the button and ignores input." },
+          ...ARIA_PROPS,
         ],
       },
       {
@@ -433,6 +606,45 @@ export const LIBRARY_LAYERS: readonly LibraryLayer[] = [
             values: "boolean",
             default: "true",
             does: "Holds its place while there is nothing to reset.",
+          },
+        ],
+      },
+      {
+        id: "column-widths",
+        title: "Column widths",
+        group: "Tables",
+        lede: "What a grip needs to know, read from the page: the width a column is drawn at, and the least its words need.",
+        code: 'import { useGridColMetrics, useHeadWidths } from "@n-uf/ledger-ui/blocks";',
+        props: [
+          {
+            name: "useHeadWidths",
+            values: "(headRef, roomRef, keys, options?)",
+            default: "—",
+            does: "The drawn width of each header cell, for a table whose columns share out the room left.",
+          },
+          {
+            name: "useGridColMetrics",
+            values: "(tableRef, headRef, cols, rowSelector, contentDeps?, options?)",
+            default: "—",
+            does: "current and least widths of a table of CSS Grid rows.",
+          },
+          {
+            name: "cols",
+            values: "{ key, cssVar?, minWidth? }[]",
+            default: "minWidth 40",
+            does: "The custom property that sets each column's width.",
+          },
+          {
+            name: "measureKey / contentDeps",
+            values: "value / values",
+            default: "—",
+            does: "What the words in the cells follow: a change measures again.",
+          },
+          {
+            name: "remeasureEvent",
+            values: "string | string[]",
+            default: "—",
+            does: "Window events that measure again.",
           },
         ],
       },

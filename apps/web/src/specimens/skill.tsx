@@ -1,8 +1,8 @@
 // The agent skill page: the playbook (three workflow cards and the install snippet) beside the raw SKILL.md, which is
 // the repository's own file (skills/ledger-ui/SKILL.md) imported as text, so the page and /SKILL.md never drift.
 
-import { Segmented } from "@n-uf/ledger-ui/controls";
-import { type ReactElement, useEffect, useRef, useState } from "react";
+import { CopyButton, Segmented } from "@n-uf/ledger-ui/controls";
+import { type ReactElement, useState } from "react";
 import SKILL_MD from "../../../../skills/ledger-ui/SKILL.md?raw";
 import { Specimen } from "../ui.tsx";
 
@@ -39,6 +39,7 @@ const CARDS: readonly Card[] = [
       "Replace title= with <Tooltip>, and figures in it with <TooltipBreakdown>: no wrapper, and touch never opens one.",
       'Keep <Tooltip> mounted and toggle disabled; interactive={false} in 24px rows; title="" on the trigger under an ancestor\'s title.',
       "A popover of your own on window capture asks hasOpenTooltipFor() on Escape and tooltipAnchorOf(event.target) on a press.",
+      "Hang links and small forms on <Popover>, ask in a <Modal>, show details in a <Drawer>, copy with <CopyButton>: one Escape closes one layer, and no app listens for it itself.",
       "Preview another look in place with [data-ledger-scope]; link the live source with LOCAL_LIB_REPOS.",
     ],
   },
@@ -50,7 +51,8 @@ const CARDS: readonly Card[] = [
       "Five kit layers: Foundations, Controls, Chrome, Blocks, Patterns; motion, placement and tiling stay in their own packages.",
       "59 tokens across 5 Looks × 2 Themes × 2 Profiles; compact is the base, expressive is additive.",
       "Geometry never moves more than 0.5px: reserve widths, keep weights and borders constant.",
-      "Tooltip timing and nesting live in one pure reducer; Escape asks tooltips first, then the popup tree.",
+      "Tooltip timing and nesting live in one pure reducer; order, containment, Escape and focus of every overlay live in overlay-stack.ts, and Escape asks tooltips first.",
+      "What forced colors take away (fills, shadows) an edge in a system color says, in all five component sheets.",
       "Match nuf-ui: bare --paper chrome, calm --panel-line panes, 26px pane headers, 4.5:1 text and 3:1 edge contrast.",
       "Missing element? Build app-locally on kit tokens first; promote only domain-free elements shared across apps.",
     ],
@@ -69,39 +71,6 @@ const CARDS: readonly Card[] = [
   },
 ];
 
-function CopyButton(): ReactElement {
-  const [copied, setCopied] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const copy = (): void => {
-    const done = (): void => {
-      setCopied(true);
-      window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => setCopied(false), 1600);
-    };
-    // The clipboard needs a secure context and a gesture; where it is refused the label simply stays "Copy".
-    navigator.clipboard?.writeText(SKILL_MD).then(done, () => undefined);
-  };
-  return (
-    <>
-      <button type="button" className="lu-btn lab-skill-copy" data-copied={copied || undefined} onClick={copy}>
-        {/* Both labels share one grid cell, so the button keeps the wider label's width in either state. */}
-        <span className="lab-swap">
-          <span aria-hidden={copied || undefined} data-shown={!copied}>
-            Copy SKILL.md
-          </span>
-          <span aria-hidden={!copied || undefined} data-shown={copied}>
-            Copied
-          </span>
-        </span>
-      </button>
-      <span className="lab-sr" role="status">
-        {copied ? "SKILL.md copied to the clipboard" : ""}
-      </span>
-    </>
-  );
-}
-
 export function SkillSpecimen(): ReactElement {
   const [view, setView] = useState<View>("playbook");
   return (
@@ -117,7 +86,12 @@ export function SkillSpecimen(): ReactElement {
             onChange={setView}
           />
           <span className="lab-skill-actions">
-            <CopyButton />
+            <CopyButton
+              text={SKILL_MD}
+              label="Copy SKILL.md"
+              announcement="SKILL.md copied to the clipboard"
+              className="lab-skill-copy"
+            />
             <a className="lu-btn lab-skill-open" href="/SKILL.md" target="_blank" rel="noreferrer">
               Open /SKILL.md
             </a>

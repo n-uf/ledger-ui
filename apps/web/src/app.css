@@ -882,6 +882,335 @@ a.lab-card-title:hover {
   width: 100%;
 }
 
+/* ---------- popover, modal, drawer ---------- */
+
+.lab-ov-head {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--hair);
+  background: var(--tint);
+}
+
+.lab-ov-head h2 {
+  min-width: 0;
+  overflow: hidden;
+  font: var(--w-strong) 13px / 1.3 var(--sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lab-ov-x {
+  flex: none;
+  width: var(--lu-ctl-h);
+  padding: 0;
+}
+
+.lab-ov-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 16px 16px;
+}
+
+.lab-ov-scrolls {
+  flex: 1 1 0;
+  gap: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.lab-ov-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.lab-ov-scrolls .lab-ov-foot {
+  margin-top: auto;
+  padding-top: 16px;
+}
+
+.lab-ov-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.lab-ov-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  width: 100%;
+  max-width: 340px;
+  height: 96px;
+  border-bottom: 1px solid var(--hair2);
+}
+
+.lab-ov-bar {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.lab-ov-bar > span {
+  width: 100%;
+  background: var(--usage);
+  transition: background-color var(--lu-dur-fast) var(--lu-ease);
+}
+
+.lab-ov-bar:is(:hover, [data-on]) > span {
+  background: var(--teal);
+}
+
+.lab-ov-bar:focus-visible {
+  outline: 2px solid var(--lu-focus-ring);
+  outline-offset: 1px;
+}
+
+.lab-ov-day {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 10px 24px;
+}
+
+.lab-ov-day > .lu-btn {
+  grid-column: 1 / -1;
+}
+
+.lab-ov-scroll {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  max-width: 340px;
+  height: 128px;
+  padding: 10px;
+  overflow-y: auto;
+  border: 1px solid var(--hair2);
+  border-radius: var(--r-ctl);
+}
+
+.lab-ov-scroll > * {
+  flex: none;
+}
+
+.lab-ov-scroll:focus-visible {
+  outline: 2px solid var(--lu-focus-ring);
+  outline-offset: 2px;
+}
+
+.lab-ov-line {
+  width: 100%;
+  padding-top: 8px;
+  border-top: 1px solid var(--hair);
+  color: var(--ink2);
+}
+
+/* The row an inline drawer slides out of: it clips. */
+.lab-ov-split {
+  display: flex;
+  height: 260px;
+  overflow: clip;
+  border: 1px solid var(--hair2);
+  border-radius: var(--r-panel);
+}
+
+.lab-ov-main {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: auto;
+}
+
+.lab-tip-rows.lab-ov-pools {
+  max-width: none;
+}
+
+.lab-tip-rows.lab-ov-pools :is(th, td):nth-child(2) {
+  width: auto;
+}
+
+.lab-ov-pools tr[data-on] {
+  background: var(--active);
+}
+
+.lab-ov-link {
+  margin: 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--hair2);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.lab-ov-link:focus-visible {
+  outline: 2px solid var(--lu-focus-ring);
+  outline-offset: 2px;
+}
+
+.lab-ov-drawer {
+  --lu-drawer-w: 340px;
+  overflow: hidden;
+}
+
+/* A phone has no room beside the list: the inline column takes most of it. */
+@media (max-width: 640px) {
+  .lab-ov-drawer[data-mode="inline"] {
+    --lu-drawer-w: 72%;
+  }
+}
+
+.lab-ov-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 12px;
+}
+
+.lab-ov-input {
+  width: 100%;
+  height: var(--lu-ctl-h);
+  padding: 0 8px;
+  border: 1px solid var(--lu-ctl-line);
+  border-radius: var(--r-ctl);
+  background: var(--lu-ctl-bg);
+  color: var(--ink);
+  font: 400 var(--fs) / 1 var(--sans);
+}
+
+.lab-ov-input::placeholder {
+  color: var(--mute);
+}
+
+.lab-ov-input:focus-visible {
+  outline: 2px solid var(--lu-focus-ring);
+  outline-offset: 1px;
+}
+
+.lab-ov-fact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  border-top: 1px solid var(--hair);
+}
+
+/* ---------- copying ---------- */
+
+.lab-copy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  max-width: 100%;
+  height: 32px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--hair2);
+  border-radius: 16px;
+  background: var(--sub);
+  color: var(--ink);
+  font: 400 var(--fs) / 1 var(--sans);
+  cursor: pointer;
+  transition: border-color var(--lu-dur-fast) var(--lu-ease);
+}
+
+.lab-copy-pill:hover {
+  border-color: var(--lu-ctl-line-hover);
+}
+
+.lab-copy-pill:focus-visible {
+  outline: 2px solid var(--lu-focus-ring);
+  outline-offset: 2px;
+}
+
+.lab-copy-pill > .lu-mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lab-copy-hint {
+  flex: none;
+  color: var(--mute);
+}
+
+/* ---------- column widths ---------- */
+
+.lab-cw-wrap {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.lab-cw-scroll {
+  max-height: 220px;
+}
+
+/* Fixed, and as wide as its box: the browser shares out what the columns leave. */
+.lab-dt.lab-cw-fixed {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.lab-cw-grid {
+  width: max-content;
+  min-width: 100%;
+  font-size: var(--fs);
+}
+
+.lab-cw-row {
+  display: grid;
+  grid-template-columns:
+    var(--cw-run, 150px) var(--cw-branch, 170px) var(--cw-commit, 100px) var(--cw-time, 90px)
+    var(--cw-cost, 90px);
+  align-items: center;
+  min-height: 28px;
+  border-bottom: 1px solid var(--hair);
+}
+
+.lab-cw-row > * {
+  position: relative;
+  min-width: 0;
+  padding: 0 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lab-cw-head {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  min-height: 24px;
+  background: var(--tint);
+  color: var(--mute);
+  font: var(--w-strong) var(--fs-xs) / 24px var(--sans);
+  letter-spacing: var(--lbl-ls);
+  text-transform: uppercase;
+}
+
 /* ---------- live draft readouts ---------- */
 
 /* Fixed columns: a longer draft never moves the readout beside it. */
@@ -1832,30 +2161,6 @@ a.lab-card-title:hover {
 
 .lab-card-skill {
   grid-column: 1 / -1;
-}
-
-.lab-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* Both labels share one grid cell: the button is as wide as the longer one in either state, so a click moves nothing. */
-.lab-swap {
-  display: inline-grid;
-}
-
-.lab-swap > span {
-  grid-area: 1 / 1;
-  text-align: center;
-}
-
-.lab-swap > span[data-shown="false"] {
-  visibility: hidden;
 }
 
 .lab-skill-actions {
