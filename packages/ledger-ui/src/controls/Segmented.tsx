@@ -1,6 +1,15 @@
 "use client";
 
-import { type KeyboardEvent, type ReactElement, type Ref, useCallback, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ButtonHTMLAttributes,
+  type KeyboardEvent,
+  type ReactElement,
+  type Ref,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ariaOf, type ControlAriaProps, type ControlSize, cx, stateAttributes } from "./parts.tsx";
 
 export interface SegmentedOption<T extends string = string> {
@@ -8,6 +17,14 @@ export interface SegmentedOption<T extends string = string> {
   readonly label: string;
   readonly disabled?: boolean;
   readonly title?: string;
+  /** The option's name when the label alone is too short to say it. */
+  readonly "aria-label"?: string;
+  /** More attributes for the option's button: `data-*` hooks, a class, handlers. The kit's own props win. */
+  readonly optionProps?: Omit<
+    ButtonHTMLAttributes<HTMLButtonElement>,
+    "type" | "role" | "aria-checked" | "disabled" | "tabIndex" | "onClick" | "children"
+  > &
+    Record<`data-${string}`, string | number | boolean | undefined>;
 }
 
 export interface SegmentedProps<T extends string = string> extends ControlAriaProps {
@@ -157,16 +174,18 @@ export function Segmented<T extends string = string>(props: SegmentedProps<T>): 
         return (
           // biome-ignore lint/a11y/useSemanticElements: a button styled as a segment; a native radio cannot hold the bold spacer
           <button
+            {...option.optionProps}
             key={option.value}
             ref={(el) => {
               buttons.current[index] = el;
             }}
             type="button"
             role="radio"
-            className="lu-seg-opt"
+            className={cx("lu-seg-opt", option.optionProps?.className)}
+            aria-label={option["aria-label"] ?? option.optionProps?.["aria-label"]}
             aria-checked={on}
             data-state={on ? "on" : "off"}
-            title={option.title}
+            title={option.title ?? option.optionProps?.title}
             disabled={disabled || option.disabled}
             tabIndex={index === focusIndex ? 0 : -1}
             onClick={() => {
