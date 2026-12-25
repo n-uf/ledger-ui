@@ -31,7 +31,12 @@ pnpm monorepo: the library `@n-uf/ledger-ui` (`packages/ledger-ui`) and its show
 
 ## Working here
 
-- Run full checks locally with `pnpm check` (build, types, lint, test, pack-smoke), one heavy run at a time.
+- Local checks (fast & targeted only): `pnpm types`, `pnpm lint`, single Vitest file, `--smoke`/single-case visual check
+  against `:5445`, and Mac-vs-Mac `render-diff.mjs`. Run one heavy local job at a time.
+- Remote `nuf` burst (`$0/min`, `requires.capabilities: ["free-only"]`, pool `gh-nuf-carrier-public-actions-2cpu`,
+  `/opt/projects/.nuf/nuf`, `--by hub-ledger-ui`): `full`, `qa-smoke`, `qa`. Push the commit to `origin` first, run
+  `--dry-run --json`, then `job submit` + a single background `job follow`. Note that Linux `ubuntu-24.04` fonts differ
+  from macOS, so never diff Linux snapshots against macOS baselines.
 - Never use `git stash`: other sessions share the checkout.
 - Change source with an editor, not with `sed` or a scripted rewrite.
 - One logical change per commit.
