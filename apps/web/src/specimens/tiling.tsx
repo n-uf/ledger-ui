@@ -781,10 +781,11 @@ export function TilingDashboard(): ReactElement {
         <div ref={setStatus} className="lu-t-toast" />
       </div>
       <div className="lab-tl-status" data-tl-status="">
-        <span className="lab-tl-status-left lu-mono">
+        <div className="lab-tl-status-left lu-mono">
           As of {shortDate(dateAt(end))} · {summary.chosen.length} pool{summary.chosen.length === 1 ? "" : "s"} · Spend
           basis{" "}
           <Bar
+            size="xs"
             label={`Spend basis: ${Math.round(basis.postedPct)}% posted, ${Math.round(basis.estimatePct)}% estimate`}
             parts={[
               { key: "posted", pct: basis.postedPct, hue: "mute", title: `${Math.round(basis.postedPct)}% posted` },
@@ -800,7 +801,7 @@ export function TilingDashboard(): ReactElement {
           <span data-least={`${least.width}x${least.height}`}>
             {least.width}×{least.height} min · {size.width}×{size.height}
           </span>
-        </span>
+        </div>
         <span className="lab-tl-status-right">Drag pane to tab · Alt+1–3 · Alt+G group · Esc restore</span>
       </div>
     </div>

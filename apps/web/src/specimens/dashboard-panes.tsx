@@ -4,8 +4,17 @@
 // mix, Daily spend) and two the Fleet workspace (Cap headroom, Posting mix).
 
 import { Segmented } from "@n-uf/ledger-ui/controls";
+import {
+  barPath,
+  clamp,
+  SeriesSwatch,
+  SparkBars,
+  StackedBar,
+  type StackedBarProps,
+  useChartScrub,
+} from "@n-uf/ledger-ui/patterns";
 import { type ReactElement, type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CapMeter, CapTrendChart, SparkBars, scrub } from "./charts.tsx";
+import { CapMeter, CapTrendChart, SpendBars, useSurfaceRef } from "./charts.tsx";
 import {
   type ActivityEvent,
   activityEvents,
@@ -41,6 +50,7 @@ import {
   rollingPct,
   STATE_LABEL,
   STATUS_LABEL,
+  seriesColor,
   shortDate,
 } from "./ledger-data.ts";
 import { POOL_MARK_PATHS, type PoolMarkId } from "./pool-marks.ts";
@@ -80,47 +90,58 @@ function Dot(props: { hue: Hue }): ReactElement {
   return <span className="lab-dot" data-hue={props.hue} aria-hidden="true" />;
 }
 
-/** A proportional bar: each part as wide as its share. */
+const HUE_COLOR: Readonly<Record<Hue, string>> = {
+  s1: "var(--lab-series-1)",
+  s2: "var(--lab-series-2)",
+  s3: "var(--lab-series-3)",
+  mute: "var(--mute2)",
+  red: "var(--red)",
+  blue: "var(--blue)",
+  orange: "var(--orange)",
+};
+
+/** A proportional bar: each part as wide as its share, with its words in a tooltip and for a screen reader. */
 function Bar(props: {
   parts: readonly { key: string; pct: number; hue: Hue; title: string }[];
   label: string;
+  size?: StackedBarProps["size"];
 }): ReactElement {
+  const { parts, label, size = "sm" } = props;
   return (
-    <span className="lab-mixbar" role="img" aria-label={props.label}>
-      {props.parts
-        .filter((part) => part.pct > 0)
-        .map((part) => (
-          <span key={part.key} data-hue={part.hue} title={part.title} style={{ width: `${part.pct}%` }} />
-        ))}
-    </span>
+    <StackedBar
+      className="lab-mixbar"
+      aria-label={label}
+      size={size}
+      gapPx={1}
+      minSegmentPx={2}
+      segments={parts.map((part) => ({
+        id: part.key,
+        value: part.pct,
+        color: HUE_COLOR[part.hue],
+        ariaValueText: part.pct > 0 ? part.title : undefined,
+      }))}
+      renderTooltip={(_, index) => parts[index]?.title}
+    />
   );
 }
 
 /** A 16px strip of miniature bars on a hairline baseline, with a quiet caption on the right. */
 function Micro(props: { values: readonly number[]; caption: string }): ReactElement {
   const { values } = props;
-  const max = Math.max(1e-9, ...values);
-  const slot = 100 / Math.max(1, values.length);
-  const gap = Math.min(0.7, slot * 0.28);
   return (
     <div className="lab-micro">
-      <svg className="lab-micro-plot" viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true">
-        {values.map((value, i) => {
-          const h = Math.max(1, (value / max) * 13);
-          return (
-            <rect
-              // biome-ignore lint/suspicious/noArrayIndexKey: a fixed-length strip of bars, never reordered
-              key={i}
-              x={i * slot + gap / 2}
-              y={15 - h}
-              width={slot - gap}
-              height={h}
-              data-last={i === values.length - 1 ? "" : undefined}
-            />
-          );
-        })}
-        <line x1="0" x2="100" y1="15.5" y2="15.5" vectorEffect="non-scaling-stroke" />
-      </svg>
+      <SparkBars
+        className="lab-micro-plot"
+        height={15}
+        gapPx={1}
+        barRadius={0.5}
+        minBarPx={1}
+        // The last one is the figure on the card.
+        buckets={values.map((value, i) => ({
+          id: `${i}`,
+          segments: [{ id: "value", value, color: i === values.length - 1 ? "var(--ink2)" : HUE_COLOR.mute }],
+        }))}
+      />
       <span className="lab-micro-cap">{props.caption}</span>
     </div>
   );
@@ -304,8 +325,9 @@ export function Curves(props: { filters: Filters }): ReactElement {
             label="Cap utilization by day"
           />
         ) : (
-          <SparkBars
+          <SpendBars
             data={window}
+            pools={POOLS.filter((p) => filters.pools.includes(p.id))}
             label={`Daily spend, last ${filters.days} days`}
             height={Math.max(56, height - 44)}
           />
@@ -685,9 +707,7 @@ function DailySpendChart(props: {
   const { data, pools, label, heading } = props;
   const plot = useRef<HTMLDivElement | null>(null);
   const { width, height } = useSize(plot);
-  const [active, setActive] = useState<number | null>(null);
   const last = data.length - 1;
-  const at = active === null ? last : Math.min(active, last);
   const total = data.reduce((sum, d) => sum + d.total, 0);
   const avg = data.length ? total / data.length : 0;
   const top = niceCeil(Math.max(0, ...data.map((d) => d.total)));
@@ -699,13 +719,20 @@ function DailySpendChart(props: {
   const baseY = y(0);
   const ticks = Math.max(2, Math.min(5, Math.floor(plotW / 90)));
   const xTicks = [...new Set(Array.from({ length: ticks }, (_, k) => Math.round((k / (ticks - 1)) * last)))];
-  const day = data[at];
 
-  const pick = (clientX: number): void => {
-    const rect = plot.current?.getBoundingClientRect();
-    if (!rect) return;
-    setActive(Math.min(last, Math.max(0, Math.floor((clientX - rect.left - DAILY_M.l) / slot))));
-  };
+  const {
+    surfaceRef,
+    activeIndex: active,
+    surfaceProps,
+  } = useChartScrub({
+    count: data.length,
+    getLocalRect: (i) => ({ x: DAILY_M.l + i * slot, y: DAILY_M.t, width: slot, height: plotH }),
+    // Beside the plot, over the axis, it is the day next to it.
+    resolveIndexFromPoint: (x) => clamp(Math.floor((x - DAILY_M.l) / slot), 0, last),
+  });
+  const attach = useSurfaceRef(plot, surfaceRef);
+  const at = active ?? last;
+  const day = data[at];
 
   return (
     <div className="lab-dsc">
@@ -718,7 +745,7 @@ function DailySpendChart(props: {
         <span className="lab-dsc-split">
           {pools.map((pool) => (
             <span key={pool.id} className="lab-dsc-part" data-slot={pool.slot}>
-              <span className="lab-series-swatch" data-slot={pool.slot} />
+              <SeriesSwatch color={seriesColor(pool)} />
               <span className="lu-num">{day ? money(day.byPool[pool.id], 0) : ""}</span>
             </span>
           ))}
@@ -729,7 +756,8 @@ function DailySpendChart(props: {
         </span>
       </div>
       <div
-        ref={plot}
+        {...surfaceProps}
+        ref={attach}
         className="lab-dsc-plot"
         role="slider"
         tabIndex={0}
@@ -738,16 +766,7 @@ function DailySpendChart(props: {
         aria-valuemax={last}
         aria-valuenow={at}
         aria-valuetext={day ? `${dayDate(day.date)}: ${money(day.total)}` : ""}
-        onKeyDown={(event) => {
-          const next = scrub(event.key, at, last);
-          if (next === null) return;
-          event.preventDefault();
-          setActive(next);
-        }}
-        onPointerMove={(event) => pick(event.clientX)}
-        onPointerDown={(event) => pick(event.clientX)}
-        onPointerLeave={() => setActive(null)}
-        onBlur={() => setActive(null)}
+        onPointerDown={surfaceProps.onPointerMove}
       >
         {width > 0 && height > 0 ? (
           <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
@@ -797,9 +816,14 @@ function DailySpendChart(props: {
                       const y0 = y(acc);
                       const bottom = k === 0 ? y1 : y1 - 1;
                       const h = Math.max(0, bottom - y0);
-                      const cap = k === parts.length - 1 ? Math.min(2, barW / 2, h) : 0;
-                      const path = `M${x0},${bottom}V${y0 + cap}${cap ? `Q${x0},${y0} ${x0 + cap},${y0}H${x0 + barW - cap}Q${x0 + barW},${y0} ${x0 + barW},${y0 + cap}` : `V${y0}H${x0 + barW}`}V${bottom}Z`;
-                      return <path key={part.pool.id} className="lab-dsc-seg" data-slot={part.pool.slot} d={path} />;
+                      return (
+                        <path
+                          key={part.pool.id}
+                          className="lab-dsc-seg"
+                          data-slot={part.pool.slot}
+                          d={barPath(x0, y0, barW, h, k === parts.length - 1 ? 2 : 0)}
+                        />
+                      );
                     })}
                   </g>
                 );
