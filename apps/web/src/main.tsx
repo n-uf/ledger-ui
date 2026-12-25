@@ -2,6 +2,7 @@ import "@n-uf/ledger-ui/styles.css";
 import "@n-uf/ledger-ui/chrome.css";
 import "@n-uf/ledger-ui/tiling.css";
 import "@n-uf/ledger-ui/blocks.css";
+import "@n-uf/ledger-ui/patterns.css";
 import "./app.css";
 import "./explorations.css";
 import { applyInitialLook, LookProvider } from "@n-uf/ledger-ui/foundations";
