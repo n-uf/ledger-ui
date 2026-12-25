@@ -58,14 +58,18 @@ function overlapAlong(a: number, aLength: number, b: number, bLength: number): n
   return Math.min(a + aLength, b + bLength) - Math.max(a, b);
 }
 
-/** Whether `rect` lies over `anchor`, a 0×0 anchor included. Touching edges, give or take a rounding error, do not count. */
-function covers(rect: PopupRect, anchor: PopupRect): boolean {
+/**
+ * Whether `rect` lies over `anchor`, a 0×0 anchor included. Touching edges, give or take a rounding error, do not count,
+ * unless `flatTouches`: then a top or bottom edge along an anchor of no height does.
+ */
+function covers(rect: PopupRect, anchor: PopupRect, flatTouches = false): boolean {
   const eps = 0.02;
+  const slack = flatTouches && anchor.height <= eps ? -eps : eps;
   return (
     rect.x + rect.width > anchor.x + eps &&
     anchor.x + anchor.width > rect.x + eps &&
-    rect.y + rect.height > anchor.y + eps &&
-    anchor.y + anchor.height > rect.y + eps
+    rect.y + rect.height > anchor.y + slack &&
+    anchor.y + anchor.height > rect.y + slack
   );
 }
 
@@ -113,7 +117,8 @@ export function placeTooltipRect(
     };
   };
   const placed = placeOn(side, align);
-  if (side === "top" || side === "bottom" || !covers(placed, anchor)) return placed;
+  // "start" and "end" line an edge up with the anchor: slid sideways onto a point, the tooltip only touches it there.
+  if (side === "top" || side === "bottom" || !covers(placed, anchor, true)) return placed;
   const above = anchor.y - bounds.y;
   const below = bounds.y + bounds.height - (anchor.y + anchor.height);
   const fallback = placeOn(below >= above ? "bottom" : "top", "center");
