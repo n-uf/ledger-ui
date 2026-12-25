@@ -185,8 +185,8 @@ passes `default-src 'self'`.
 - `ZonedMeter` also takes `heightPx` (8), `overflowGapPx` (2), `overflow.tone` or `overflow.color`, and a `className` on a
   mark. Its fills are solid SVG shapes, so a CSS `background` shimmer for an active hold does not paint on them: use
   `pattern: "hatch"`, or animate `opacity` from the segment's `className` and stop it for reduced motion.
-- `data-*` goes through on every pattern and legend item (the kit's own win). A legend item's `tooltip` is null, not
-  undefined, while there is none.
+- `data-*` goes through on every pattern and legend item (the kit's own win). A legend item's `tooltip` can toggle
+  between absent and present without remounting the item.
 - Bars, meters and sparkbars ask for no width (`contain: inline-size`): in a box that sizes to its content, set one.
 - Every part, zone, mark and bucket has an `id` with no figure in it: a stable id is what lets a change animate.
 - Colors: a `tone` follows the look and reads at 3:1 on every zone; `color` takes any CSS color and is the app's to check.

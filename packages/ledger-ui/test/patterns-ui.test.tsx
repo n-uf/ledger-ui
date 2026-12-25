@@ -587,7 +587,7 @@ describe("ZonedMeter", () => {
     expect(attr(one(".lu-meter-gap"), "x")).toBeCloseTo(66.6667, 3);
     expect(one(".lu-meter-cap > .lu-seg-vp").getAttribute("data-edge")).toBe("start");
     // The cap's end has an edge of its own, for forced colors.
-    expect(attr(one(".lu-meter-cap-edge"), "x1")).toBeCloseTo(66.6667, 3);
+    expect(attr(one(".lu-meter-cap-edge"), "x")).toBeCloseTo(66.6667, 3);
     expect(past(0).width).toBe(0);
     expect(all(".lu-meter-gap")).toHaveLength(0);
   });
@@ -736,6 +736,14 @@ describe("ZonedMeter", () => {
     expect(/\n {2}\.lu-meter-gap \{([^}]*)\}/.exec(css)?.[1]).not.toMatch(/width/);
   });
 
+  it("clamps the default overflow gap and marks data-custom-gap when runway * width < 2", () => {
+    pageWidth = 100;
+    render(<ZonedMeter aria-label="Used" capShare={0.99} overflow={{ share: 0.05 }} segments={[]} />);
+    const el = one(".lu-meter-gap");
+    expect(el.hasAttribute("data-custom-gap")).toBe(true);
+    expect(attr(el, "width")).toBeCloseTo(1, 5);
+  });
+
   it("puts a mark's class on its line", () => {
     render(<ZonedMeter aria-label="Used" segments={[]} marks={[{ id: "a", at: 0.5, className: "app-now" }]} />);
     expect(one(".app-now").getAttribute("class")).toBe("lu-mark app-now");
@@ -845,19 +853,21 @@ describe("SeriesLegend", () => {
     }
   });
 
-  it("puts data-* and a tooltip on an item's own element, which stays while its tooltip is null", () => {
+  it("puts data-* and a tooltip on an item's own element, keeping DOM node and focus across tooltip toggles", () => {
     const legend = (tooltip: string | null | undefined): ReactElement => (
       <SeriesLegend
         items={[{ id: "a", label: "Alpha", "data-testid": "alpha", "data-hidden": "app", tooltip }, items[1]!]}
         onHiddenChange={() => {}}
       />
     );
-    render(legend("Seven days"));
-    const button = one('[data-testid="alpha"]');
+    render(legend(undefined));
+    const button = one('[data-testid="alpha"]') as HTMLButtonElement;
     expect(button.tagName).toBe("BUTTON");
     // The kit's own attribute says what the kit means.
     expect(button.hasAttribute("data-hidden")).toBe(false);
     expect([...one(".lu-legend").children].map((el) => el.tagName)).toEqual(["BUTTON", "BUTTON"]);
+    button.focus();
+    expect(document.activeElement).toBe(button);
     const tip = (): string | undefined =>
       document.querySelector('[role="tooltip"]:not([data-state="closing"])')?.textContent ?? undefined;
     const hover = (type: "pointerover" | "pointerout"): void => {
@@ -868,14 +878,30 @@ describe("SeriesLegend", () => {
         vi.advanceTimersByTime(2000);
       });
     };
+    hover("pointerover");
+    expect(tip()).toBeUndefined();
+    hover("pointerout");
+
+    render(legend("Details"));
+    expect(one('[data-testid="alpha"]')).toBe(button);
+    expect(document.activeElement).toBe(button);
     expect(tip()).toBeUndefined();
     hover("pointerover");
-    expect(tip()).toBe("Seven days");
+    expect(tip()).toBe("Details");
     expect(button.getAttribute("aria-describedby")).toBeTruthy();
     hover("pointerout");
     expect(tip()).toBeUndefined();
+
+    render(legend(undefined));
+    expect(one('[data-testid="alpha"]')).toBe(button);
+    expect(document.activeElement).toBe(button);
+    hover("pointerover");
+    expect(tip()).toBeUndefined();
+    hover("pointerout");
+
     render(legend(null));
     expect(one('[data-testid="alpha"]')).toBe(button);
+    expect(document.activeElement).toBe(button);
     hover("pointerover");
     expect(tip()).toBeUndefined();
   });
@@ -1336,8 +1362,8 @@ describe("patterns.css", () => {
     expect(forced).toMatch(/\.lu-chart,\s*\.lu-swatch \{\s*forced-color-adjust: none;/);
     expect(forced).toMatch(/\.lu-mark-halo \{\s*stroke: Canvas;/);
     // The end of the cap has an edge there and nowhere else, and only a hidden series has a line through its name.
-    expect(plain).toMatch(/\.lu-meter-cap-edge \{\s*stroke: transparent;/);
-    expect(forced).toMatch(/\.lu-meter-cap-edge \{\s*stroke: CanvasText;/);
+    expect(plain).toMatch(/\.lu-meter-cap-edge \{\s*fill: transparent;/);
+    expect(forced).toMatch(/\.lu-meter-cap-edge \{\s*fill: CanvasText;/);
     expect(forced).toMatch(
       /\.lu-legend-item:not\(\[data-hidden\]\) \.lu-legend-label \{\s*text-decoration-line: none;/,
     );
@@ -1347,7 +1373,8 @@ describe("patterns.css", () => {
     expect(bare).toMatch(/\.lu-bar,\s*\.lu-meter,\s*\.lu-spark \{\s*contain: inline-size;/);
     expect(/\n {2}\.lu-bar \{([^}]*)\}/.exec(bare)?.[1]).not.toMatch(/width/);
     expect(bare).toMatch(/\.lu-bar:where\(:not\(\.lu-basis-bar\)\) \{\s*width: 100%;/);
-    expect(bare).toMatch(/\.lu-meter-label,\s*\.lu-meter-figure \{\s*display: inline-flex;\s*align-items: center;/);
+    expect(bare).toMatch(/\.lu-meter-label,\s*\.lu-meter-figure \{\s*line-height: 1;/);
+    expect(/\.lu-meter-label,\s*\.lu-meter-figure \{([^}]*)\}/.exec(bare)?.[1]).not.toMatch(/flex/);
   });
 
   it("gives each bar the height its round caps are drawn for", () => {

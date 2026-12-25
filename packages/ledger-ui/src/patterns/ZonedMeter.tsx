@@ -280,7 +280,7 @@ export function ZonedMeter(props: ZonedMeterProps): ReactElement {
             {pastWidth > 0 && cap > 0 ? (
               <rect
                 className="lu-meter-gap"
-                data-custom-gap={hasCustomGap ? "" : undefined}
+                data-custom-gap={hasCustomGap || runway * width < overflowGap ? "" : undefined}
                 x={percent(cap)}
                 // Never past the end of the chart, whose overflow shows.
                 width={Math.min(overflowGap, runway * width)}
@@ -291,7 +291,7 @@ export function ZonedMeter(props: ZonedMeterProps): ReactElement {
         ) : null}
         {runway > 0 && cap > 0 ? (
           // Seen in forced colors only, where the track and the room past it are the same color.
-          <line className="lu-meter-cap-edge" x1={percent(cap)} x2={percent(cap)} y1={0} y2="100%" strokeWidth={1} />
+          <rect className="lu-meter-cap-edge" x={percent(cap)} y={0} width={1} height="100%" />
         ) : null}
         {markShapes}
       </svg>

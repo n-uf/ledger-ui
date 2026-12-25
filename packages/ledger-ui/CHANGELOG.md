@@ -22,7 +22,7 @@ version number alone does not flag them.
   - A `ZonedMeter` takes `heightPx`, `overflowGapPx`, any `tone` or `color` for its `overflow`, a `className` on a mark, and
     `capShare={0}` for a cap of nothing. `SparkBars` takes `zeroBarPx`, a tick for a value of exactly 0.
   - Every pattern and every item of a legend puts `data-*` props on its own element, where the kit's own win. An item of a
-    legend takes a `tooltip`, and `KpiGrid`, `MeterGroup` and `MeterRow` take a `ref` as the others do.
+    legend takes a `tooltip`, and `KpiGrid`, `MeterGroup` and `MeterRow` take a `ref` (every pattern except `SeriesSwatch`).
   - Bars, meters and sparkbars ask for no width of their own, so they never widen a table's column. With `chrome.css`,
     `<StackedBar className="lu-basis-bar" size="xs">` is the 56 × 5px share bar of a footer.
 - **`@n-uf/ledger-ui/patterns/math`** (new): the same geometry on plain numbers, with no React and no DOM: scales, paths,
