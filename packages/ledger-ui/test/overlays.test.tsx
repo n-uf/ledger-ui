@@ -767,6 +767,36 @@ describe("Popover", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  it("resets its position once unmounted so reopening without an anchor rect stays hidden instead of flashing stale coordinates", () => {
+    layOut({ current: { x: 0, y: 0, width: 0, height: 0 } });
+    const draw = (open: boolean, rect: PopupRect | null, focusKey?: number): void => {
+      render(
+        <Popover
+          open={open}
+          onClose={() => {}}
+          getAnchorRect={() => rect}
+          closeOnAnchorLost={false}
+          focusKey={focusKey}
+          aria-label="Day"
+        >
+          <button type="button" id="pop-btn">
+            Day
+          </button>
+        </Popover>,
+      );
+    };
+    draw(true, { x: 300, y: 200, width: 20, height: 20 }, 1);
+    const first = $<HTMLElement>(".lu-popover");
+    expect([first.style.left, first.style.top, first.style.visibility]).toEqual(["300px", "224px", ""]);
+    draw(false, { x: 300, y: 200, width: 20, height: 20 }, 1);
+    expect(has(".lu-popover")).toBe(false);
+    draw(true, null, 2);
+    const reopened = $<HTMLElement>(".lu-popover");
+    expect([reopened.style.left, reopened.style.top, reopened.style.visibility]).toEqual(["0px", "0px", "hidden"]);
+    draw(true, { x: 120, y: 80, width: 20, height: 20 }, 3);
+    expect([reopened.style.left, reopened.style.top, reopened.style.visibility]).toEqual(["120px", "104px", ""]);
+  });
+
   it("follows another anchor and another focusKey while it is open, and closes when its anchor is taken away", () => {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
       return new DOMRect(Number(this.dataset.x ?? 0), 50, 10, 10);

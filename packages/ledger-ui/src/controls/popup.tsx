@@ -125,6 +125,7 @@ export function usePopupLayer(options: UsePopupOptions, trapFocus: boolean): Pop
   }, [anchorElement]);
 
   const { mounted, state } = usePresence({ open, ref: popupRef });
+  if (!mounted && position !== null) setPosition(null);
   useScopeMirror(anchorElement, layerRef);
   const seq = useOverlay({
     id,

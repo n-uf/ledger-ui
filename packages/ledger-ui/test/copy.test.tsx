@@ -248,6 +248,45 @@ describe("useCopyFlash", () => {
     expect(vi.getTimerCount()).toBe(0);
     expect(error).not.toHaveBeenCalled();
   });
+
+  it("does not announce when a stale async write resolves after reset or unmount", async () => {
+    let finish: (() => void) | undefined;
+    const announced: string[] = [];
+    const draw = (announce: UseCopyFlashOptions["announce"]): void =>
+      render(<Probe announce={announce} writeText={() => new Promise<void>((done) => (finish = done))} />);
+
+    // Custom announcer: reset before resolve, then unmount before resolve.
+    draw((message) => announced.push(message));
+    let pending = flash.copy("a", "first");
+    act(() => flash.reset());
+    await act(async () => finish!());
+    expect(await pending).toBe(true);
+    expect(announced).toEqual([]);
+
+    pending = flash.copy("b", "second");
+    render(<i />);
+    await act(async () => finish!());
+    expect(await pending).toBe(true);
+    expect(announced).toEqual([]);
+
+    // Default page announcer: neither reset nor unmount schedules a live-region timer.
+    draw(true);
+    pending = flash.copy("c", "third");
+    act(() => flash.reset());
+    await act(async () => finish!());
+    expect(await pending).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    await advance(30);
+    expect(said()).toBe("");
+
+    pending = flash.copy("d", "fourth");
+    render(<i />);
+    await act(async () => finish!());
+    expect(await pending).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    await advance(30);
+    expect(said()).toBe("");
+  });
 });
 
 describe("CopyButton", () => {
