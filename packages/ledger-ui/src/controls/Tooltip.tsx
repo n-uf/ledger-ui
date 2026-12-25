@@ -386,7 +386,7 @@ export function useTooltip(options: UseTooltipOptions = {}): UseTooltipResult {
     const el = tip.current;
     const { anchorRect: virtual, side, align, offset } = latest.current;
     const own = anchorElement()?.getBoundingClientRect() ?? null;
-    const box = virtual ?? own;
+    const box = virtual === undefined ? own : virtual;
     if (!el || !box || typeof window === "undefined") return;
     seenAt.current = own;
     // Measure without a previous cut, so a tooltip that grew is placed at its full size.
