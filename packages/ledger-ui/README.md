@@ -116,14 +116,38 @@ import { Tooltip, TooltipBreakdown } from "@n-uf/ledger-ui/controls";
 
 - The first opens after 350ms, the next one at once; keyboard focus opens it at once too. Touch never does, so say
   nothing in a tooltip that the page does not say elsewhere. Text only: links and buttons belong in a popup.
-- Take the element's `title` away, or the browser shows a second tooltip. Development builds warn about it.
+- Take the element's `title` away, or the browser shows a second tooltip. Development builds warn about it. When an
+  element around the trigger has a `title`, put `title=""` on the trigger to keep that one from showing over it. The kit
+  never adds it for you.
 - Triggers can sit inside a trigger, such as charts in a row: the innermost one shows, and crossing a gap between two
   never flashes the row's.
 - On a chart, leave the child out and control it: `open`, `anchorRect={{ x, y, width: 0, height: 0 }}` in viewport
   coordinates, and `anchorRef` for the element whose look it takes. The pointer passes through such a tooltip.
 - `side`, `align`, `offset`, `maxWidth`, `interactive`, `disabled` and `group` (`createTooltipGroup`, for other timing)
   are optional. Empty `content` turns it off. `useTooltip` is the same without the component.
+- To turn one off for a while, keep `<Tooltip>` mounted and toggle `disabled`. Adding and removing the wrapper remounts
+  the trigger, which loses its ref, its focus and its state.
+- In dense rows (24px), pass `interactive={false}`: the pointer goes through the card to the next row.
+- `side="left"` and `side="right"` go below or above when neither side has the room, as on a phone.
 - Escape closes a tooltip before the popup it is in. A popup that opens closes the tooltips outside it.
+- A popover or modal of your own that listens on `window` in the capture phase hears Escape and presses before the kit
+  does. Let an open tooltip go first with `hasOpenTooltipFor()`, or `hasOpenTooltipFor(element)` for tooltips anchored
+  at or inside `element`. `tooltipAnchorOf(event.target)` gives the anchor of the tooltip that was pressed, or null:
+
+```ts
+import { hasOpenTooltipFor, tooltipAnchorOf } from "@n-uf/ledger-ui/controls";
+
+const onKeyDown = (event: KeyboardEvent) => {
+  if (event.key !== "Escape" || hasOpenTooltipFor()) return;
+  close();
+};
+const onPointerDown = (event: PointerEvent) => {
+  const target = tooltipAnchorOf(event.target) ?? event.target;
+  if (!(target instanceof Node && panel.contains(target))) close();
+};
+window.addEventListener("keydown", onKeyDown, true);
+window.addEventListener("pointerdown", onPointerDown, true);
+```
 
 ## Segmented and look menu
 

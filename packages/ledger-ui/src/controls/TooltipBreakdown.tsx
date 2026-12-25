@@ -64,9 +64,20 @@ export function TooltipBreakdown(props: TooltipBreakdownProps): ReactElement {
           {rows.map((row, index) => (
             <div key={row.id ?? index} className={cx("lu-tip-row", `lu-tip-row-${row.tone ?? "default"}`)}>
               {row.swatch ? <Swatch swatch={row.swatch} /> : null}
+              {/* The spaces are for textContent and a copied row: a grid draws nothing for them. */}
               <span className="lu-tip-label">{row.label}</span>
-              {has(row.value) ? <span className="lu-tip-value">{row.value}</span> : null}
-              {has(row.detail) ? <span className="lu-tip-detail">{row.detail}</span> : null}
+              {has(row.value) ? (
+                <>
+                  {" "}
+                  <span className="lu-tip-value">{row.value}</span>
+                </>
+              ) : null}
+              {has(row.detail) ? (
+                <>
+                  {" "}
+                  <span className="lu-tip-detail">{row.detail}</span>
+                </>
+              ) : null}
             </div>
           ))}
         </div>

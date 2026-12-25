@@ -160,7 +160,7 @@ export function LookMenu(props: LookMenuProps): ReactElement {
             onChange={(value) => setTheme?.(value)}
             disabled={!setTheme}
           />
-          {footer === undefined || footer === null || typeof footer === "boolean" ? null : (
+          {footer === undefined || footer === null || typeof footer === "boolean" || footer === "" ? null : (
             <div className="lu-look-footer">{footer}</div>
           )}
         </div>,

@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 // The tooltip on the page: any element as a trigger with nothing added around it, hover and focus through real events,
 // triggers inside triggers, popups in either order, and the exit.
+import { EnvBadge } from "@n-uf/ledger-ui/chrome";
 import {
   createTooltipGroup,
+  hasOpenTooltipFor,
   Tooltip,
   TooltipBreakdown,
   type TooltipProps,
+  tooltipAnchorOf,
   type UseTooltipResult,
   usePopup,
   useTooltip,
@@ -287,17 +290,44 @@ describe("Tooltip: the trigger", () => {
 
   it("says once that a trigger still has a title", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const draw = (title: string, content: string): ReactElement => (
-      <Tooltip content={content}>
+    const draw = (title: string, content: string, disabled = false): ReactElement => (
+      <Tooltip content={content} disabled={disabled}>
         <button type="button" id="trigger" title={title} />
       </Tooltip>
     );
     render(draw("", "a"));
+    // Turned off, the native title is the only tooltip there is.
+    render(draw("Native", "a", true));
+    render(draw("Native", ""));
     expect(warn).not.toHaveBeenCalled();
     render(draw("Native", "a"));
     render(draw("Native", "b"));
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0]).toEqual([expect.stringContaining("title"), $("#trigger")]);
+  });
+
+  it("opens on an EnvBadge, which passes attributes and handlers on and keeps its own tone and class", () => {
+    const onPointerEnter = vi.fn();
+    const badge = (
+      <EnvBadge tone="preview" id="trigger" tabIndex={0} data-env="staging" onPointerEnter={onPointerEnter}>
+        Staging
+      </EnvBadge>
+    );
+    render(<Tooltip content="Sample data">{badge}</Tooltip>);
+    const trigger = $("#trigger");
+    expect(trigger.outerHTML).toBe(
+      '<span id="trigger" tabindex="0" data-env="staging" class="lu-env-badge" data-tone="preview">Staging</span>',
+    );
+    moveTo(trigger);
+    wait(350);
+    expect(tips()).toEqual(["Sample data"]);
+    expect(onPointerEnter).toHaveBeenCalledTimes(1);
+    expect(trigger.getAttribute("aria-describedby")).toBe($('[role="tooltip"]').id);
+    moveTo(null);
+    wait(1000);
+    key("Tab");
+    focus(trigger);
+    expect(tips()).toEqual(["Sample data"]);
   });
 
   it("works under StrictMode and leaves no listener behind", () => {
@@ -566,6 +596,23 @@ describe("Tooltip: triggers inside a trigger", () => {
     expect(onRow).not.toHaveBeenCalled();
   });
 
+  it("after Escape or a press closed the inner one, resting on the row opens the row's", () => {
+    for (const close of [() => void key("Escape"), () => void press($("#a"))]) {
+      render(<Row />);
+      moveTo($("#a"));
+      wait(350);
+      close();
+      expect(tips()).toEqual([]);
+      moveTo($("#gap"));
+      wait(349);
+      expect(tips()).toEqual([]);
+      wait(1);
+      expect(tips()).toEqual(["Row"]);
+      cleanup();
+      wait(1000);
+    }
+  });
+
   it("from an inner tooltip back onto the row, the row still gets its turn", () => {
     render(<Row />);
     moveTo($("#a"));
@@ -727,6 +774,34 @@ describe("Tooltip and popups", () => {
     expect(popups()).toEqual([]);
   });
 
+  it("tells a popover of the app's own which tooltip is open and whose card was pressed", () => {
+    // On window, in the capture phase: it runs before the kit closes the tooltip.
+    const heard: boolean[] = [];
+    const listen = (): void => void heard.push(hasOpenTooltipFor());
+    window.addEventListener("keydown", listen, true);
+    render(<Pair />);
+    const [one, two] = [$("#one"), $("#two")];
+    const answers = (): boolean[] => [undefined, null, container, one, two].map((owner) => hasOpenTooltipFor(owner));
+    expect(answers()).toEqual([false, false, false, false, false]);
+    moveTo(one);
+    wait(350);
+    expect(answers()).toEqual([true, false, true, true, false]);
+    const tip = $('[role="tooltip"]');
+    expect(tooltipAnchorOf(tip)).toBe(one);
+    expect(tooltipAnchorOf(tip.firstChild)).toBe(one);
+    for (const target of [one, document.body, window, null]) expect(tooltipAnchorOf(target)).toBeNull();
+    key("Escape");
+    key("Escape");
+    expect(heard).toEqual([true, false]);
+    expect(answers()).toEqual([false, false, false, false, false]);
+    window.removeEventListener("keydown", listen, true);
+    cleanup();
+    // On a point with no element, it is open but belongs to nobody.
+    render(<Tooltip open anchorRect={{ x: 5, y: 5, width: 0, height: 0 }} content="Point" />);
+    expect([hasOpenTooltipFor(), hasOpenTooltipFor(document.body)]).toEqual([true, false]);
+    expect(tooltipAnchorOf($('[role="tooltip"]'))).toBeNull();
+  });
+
   it("asks the newest tooltip first, and one that had nothing to close passes", () => {
     const asked: string[] = [];
     const stop = [
@@ -788,6 +863,44 @@ describe("Tooltip: anchors, position and scope", () => {
     expect(container.innerHTML).toBe("");
     render(draw(null));
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
+  });
+
+  it("with no point yet it stays closed, though anchorRef is on the page", () => {
+    const anchorRef = { current: container };
+    const draw = (x: number | null): ReactElement => (
+      <Tooltip
+        open
+        anchorRef={anchorRef}
+        anchorRect={x === null ? null : { x, y: 300, width: 0, height: 0 }}
+        content="Point"
+      />
+    );
+    render(draw(null));
+    wait(20);
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    render(draw(200));
+    expect(tips()).toEqual(["Point"]);
+    render(draw(null));
+    expect(tips()).toEqual([]);
+  });
+
+  it("follows a pinch-zoomed viewport as it pans, and stops listening when it closes", () => {
+    const viewport = Object.assign(new EventTarget(), { width: 1000, height: 800 });
+    vi.stubGlobal("visualViewport", viewport);
+    const removed = vi.spyOn(viewport, "removeEventListener");
+    render(<Pair />);
+    const one = $("#one");
+    let left = 300;
+    vi.spyOn(one, "getBoundingClientRect").mockImplementation(() => new DOMRect(left, 400, 40, 20));
+    moveTo(one);
+    wait(350);
+    const before = Number.parseFloat($('[role="tooltip"]').style.left);
+    left = 340;
+    act(() => void viewport.dispatchEvent(new Event("scroll")));
+    expect(Number.parseFloat($('[role="tooltip"]').style.left)).toBe(before + 40);
+    key("Escape");
+    expect(removed.mock.calls.map(([type]) => type).sort()).toEqual(["resize", "scroll"]);
+    vi.unstubAllGlobals();
   });
 
   it("carries the trigger's scope, or the one of anchorRef, and its own width", () => {
@@ -900,6 +1013,8 @@ describe("TooltipBreakdown", () => {
       "lu-tip-value",
       "lu-tip-detail",
     ]);
+    // Words apart in textContent, and a column nobody fills leaves no space behind.
+    expect(rows.map((row) => row.textContent)).toEqual(["Flat 71% (28)", "Striped", "Own 0", "Quiet", "Now"]);
     expect(rows[0]!.querySelector<HTMLElement>(".lu-tip-swatch")?.style.boxShadow).toBe("");
     expect(rows[1]!.querySelector<HTMLElement>(".lu-tip-swatch")?.style.boxShadow).toContain("rgb(4, 5, 6)");
     expect(rows[2]!.querySelector(".lu-tip-mark > #mark")).not.toBeNull();
