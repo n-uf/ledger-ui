@@ -1,8 +1,9 @@
 // Headless checks of the /library showcase: contrast and nested-scope fidelity in all 20 look × theme × profile states,
 // control stability (<= 0.5px), the popup tree (Escape, outside press, stacking, viewport clamp, reduced motion), tooltips
 // (timing, nesting, touch, popups, a chart, every scope), popovers, modals, drawers and copying at four viewports, what
-// measuring column widths leaves behind, forced colors on all five component sheets, the S42 zero-scroll shell, zero
-// console or page errors, and screenshots at four viewports.
+// measuring column widths leaves behind, the patterns (no inline style, contrast, seams, transitions, legends, scrubbing,
+// KPI details), forced colors on all six component sheets, the S42 zero-scroll shell, zero console or page errors, and
+// screenshots at four viewports.
 //
 // Usage:
 //   node scripts/qa.mjs                            all checks and screenshots
@@ -187,6 +188,15 @@ window.__qa = {
   },
   rect(el) { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; },
   rects(selector) { return [...document.querySelectorAll(selector)].map((el) => this.rect(el)); },
+  // Where a nested <svg> of a bar starts and ends at rest, px. Its client rect is that of what it holds, uncut.
+  span(viewport) {
+    const px = (text, whole) => (text.endsWith("%") ? (parseFloat(text) / 100) * whole : parseFloat(text));
+    const outer = viewport.parentElement.closest("svg");
+    const parent = outer.parentElement.closest("svg") ? this.span(outer) : { from: 0, width: outer.getBoundingClientRect().width };
+    const from = parent.from + px(viewport.getAttribute("x") || "0", parent.width);
+    const width = px(viewport.getAttribute("width"), parent.width);
+    return { from, width, to: from + width };
+  },
 };
 `;
 
@@ -3632,6 +3642,522 @@ async function checkColumnWidths(page, label) {
   }
 }
 
+// ---------- patterns ----------
+
+const PATTERN_PAGES = ["stacked-bar", "zoned-meter", "spark-bars", "series-legend", "kpi-grid"];
+/** Everything the patterns draw. What an app puts in a slot is its own, but the showcase puts no style there either. */
+const PATTERN_ROOTS = ".lu-bar, .lu-meter, .lu-meters, .lu-spark, .lu-legend, .lu-swatch, .lu-kpis";
+/** Past every transition of a pattern (--lu-dur-med is 150ms). */
+const SETTLED = 220;
+const announced = (page) => page.evaluate(() => document.querySelector("[data-lu-announcer]")?.textContent ?? "");
+
+/** Opens a pattern's page at the top and at rest, with its knobs as given and the pointer out of the way. */
+async function openPattern(page, part, knobs = {}) {
+  await page.mouse.move(2, 2);
+  await go(page, `/library/patterns/${part}`);
+  await page.evaluate(
+    ([id, patch]) => {
+      window.__LEDGER_LAB__.resetKnobs();
+      window.__LEDGER_LAB__.setKnobs(id, patch);
+      document.querySelector(".lab-main").scrollTop = 0;
+    },
+    [part, knobs],
+  );
+  await page.waitForTimeout(SETTLED);
+}
+
+// The markup in the browser: no inline style, so a strict content security policy lets all of it through; ids that
+// url() can name, each once; and nothing to press inside an image.
+async function checkPatternMarkup(page, label) {
+  for (const part of PATTERN_PAGES) {
+    await openPattern(page, part);
+    const at = await page.evaluate((roots) => {
+      const drawn = new Set([...document.querySelectorAll(roots)].flatMap((el) => [el, ...el.querySelectorAll("*")]));
+      const all = [...drawn];
+      const ids = all.filter((el) => el.localName === "pattern").map((el) => el.id);
+      const urls = all.map((el) => el.getAttribute("fill")).filter((fill) => fill?.startsWith("url("));
+      return {
+        drawn: all.length,
+        styled: all.filter((el) => el.hasAttribute("style") || el.localName === "style").map((el) => el.outerHTML),
+        ids: ids.every((id) => /^[A-Za-z0-9_-]+$/.test(id)) && new Set(ids).size === ids.length,
+        lost: urls.filter((url) => !ids.includes(url.slice(5, -1))),
+        pressed: document.querySelectorAll('[role="img"] :is(a, button, input, [tabindex])').length,
+      };
+    }, PATTERN_ROOTS);
+    check(at.drawn > 20, `patterns: ${part} draws ${label}`, String(at.drawn));
+    check(at.styled.length === 0, `patterns: no inline style in ${part} ${label}`, at.styled[0]?.slice(0, 160));
+    check(at.ids && at.lost.length === 0, `patterns: every hatch of ${part} has its id ${label}`, at.lost.join());
+    check(at.pressed === 0, `patterns: nothing to press inside an image of ${part} ${label}`, String(at.pressed));
+  }
+}
+
+/** The lowest contrast of the patterns over every state, printed at the end. */
+const patternRatios = [];
+
+// Every state: fills on zones and tracks at 3:1, fresh and stale, muted bars and marks at 3:1, a legend's text at 4.5:1,
+// and hiding a series moves nothing.
+async function checkPatternStates(page, label) {
+  const low = {};
+  for (const stale of [false, true]) {
+    await openPattern(page, "zoned-meter", { stale });
+    const at = await page.evaluate(() => {
+      const qa = window.__qa;
+      const paint = (el, name) => qa.parse(getComputedStyle(el).getPropertyValue(name));
+      // What the filter of a stale meter makes of a color (the matrix of saturate() in Filter Effects).
+      const seen = (c, group) => {
+        const s = Number(/saturate\(([\d.]+)\)/.exec(getComputedStyle(group).filter)?.[1] ?? 1);
+        const by = (r, g, b) => Math.min(255, Math.max(0, r * c[0] + g * c[1] + b * c[2]));
+        return [
+          by(0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s),
+          by(0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s),
+          by(0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s),
+          1,
+        ];
+      };
+      const meters = [...document.querySelectorAll('[data-testid="zm-tones"] .lu-meter')];
+      const panel = paint(document.querySelector(".lab-specimen"), "background-color");
+      return {
+        meters: meters.length,
+        quiet: meters.every((el) => getComputedStyle(el.querySelector(".lu-meter-fills")).filter !== "none"),
+        fills: meters.map((el) => {
+          const group = el.querySelector(".lu-meter-fills");
+          const fill = seen(paint(group.querySelector(".lu-fill"), "fill"), group);
+          const grounds = [...el.querySelectorAll(".lu-track, .lu-zone")].map((zone) => paint(zone, "fill"));
+          return {
+            name: el.getAttribute("aria-label"),
+            grounds: grounds.length,
+            least: Math.min(...grounds.map((c) => qa.ratio(fill, c))),
+          };
+        }),
+        marks: Math.min(
+          ...[...document.querySelectorAll('[data-testid="zm-pools"] .lu-mark')].map((mark) => {
+            const ink = paint(mark.querySelector(".lu-mark-ink"), "stroke");
+            const halo = paint(mark.querySelector(".lu-mark-halo"), "stroke");
+            return Math.min(qa.ratio(ink, halo), qa.ratio(ink, panel));
+          }),
+        ),
+      };
+    });
+    const what = stale ? "stale fill" : "fill";
+    const least = at.fills.reduce((a, b) => (b.least < a.least ? b : a));
+    low[what] = least.least;
+    check(
+      at.meters === 7 && at.fills.every((fill) => fill.grounds === 5) && at.quiet === stale,
+      `patterns: seven tones on a track and four zones, ${what} ${label}`,
+      JSON.stringify(at),
+    );
+    check(least.least >= 3, `patterns: every ${what} at 3:1 on every zone ${label}`, JSON.stringify(least));
+    low.mark = Math.min(low.mark ?? 99, at.marks);
+    check(at.marks >= 3, `patterns: marks at 3:1 on their cut-out ${label}`, at.marks.toFixed(2));
+  }
+
+  await openPattern(page, "spark-bars");
+  const bars = await page.evaluate(() => {
+    const qa = window.__qa;
+    const panel = qa.parse(getComputedStyle(document.querySelector(".lab-specimen")).backgroundColor);
+    const least = (groups) =>
+      Math.min(
+        ...groups.flatMap((group) => {
+          const bar = group.querySelector(".lu-spark-bar");
+          const opacity = Number(getComputedStyle(bar).opacity);
+          return [...bar.querySelectorAll(".lu-fill")].map((rect) =>
+            qa.ratio([...qa.parse(getComputedStyle(rect).fill).slice(0, 3), opacity], panel),
+          );
+        }),
+      );
+    const groups = [...document.querySelectorAll('[data-testid="sp-daily"] .lu-spark g')];
+    const muted = groups.filter((group) => group.hasAttribute("data-muted"));
+    return {
+      muted: muted.length,
+      lighter: Number(getComputedStyle(muted[0].querySelector(".lu-spark-bar")).opacity) < 1,
+      full: least(groups.filter((group) => !muted.includes(group))),
+      quiet: least(muted),
+    };
+  });
+  low["muted bar"] = bars.quiet;
+  check(bars.full >= 3, `patterns: bars at 3:1 ${label}`, bars.full.toFixed(2));
+  check(
+    bars.muted === 2 && bars.lighter && bars.quiet >= 3,
+    `patterns: muted bars are lighter and at 3:1 ${label}`,
+    JSON.stringify(bars),
+  );
+
+  await openPattern(page, "series-legend");
+  const root = testIdOf("sl-pools");
+  const boxes = `${root} :is(.lu-legend, .lu-legend-item, .lu-legend-item > *, .lu-spark, [data-sibling])`;
+  const before = await page.evaluate((s) => window.__qa.rects(s), boxes);
+  const items = page.locator(`${root} button.lu-legend-item`);
+  const read = () =>
+    items.evaluateAll((els) => {
+      const qa = window.__qa;
+      const panel = qa.parse(getComputedStyle(document.querySelector(".lab-specimen")).backgroundColor);
+      return {
+        shown: els.map((el) => (el.getAttribute("aria-pressed") === "true" ? 1 : 0)).join(""),
+        text: Math.min(...els.map((el) => qa.ratio(qa.parse(getComputedStyle(el).color), panel))),
+        rim: Math.min(
+          ...els.map((el) => qa.ratio(qa.parse(getComputedStyle(el.querySelector(".lu-swatch > path")).fill), panel)),
+        ),
+      };
+    });
+  let worst = 0;
+  for (const [what, index, modifiers, shown] of [
+    ["a click hides one", 0, [], "011"],
+    ["Alt shows one alone", 1, ["Alt"], "010"],
+    ["Alt again shows all", 1, ["Alt"], "111"],
+  ]) {
+    await items.nth(index).click({ modifiers });
+    worst = Math.max(worst, await maxShift(page, before, boxes));
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(SETTLED);
+    worst = Math.max(worst, await maxShift(page, before, boxes));
+    const at = await read();
+    low["legend text"] = Math.min(low["legend text"] ?? 99, at.text);
+    check(at.shown === shown, `patterns: legend, ${what} ${label}`, at.shown);
+    check(at.text >= 4.5, `patterns: legend text at 4.5:1, ${what} ${label}`, at.text.toFixed(2));
+    check(at.rim >= 3, `patterns: legend swatches at 3:1, ${what} ${label}`, at.rim.toFixed(2));
+  }
+  check(worst <= SHIFT_LIMIT, `patterns: hiding and showing a series moves nothing ${label}`, `${worst.toFixed(2)}px`);
+  patternRatios.push({ label, low });
+}
+
+/** Whether a nested <svg> takes its width attribute as a CSS property. An engine that does not cannot animate it. */
+const animatesNestedWidth = (page) =>
+  page.evaluate(() => {
+    const outer = document.body.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "svg"));
+    const inner = outer.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "svg"));
+    inner.setAttribute("width", "10");
+    const { width } = getComputedStyle(inner);
+    outer.remove();
+    return width === "10px";
+  });
+
+// Fills cut by nested viewports: they glide to a new place, touch without a seam, and stand still for reduced motion.
+async function checkMeterFills(page, label) {
+  const root = testIdOf("zm-seams");
+  /** Sets a reading and says which properties run as transitions right after, and whether the same elements do it. */
+  const change = (reading) =>
+    page.evaluate(
+      async ([s, to]) => {
+        const find = () => [...document.querySelectorAll(`${s} .lu-meter-fills .lu-seg-vp`)];
+        const fills = find();
+        window.__LEDGER_LAB__.setKnobs("zoned-meter", { reading: to });
+        for (let i = 0; i < 2; i++) await new Promise((done) => requestAnimationFrame(done));
+        const now = find();
+        return {
+          same: fills.length === 3 && now.length === 3 && fills.every((el, i) => el === now[i]),
+          running: [...new Set(fills.flatMap((el) => el.getAnimations().map((a) => a.transitionProperty)))].sort(),
+        };
+      },
+      [root, reading],
+    );
+  await openPattern(page, "zoned-meter", { reading: "calm" });
+  const wanted = (await animatesNestedWidth(page)) ? ["width", "x"] : ["x"];
+  if (wanted.length === 1) console.log("qa: this browser cannot animate the width of a nested <svg>; checking x alone");
+  const moved = await change("over");
+  check(
+    moved.same && wanted.every((name) => moved.running.includes(name)),
+    `patterns: fills glide to a new reading ${label}`,
+    JSON.stringify({ wanted, ...moved }),
+  );
+  await page.waitForTimeout(SETTLED);
+  for (const reading of ["over", "near", "calm"]) {
+    await change(reading);
+    await page.waitForTimeout(SETTLED);
+    const at = await page.evaluate((s) => {
+      const fills = [...document.querySelectorAll(`${s} .lu-meter-fills .lu-seg-vp`)];
+      const spans = fills.map((el) => window.__qa.span(el));
+      const gaps = spans.slice(1).map((span, i) => span.from - spans[i].to);
+      return { gaps, edges: fills.map((el) => el.dataset.edge).join(), last: spans.at(-1).to };
+    }, root);
+    check(
+      at.gaps.every((gap) => gap <= 0.01 && gap >= -1) && at.edges === "start,mid,end",
+      `patterns: touching fills show no seam, ${reading} ${label}`,
+      JSON.stringify(at),
+    );
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const still = await change("over");
+  check(
+    still.same && still.running.length === 0,
+    `patterns: no fill moves for reduced motion ${label}`,
+    still.running.join(),
+  );
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+
+  // Old figures change paint alone, and what can be pressed stands beside the image.
+  const boxes = '[data-specimen="zoned-meter"] :is(.lu-meter, .lu-meter-row, .lu-meter-row > *, .lu-btn)';
+  await page.waitForTimeout(SETTLED);
+  const before = await page.evaluate((s) => window.__qa.rects(s), boxes);
+  await page.evaluate(() => window.__LEDGER_LAB__.setKnobs("zoned-meter", { stale: true }));
+  await page.waitForTimeout(SETTLED);
+  const shift = await maxShift(page, before, boxes);
+  check(shift <= SHIFT_LIMIT, `patterns: a stale meter moves nothing ${label}`, `${shift}px`);
+  await page.getByRole("button", { name: "Raise the cap of n-uf Fleet" }).click();
+  check(
+    (await page.locator(testIdOf("zm-raised")).textContent()) === "1",
+    `patterns: a meter row's action works ${label}`,
+  );
+}
+
+// A bar's parts fill it, the least is 3px, and each has its tooltip.
+async function checkStackedBar(page, label) {
+  await openPattern(page, "stacked-bar");
+  const spans = (id) =>
+    page.evaluate((s) => {
+      const bar = document.querySelector(`${s} .lu-bar`);
+      const all = [...bar.querySelectorAll(".lu-seg-vp")].map((el) => window.__qa.span(el));
+      return { width: bar.getBoundingClientRect().width, spans: all };
+    }, testIdOf(id));
+  const pools = await spans("sb-pools");
+  check(
+    pools.spans.length === 3 &&
+      Math.abs(pools.spans[0].from) < 0.01 &&
+      Math.abs(pools.spans[2].to - pools.width) <= 0.5,
+    `patterns: parts fill the bar ${label}`,
+    JSON.stringify(pools),
+  );
+  const { spans: least } = await spans("sb-least");
+  check(
+    least.filter((span) => span.width > 0).length === 3 && least.every((span) => span.width === 0 || span.width >= 2.9),
+    `patterns: a tiny part is at least 3px, an empty one nothing ${label}`,
+    JSON.stringify(least),
+  );
+  const bar = page.locator(`${testIdOf("sb-pools")} .lu-bar`);
+  await bar.scrollIntoViewIfNeeded();
+  const box = await bar.boundingBox();
+  for (const [i, name] of ["n-uf Burst", "n-uf Fleet", "n-uf Edge"].entries()) {
+    const { from, width } = pools.spans[i];
+    await page.mouse.move(box.x + from + width / 2, box.y + box.height / 2, { steps: 3 });
+    await page.waitForTimeout(SETTLED);
+    const tips = await readTips(page);
+    check(
+      tips.length === 1 && tips[0].text.startsWith(name),
+      `patterns: tooltip of ${name} ${label}`,
+      JSON.stringify(tips),
+    );
+  }
+}
+
+// Bars by pointer and by key: every column answers over its whole height, the tooltip stays level, a step is announced,
+// and neither Tab nor the page's scroll is taken away.
+async function checkSparkBars(page, label) {
+  await openPattern(page, "spark-bars");
+  const chart = page.locator(`${testIdOf("sp-daily")} .lu-spark`);
+  await chart.scrollIntoViewIfNeeded();
+  const active = async () => {
+    await page.waitForTimeout(60);
+    return page.locator(testIdOf("sp-active")).getAttribute("data-index");
+  };
+  const box = await chart.boundingBox();
+  const top = () => page.evaluate((s) => document.querySelector(s)?.getBoundingClientRect().top, TIP);
+  for (const [what, x, index] of [
+    ["the first pixel", 1, "0"],
+    ["the last pixel", box.width - 1, "29"],
+  ]) {
+    await page.mouse.move(box.x + x, box.y + 4);
+    const at = await active();
+    check(at === index, `patterns: bars answer at ${what} ${label}`, String(at));
+  }
+  // Day 11 is empty, day 13 is not: the same height for the tooltip, high above either bar.
+  const levels = [];
+  for (const [day, text] of [
+    [11, "$0.00"],
+    [13, "$"],
+  ]) {
+    const x = await page.evaluate(
+      ([s, i]) => window.__qa.span(document.querySelectorAll(`${s} .lu-spark-bar`)[i]),
+      [testIdOf("sp-daily"), day],
+    );
+    await page.mouse.move(box.x + x.from + x.width / 2, box.y + 4, { steps: 3 });
+    const at = await active();
+    await page.waitForTimeout(SETTLED);
+    const tips = await readTips(page);
+    levels.push(await top());
+    check(
+      at === String(day) && tips.length === 1 && tips[0].text.includes(text),
+      `patterns: day ${day} has its tooltip ${label}`,
+      JSON.stringify({ at, tips }),
+    );
+  }
+  check(
+    Math.abs(levels[0] - levels[1]) <= SHIFT_LIMIT,
+    `patterns: the tooltip stays level ${label}`,
+    levels.join(" / "),
+  );
+  await page.mouse.move(2, 2);
+  check((await active()) === null, `patterns: bars let go when the pointer leaves ${label}`);
+
+  const scrolled = () => page.evaluate(() => document.querySelector(".lab-main").scrollTop);
+  await chart.focus();
+  const at = await scrolled();
+  for (const [key, index] of [
+    ["ArrowRight", "0"],
+    ["ArrowRight", "1"],
+    ["PageDown", "8"],
+    ["End", "29"],
+    ["PageDown", "29"],
+    ["ArrowRight", "29"],
+    ["ArrowLeft", "28"],
+    ["Home", "0"],
+    ["ArrowLeft", "0"],
+  ]) {
+    await page.keyboard.press(key);
+    const got = await active();
+    check(got === index, `patterns: ${key} goes to day ${index} ${label}`, String(got));
+  }
+  check((await scrolled()) === at, `patterns: a key held at an end does not scroll the page ${label}`);
+  const said = await announced(page);
+  check(/^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d+: \$/.test(said), `patterns: a step by key is announced ${label}`, said);
+  await page.waitForTimeout(SETTLED);
+  check((await readTips(page)).length === 1, `patterns: and has its tooltip ${label}`);
+  await page.keyboard.press("Escape");
+  check((await active()) === null, `patterns: Escape lets go ${label}`);
+  await page.waitForTimeout(SETTLED);
+  check((await readTips(page)).length === 0, `patterns: and closes the tooltip ${label}`);
+  check(await chart.evaluate((el) => el === document.activeElement), `patterns: Escape keeps the focus ${label}`);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Tab");
+  check(
+    (await active()) === null && !(await chart.evaluate((el) => el === document.activeElement)),
+    `patterns: Tab goes on from the bars ${label}`,
+  );
+  check(
+    await page
+      .locator(`${testIdOf("sp-plain")} .lu-spark`)
+      .evaluate((el) => el.getAttribute("role") === "img" && !el.hasAttribute("tabindex")),
+    `patterns: bars with nothing to say are one image ${label}`,
+  );
+
+  // The same hook under a chart the page draws itself, with the kit's tooltip on its anchorRect.
+  const own = page.locator(`${testIdOf("sp-own")} .lab-pt-own`);
+  await own.focus();
+  await page.keyboard.press("End");
+  await page.waitForTimeout(SETTLED);
+  const tip = await readTips(page);
+  check(
+    tip.length === 1 && /%$/.test(tip[0].text),
+    `patterns: an own chart scrubs by key ${label}`,
+    JSON.stringify(tip),
+  );
+  check((await announced(page)).endsWith("of the cap"), `patterns: and says its step ${label}`, await announced(page));
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(SETTLED);
+  check((await readTips(page)).length === 0, `patterns: and lets go ${label}`);
+}
+
+// Hiding a series keeps the scale of the others, Command works as Alt does, and a legend to read has no buttons.
+async function checkSeriesLegend(page, label) {
+  await openPattern(page, "series-legend");
+  const root = testIdOf("sl-pools");
+  const heights = () =>
+    page.evaluate((s) => {
+      // Of each day from the top part down: the third pool's is the first shape.
+      const shapes = [...document.querySelectorAll(`${s} .lu-spark-bar`)].map((bar) => bar.children[0]);
+      return shapes.map((rect) => Number(rect.getAttribute("height")));
+    }, root);
+  const before = await heights();
+  const items = page.locator(`${root} button.lu-legend-item`);
+  await items.nth(0).click();
+  await page.waitForTimeout(SETTLED);
+  const after = await heights();
+  const off = Math.max(...before.map((h, i) => Math.abs(h - after[i])));
+  check(
+    before.length === 30 && Math.max(...before) > 6 && off <= 0.5,
+    `patterns: hiding a series rescales no other ${label}`,
+    `${off}px`,
+  );
+  const pressed = () => items.evaluateAll((els) => els.map((el) => el.getAttribute("aria-pressed")).join());
+  await items.nth(2).click({ modifiers: ["Meta"] });
+  check((await pressed()) === "false,false,true", `patterns: Command shows one alone ${label}`, await pressed());
+  await items.nth(2).click({ modifiers: ["Meta"] });
+  check((await pressed()) === "true,true,true", `patterns: and all of them again ${label}`, await pressed());
+  check(
+    (await page.locator(`${testIdOf("sl-kinds")} button`).count()) === 0 &&
+      (await page.locator(`${testIdOf("sl-kinds")} .lu-swatch`).count()) === 5,
+    `patterns: a legend to read has five swatches and no button ${label}`,
+  );
+}
+
+// A card's fixed rows never move, and its details fade and take the focus only while there is something to scroll to.
+async function checkKpiCards(page, label) {
+  const read = () =>
+    page.evaluate(() => ({
+      details: [...document.querySelectorAll(".lu-kpi-detail")].map((el) => ({
+        over: el.scrollHeight - el.clientHeight,
+        more: el.hasAttribute("data-scroll-more"),
+        tab: el.getAttribute("tabindex"),
+        role: el.getAttribute("role"),
+        named: Boolean(el.getAttribute("aria-label") || document.getElementById(el.getAttribute("aria-labelledby"))),
+        fade: getComputedStyle(el).maskImage.includes("gradient"),
+      })),
+      // Within each card, so a line of cards above it may grow.
+      rows: [...document.querySelectorAll(".lu-kpi")].flatMap((card) => {
+        const { top } = card.getBoundingClientRect();
+        return [...card.querySelectorAll(".lu-kpi-head, .lu-kpi-value, .lu-kpi-visual")].map((el) => {
+          const r = el.getBoundingClientRect();
+          return { x: r.x, y: r.y - top, w: r.width, h: r.height };
+        });
+      }),
+      lines: [...document.querySelectorAll(".lu-kpi")].map((card) => [
+        Math.round(card.getBoundingClientRect().top),
+        card.querySelector(".lu-kpi-value").getBoundingClientRect().top,
+      ]),
+    }));
+  await openPattern(page, "kpi-grid", { height: "short" });
+  const short = await read();
+  check(
+    short.details.length === 3 &&
+      short.details.some((d) => d.over > 1.5) &&
+      short.details.every((d) => d.fade && d.more === d.over > 1.5),
+    `patterns: KPI details fade while there is more ${label}`,
+    JSON.stringify(short.details),
+  );
+  check(
+    short.details.every((d) =>
+      d.over > 1.5 ? d.tab === "0" && d.role === "group" && d.named : d.tab === null && !d.role,
+    ),
+    `patterns: KPI details take the focus only while they scroll ${label}`,
+    JSON.stringify(short.details),
+  );
+  const uneven = short.lines.filter(([card, value]) =>
+    short.lines.some((o) => o[0] === card && Math.abs(o[1] - value) > 0.5),
+  );
+  check(uneven.length === 0, `patterns: KPI values stand on one line ${label}`, JSON.stringify(short.lines));
+
+  const first = page.locator(".lu-kpi-detail[tabindex]").first();
+  await first.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await page.waitForTimeout(SETTLED);
+  const end = await first.evaluate((el) => ({
+    more: el.hasAttribute("data-scroll-more"),
+    tab: el.getAttribute("tabindex"),
+  }));
+  check(
+    !end.more && end.tab === "0",
+    `patterns: KPI details at their end lose the fade, not the focus ${label}`,
+    JSON.stringify(end),
+  );
+
+  await page.evaluate(() => window.__LEDGER_LAB__.setKnobs("kpi-grid", { height: "tall" }));
+  await page.waitForTimeout(SETTLED * 2);
+  const tall = await read();
+  check(
+    tall.details.every((d) => d.over <= 1.5 && !d.more && d.tab === null && d.role === null),
+    `patterns: KPI details with room are plain ${label}`,
+    JSON.stringify(tall.details),
+  );
+  const shift = worstDelta(short.rows, tall.rows);
+  check(shift <= SHIFT_LIMIT, `patterns: a KPI card's fixed rows stay put ${label}`, `${shift}px`);
+}
+
+async function checkPatterns(page, label) {
+  await checkPatternMarkup(page, label);
+  await checkStackedBar(page, label);
+  await checkMeterFills(page, label);
+  await checkSparkBars(page, label);
+  await checkSeriesLegend(page, label);
+  await checkKpiCards(page, label);
+}
+
 // ---------- forced colors ----------
 
 // With system colors only: what a fill or a shadow said is said by an edge, in every component stylesheet.
@@ -3786,6 +4312,12 @@ async function checkForcedColors(browser, base, errors) {
       await page.keyboard.press("Escape");
       await page.waitForTimeout(EXIT);
     }
+    // The popover page's own small bars: their fill is gone, so they have an edge.
+    await openOverlays(page, "popover");
+    await page.locator(".lab-ov-bars").scrollIntoViewIfNeeded();
+    await isWidth("the popover page's bars have an edge", ".lab-ov-bar > span", "border-top-width", 1);
+    await isColor("in the text color", ".lab-ov-bar > span", "border-top-color", ["CanvasText"]);
+    await shoot("popover-bars");
     await openTooltips(page);
     await pointAt(page, testIdOf("tip-breakdown"));
     await page.waitForTimeout(600);
@@ -3823,6 +4355,55 @@ async function checkForcedColors(browser, base, errors) {
     await isColor("a resize grip shows at rest", `${TABLE} .lu-grip`, "background-color", ["ButtonBorder"], "::after");
     await isColor("the sorted column's glyph stands out", `${TABLE} .lu-sg[data-dir]`, "color", ["Highlight"]);
     await shoot("table");
+
+    // patterns.css: the fills are the data and keep their colors; what frames them takes system ones.
+    const hatched = (id) =>
+      page.evaluate((s) => {
+        const { fill } = getComputedStyle(document.querySelector(`${s} [fill^="url("]`));
+        return fill.startsWith("url(");
+      }, testIdOf(id));
+    await openPattern(page, "stacked-bar");
+    await isColor("a bar has an edge", `${testIdOf("sb-pools")} .lu-bar`, "outline-color", ["CanvasText"]);
+    check(await hatched("sb-fills"), `${label}: a hatch stays a hatch`);
+    await shoot("stacked-bar");
+    await openPattern(page, "zoned-meter");
+    await isColor("a meter has an edge", `${testIdOf("zm-pools")} .lu-meter`, "outline-color", ["CanvasText"]);
+    await isColor("its zones are the ground", `${testIdOf("zm-pools")} .lu-zone`, "fill", ["Canvas"]);
+    await isColor("its marks are drawn", `${testIdOf("zm-pools")} .lu-mark-ink`, "stroke", ["CanvasText"]);
+    await isColor("on a cut-out of the ground", `${testIdOf("zm-pools")} .lu-mark-halo`, "stroke", ["Canvas"]);
+    const fills = await page.evaluate((s) => {
+      const qa = window.__qa;
+      const ground = qa.parse(getComputedStyle(document.querySelector(`${s} .lu-zone`)).fill);
+      const shapes = [...document.querySelectorAll(`${s} .lu-meter-fills .lu-fill`)];
+      const paints = shapes.map((el) => getComputedStyle(el).fill);
+      return { colors: new Set(paints).size, least: Math.min(...paints.map((c) => qa.ratio(qa.parse(c), ground))) };
+    }, testIdOf("zm-tones"));
+    check(
+      fills.colors === 7 && fills.least >= 3,
+      `${label}: seven tones keep their colors at 3:1`,
+      JSON.stringify(fills),
+    );
+    await shoot("zoned-meter");
+    await openPattern(page, "series-legend");
+    const key = `${testIdOf("sl-pools")} button.lu-legend-item`;
+    await isWidth("a legend's button has an edge", key, "border-top-width", 1);
+    await isColor("in the button color", key, "border-top-color", ["ButtonBorder"]);
+    await page.locator(key).first().click();
+    await page.mouse.move(2, 2);
+    await page.waitForTimeout(SETTLED);
+    await isColor("a hidden series is gray", key, "color", ["GrayText"]);
+    check(await hatched("sl-kinds"), `${label}: a hatched swatch stays hatched`);
+    await shoot("series-legend");
+    await openPattern(page, "kpi-grid");
+    const mask = await read(".lu-kpi-detail[data-scroll-more]", "mask-image");
+    check(mask?.value === "none", `${label}: KPI details are cut, not faded`, JSON.stringify(mask));
+    await shoot("kpi-grid");
+    await openPattern(page, "spark-bars");
+    await pointAt(page, `${testIdOf("sp-daily")} .lu-spark`);
+    await page.waitForTimeout(SETTLED);
+    await isColor("the day pointed at is marked", ".lu-spark-cursor[data-active]", "fill", ["Highlight"]);
+    await isColor("a divider is drawn", ".lu-spark-divider", "stroke", ["CanvasText"]);
+    await shoot("spark-bars");
     await page.close();
   }
   return shots;
@@ -3869,6 +4450,7 @@ const DARK_SHOTS = [
   "drawer-page",
   "copy-button",
   "column-widths",
+  ...PATTERN_PAGES,
   "search-open",
   "env-badge",
   "tiling-chrome",
@@ -3881,7 +4463,32 @@ const DARK_SHOTS = [
   "skill",
 ];
 
-/** Tooltips, the look menu trigger, segmented option names, overlays and column widths at every viewport; then copying. */
+/** The look × theme × profile states checked in full or smoke mode. */
+function buildStates() {
+  const states = [];
+  for (const profile of PROFILES)
+    for (const look of LOOKS)
+      for (const theme of THEMES)
+        if (MODE === "full" || (look === "s2-paper" && theme === "light") || (look === "s2-air" && theme === "dark"))
+          states.push({ look, theme, profile });
+  return states;
+}
+
+/** Pattern contrast and legend-stability checks across every look × theme × profile state (used when sharding shots). */
+async function checkPatternMatrix(browser, base, errors) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  watch(page, errors);
+  await page.addInitScript(PAGE_HELPERS);
+  await page.goto(`${base}/library/patterns/zoned-meter`);
+  for (const state of buildStates()) {
+    await setState(page, state);
+    await page.waitForTimeout(60);
+    await checkPatternStates(page, `${state.look}/${state.theme}/${state.profile}`);
+  }
+  await page.close();
+}
+
+/** Tooltips, the look menu trigger, segmented option names, overlays, column widths and patterns at every viewport; then copying. */
 async function checkWidgets(browser, base, errors) {
   for (const [i, vp] of VIEWPORTS.entries()) {
     const at = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
@@ -3901,6 +4508,7 @@ async function checkWidgets(browser, base, errors) {
     await checkModals(at, label);
     await checkDrawers(at, label);
     await checkColumnWidths(at, label);
+    await checkPatterns(at, label);
     await at.close();
   }
   await checkClipboard(browser, base, errors);
@@ -3985,6 +4593,11 @@ async function screenshots(browser, base, errors) {
     { name: "drawer-page", path: "/library/controls/drawer", open: testIdOf("drawer-page") },
     { name: "copy-button", path: "/library/controls/copy-button", open: '[data-specimen="copy-button"] .lu-copy' },
     { name: "column-widths", path: "/library/blocks/column-widths" },
+    ...PATTERN_PAGES.map((part) => ({
+      name: part,
+      path: `/library/patterns/${part}`,
+      hover: part === "spark-bars" ? `${testIdOf("sp-daily")} .lu-spark` : undefined,
+    })),
     { name: "search-open", path: "/library/controls/select", open: ".lab-top .lab-search-btn", type: "se" },
     { name: "toolbar", path: "/library/explorations/toolbar-stability" },
     { name: "charts", path: "/library/explorations/charts" },
@@ -4107,12 +4720,7 @@ try {
     }));
     check(lab.layers.map((l) => l.id).join() === "foundations,controls,chrome,blocks,patterns", "catalogue layers");
 
-    const states = [];
-    for (const profile of PROFILES)
-      for (const look of LOOKS)
-        for (const theme of THEMES)
-          if (MODE === "full" || (look === "s2-paper" && theme === "light") || (look === "s2-air" && theme === "dark"))
-            states.push({ look, theme, profile });
+    const states = buildStates();
     for (const state of states) {
       await go(page, "/library/foundations/tokens-matrix");
       await setState(page, state);
@@ -4124,6 +4732,7 @@ try {
       await checkTooltipCards(page, `${state.look}/${state.theme}/${state.profile}`);
       await checkLookTrigger(page, `${state.look}/${state.theme}/${state.profile}`);
       await checkOverlayStates(page, `${state.look}/${state.theme}/${state.profile}`);
+      if (runPart("shots")) await checkPatternStates(page, `${state.look}/${state.theme}/${state.profile}`);
     }
     const stabilityStates =
       MODE === "full"
@@ -4205,7 +4814,10 @@ try {
   }
   // The widgets and shots shards on their own; in the full suite the same checks run within core, above.
   if (MODE !== "shots" && PART === "widgets") await checkWidgets(browser, base, errors);
-  if (MODE !== "shots" && PART === "shots") await checkTooltipHosts(browser, base, errors);
+  if (MODE !== "shots" && PART === "shots") {
+    await checkTooltipHosts(browser, base, errors);
+    await checkPatternMatrix(browser, base, errors);
+  }
   if (MODE === "shots" || runPart("shots")) {
     shots = [...(await checkForcedColors(browser, base, errors)), ...(await screenshots(browser, base, errors))];
   }
@@ -4223,6 +4835,15 @@ try {
     console.log(
       `  tooltip, lowest of ${tipRatios.length} states: edge ${lowest("panel")} on --panel, ${lowest("paper")} on --paper; ` +
         `text ${["ink", "mute", "accent", "warn", "danger"].map((key) => `${key} ${lowest(key)}`).join(", ")}`,
+    );
+  }
+  if (patternRatios.length > 0) {
+    const lowest = (key) => {
+      const at = patternRatios.reduce((a, b) => (b.low[key] < a.low[key] ? b : a));
+      return `${key} ${at.low[key].toFixed(2)} (${at.label})`;
+    };
+    console.log(
+      `  patterns, lowest of ${patternRatios.length} states: ${Object.keys(patternRatios[0].low).map(lowest).join(", ")}`,
     );
   }
   if (MODE === "shots" || runPart("shots")) console.log(`qa: ${shots.length} screenshots in ${OUT}`);
