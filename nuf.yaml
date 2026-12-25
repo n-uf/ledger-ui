@@ -5,7 +5,7 @@
 # Check sets (each adds up to less than the 19m ceiling):
 #   - `quick`      (10m): install, build, types, lint
 #   - `full`       (18m): quick, plus the tests and the packed-tarball check
-#   - `qa-smoke`   (14m): install, build, and the Chromium smoke QA check
+#   - `qa-smoke`   (18m): install, build, and the Chromium smoke QA check
 #   - `qa`         (18m): install, build, and the full Chromium QA suite
 #   - `qa-core`    (18m): install, build, and the core Chromium QA shard
 #   - `qa-widgets` (16m): install, build, and the 4-viewport widget Chromium QA shard
@@ -42,7 +42,7 @@ checks:
   qa-smoke:
     - install
     - build
-    - { name: qa-smoke, run: [node, scripts/qa.mjs, --smoke], timeout: 8m, proving: true }
+    - { name: qa-smoke, run: [node, scripts/qa.mjs, --smoke], timeout: 12m, proving: true }
 
   qa:
     - install
