@@ -1,6 +1,6 @@
 ---
 name: ledger-ui
-description: Use @n-uf/ledger-ui, the shared look, theme and control kit for dense ledger and console apps in React. Trigger when an app installs, imports, themes or upgrades @n-uf/ledger-ui (subpaths ./dates, ./foundations, ./controls, ./chrome, ./chrome/tiling, ./blocks, ./tokens.css, ./surfaces.css, ./controls.css, ./styles.css, ./chrome.css, ./tiling.css, ./blocks.css), when it needs the look store (createLookStore, LookProvider, useLook, applyInitialLook, getLookBootScript), the five Looks, Light and Dim, the compact or expressive profile, [data-ledger-scope] previews, popups, tooltips (Tooltip, TooltipBreakdown, useTooltip) or a title= attribute to replace, a Popover, Modal, dialog or Drawer, an Escape handler or focus trap to retire, a CopyButton or "Copied" label, usePhone, announce or linkClick, Select, Segmented, Checkbox, DateInput, MonthInput, LookMenu or EnvBadge, @n-uf/hypr-tiling panes in the kit's look (createTilingTheme, PaneButtons, tilingConfigFor), or a data table that fits, sorts or resizes its columns (useTableFit, useTableControls, createTableStore, useHeadWidths, useGridColMetrics); when designing or extending the kit (tokens, .lu-* classes, layers, invariant control geometry, nuf-ui or Spendboard parity); or when developing, testing, verifying and releasing a new kit element (qa.mjs, the /library showcase, CalVer releases).
+description: Use @n-uf/ledger-ui, the shared look, theme and control kit for dense ledger and console apps in React. Trigger when an app installs, imports, themes or upgrades @n-uf/ledger-ui (subpaths ./dates, ./foundations, ./controls, ./chrome, ./chrome/tiling, ./blocks, ./patterns, ./patterns/math, ./tokens.css, ./surfaces.css, ./controls.css, ./styles.css, ./chrome.css, ./tiling.css, ./blocks.css, ./patterns.css), when it needs the look store (createLookStore, LookProvider, useLook, applyInitialLook, getLookBootScript), the five Looks, Light and Dim, the compact or expressive profile, [data-ledger-scope] previews, popups, tooltips (Tooltip, TooltipBreakdown, useTooltip) or a title= attribute to replace, a Popover, Modal, dialog or Drawer, an Escape handler or focus trap to retire, a CopyButton or "Copied" label, usePhone, announce or linkClick, Select, Segmented, Checkbox, DateInput, MonthInput, LookMenu or EnvBadge, @n-uf/hypr-tiling panes in the kit's look (createTilingTheme, PaneButtons, tilingConfigFor), or a data table that fits, sorts or resizes its columns (useTableFit, useTableControls, createTableStore, useHeadWidths, useGridColMetrics), or a small chart: a share bar, cap meter, sparkbars, chart legend, KPI card or chart scrubbing (StackedBar, ZonedMeter, SparkBars, SeriesLegend, KpiCard, useChartScrub, monotonePath, niceScale); when designing or extending the kit (tokens, .lu-* classes, layers, invariant control geometry, nuf-ui or Spendboard parity); or when developing, testing, verifying and releasing a new kit element (qa.mjs, the /library showcase, CalVer releases).
 ---
 
 # @n-uf/ledger-ui
@@ -31,10 +31,13 @@ pnpm add @n-uf/ledger-ui @n-uf/placement react react-dom   # pin the exact versi
 | `@n-uf/ledger-ui/chrome` | `EnvBadge` (`tone`: `proto`, `preview`, `live`; any span attribute or handler) | React 19 |
 | `@n-uf/ledger-ui/chrome/tiling` | `createTilingTheme`, `createTilingStripTheme`, `tilingVars`, `tilingInteraction`, `tilingConfigFor`, `PaneButtons`, `PaneGrip` | React 19, `@n-uf/hypr-tiling` (optional peer) |
 | `@n-uf/ledger-ui/blocks` | Data tables: `useTableFit`, `createTableStore`, `useTableControls`, `ResizeGrip`, `SortGlyph`, `ResetColumnsButton`, `useHeadWidths`, `useGridColMetrics`, `measureGridColLeast` | React 19 |
+| `@n-uf/ledger-ui/patterns` | Small charts: `StackedBar`, `ZonedMeter`, `MeterGroup`, `MeterRow`, `SparkBars`, `SeriesLegend`, `SeriesSwatch`, `KpiGrid`, `KpiCard`, `useChartScrub`, `useElementWidth`, and all of `./patterns/math` | React 19, `@n-uf/placement` |
+| `@n-uf/ledger-ui/patterns/math` | Chart geometry on plain numbers: `niceScale`, `linearScale`, `monotonePath`, `barPath`, `stackedColumnHeights`, `resolveMeterSegments`, `thresholdLines`, `spreadLabels`, `columnBandLayout`, `scrubIndex` and more | nothing: no React, no DOM |
 | `@n-uf/ledger-ui/{tokens,surfaces,controls,styles}.css` | Flat stylesheets; `styles.css` is all three | nothing |
-| `@n-uf/ledger-ui/{chrome,tiling,blocks}.css` | Opt-in: import each beside its subpath; `styles.css` never includes them | `tokens.css` |
+| `@n-uf/ledger-ui/{chrome,tiling,blocks,patterns}.css` | Opt-in: import each beside its subpath; `styles.css` never includes them | `tokens.css` (`patterns.css` also `controls.css`, for its tooltips) |
 
-Layers import one way: `dates ← foundations ← controls ← chrome ← blocks`, so an app that uses an earlier layer never pulls in a later one.
+Layers import one way: `dates ← foundations ← controls ← chrome ← blocks`, and `patterns` takes from `foundations` and
+`controls` only, so an app that uses an earlier layer never pulls in a later one.
 The package ships no brand, vendor or logo marks: an app draws its own (the showcase keeps its sample pool marks in
 `apps/web`), and the kit and its showcase name only n-uf things and generic ones, which a boundaries test holds.
 
@@ -173,6 +176,27 @@ the app's own settings, which join the dialog's Tab cycle.
   `* { transition-duration: 0.01ms !important }`, and keep what is yours: `transitionend` on cell descendants, inline
   transition longhands and the horizontal `scrollLeft`.
 
+**Small charts.** `./patterns` with `./patterns.css`: no chart library, no inline `style` in the markup, so a server's HTML
+passes `default-src 'self'`.
+
+- `StackedBar` is parts of a whole, `ZonedMeter` a gauge from 0 to 1 against a cap. What passes the cap goes in
+  `overflow`, and needs `capShare` below 1 for the room. Buttons go in `MeterRow`'s `action`, never inside the meter.
+- Every part, zone, mark and bucket has an `id` with no figure in it: a stable id is what lets a change animate.
+- Colors: a `tone` follows the look and reads at 3:1 on every zone; `color` takes any CSS color and is the app's to check.
+  An app's own palette stays in the app, passed as `color`.
+- `SparkBars` keeps `tickBandPx` free for ticks, so a tick that comes moves no bar. `max` fixes the scale. With
+  `renderTooltip` or `onActiveIndexChange` it is a Tab stop, so give it an `aria-label` and each bucket an `ariaValueText`.
+- `SeriesLegend` is controlled: `hidden` and `onHiddenChange`. Set a hidden series' values to 0 and keep the scale from
+  all of them (`seriesPeak`); don't take the series out, or its shapes cannot shrink.
+- `KpiCard`'s details scroll when the card is shorter than they are, so bound the grid's height or `.lu-kpi-detail`'s.
+  Lines of cards have no gap of their own: give the cards a `margin-bottom` where they wrap.
+- A chart of your own: `useElementWidth(ref)` for its width, `./patterns/math` for its shapes, `useChartScrub` for pointer
+  and keys, and `<Tooltip open anchorRef anchorRect interactive={false}>`. On a `role="slider"` leave `getAnnouncement` out:
+  its `aria-valuetext` is read already.
+- Set `--lu-chart-bg` where a chart stands on anything but `--panel`: marks and gaps are cut out of that color.
+- The shapes are SVG attributes, the weakest rule there is: a host's `svg { width: … }` or `rect { fill: … }` overrides them.
+- `./patterns/math` takes and gives numbers for drawing. Decimal strings, currencies and tick texts stay in the app.
+
 **Tiling panes.** `./chrome/tiling` and `./tiling.css` draw `@n-uf/hypr-tiling` panes; the app keeps its own
 `TilingRenderer`, layouts and `renderTile`.
 
@@ -198,8 +222,8 @@ the changelog before upgrading, and in a range on another calendar-versioned pac
 
 ## 2. Design & extend
 
-**Where code lives.** The kit has five layers, in order: **Foundations → Controls → Chrome → Blocks → Patterns**
-(Patterns is a later phase). Lower tiers own the concepts and the kit keeps only wiring:
+**Where code lives.** The kit has five layers, in order: **Foundations → Controls → Chrome → Blocks → Patterns**.
+Patterns build on foundations and controls alone, never on chrome or blocks. Lower tiers own the concepts and the kit keeps only wiring:
 `@n-uf/motion` (how things move), `@n-uf/placement` (where things fit), `@n-uf/hypr-tiling` (tiling panes). Only
 `src/chrome/tiling` may name `@n-uf/hypr-tiling`, and nothing else in the package imports that folder, so an app without
 panes never needs the package. Search the lower tiers before writing placement, motion or tiling code here.
@@ -234,6 +258,12 @@ it, and foundations, chrome and blocks never import from `controls`.
 
 **Forced colors.** Each component sheet ends with a `@media (forced-colors: active)` block. Whatever a fill, a shadow or a
 color says must also be said there by an edge in a system color, at the widths the element already has. No `!important`.
+In `patterns.css` the fills are the data: they keep their colors (`forced-color-adjust: none`), and what frames them does not.
+
+**Patterns.** `src/patterns/math.ts` has no import and no DOM name, and every function takes any number and gives a finite
+one. Components write geometry as SVG attributes and tones as `data-tone`, never a `style`. A bar's fills are cut by nested
+`<svg class="lu-seg-vp">` elements, never a `<clipPath>`, so `x` and `width` can transition. A new tone or zone color keeps
+every fill at 3:1 on every zone and a muted bar at 3:1 on `--panel`, in every Look × Theme.
 
 **Tooltips.** `tooltip-model.ts` holds the timing and nesting rules as a pure reducer: change a rule there, with its
 property test, never in the component. Tooltips are not in the overlay stack, but its one Escape listener asks them
@@ -289,13 +319,13 @@ Contrast: 4.5:1 for text, 3:1 for interactive edges, in every Look × Theme × P
 3. **Package tests**: unit and property tests, `packages/ledger-ui/test/boundaries.test.ts` (layer direction, no `.css`
    imports from TS, `@n-uf/source` first in `exports`, hypr-tiling only in `src/chrome/tiling`) and
    `scripts/pack-smoke.mjs` (packs the tarball, installs it in two empty projects, without and with hypr-tiling, and
-   imports every subpath).
+   imports every subpath; then runs `./patterns/math` in plain Node with no React installed).
 4. **Showcase**: a `/library` catalogue entry (`apps/web/src/catalogue.ts`, sentence-case title, one live specimen in
    `apps/web/src/specimens/`) with knobs on `window.__LEDGER_LAB__` (`setState`, `setKnobs`, `applyPreset`, `navigate`).
 5. **Verify headless**: `node scripts/qa.mjs` builds the showcase into `apps/web/dist-qa`, serves it on port 5446 and
    checks contrast and scope fidelity in all 20 Look × Theme × Profile states, control stability (≤ 0.5px), the popup
    tree, tooltips with a real pointer and a real touch, popovers, modals, drawers and the clipboard with real keys, what
-   measuring a table leaves behind, forced colors, the zero-scroll shell and zero console errors, with screenshots at
+   measuring a table leaves behind, the patterns (contrast, seams, scrubbing, legends), forced colors, the zero-scroll shell and zero console errors, with screenshots at
    1440×900, 1024×768, 1280×560 and 390×844 in `/tmp/ledger-ui-qa/`. `QA_PORT` and `OUT_DIR` move both, for a run beside
    another checkout's. Look at the screenshots; passing checks do not establish visual quality.
 6. **Consumer render-diff gate** (mandatory before publishing anything a consuming app renders):

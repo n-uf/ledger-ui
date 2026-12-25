@@ -4,13 +4,13 @@ The monorepo of [`@n-uf/ledger-ui`](packages/ledger-ui): shared foundations for 
 
 | Folder | What it is |
 |---|---|
-| `packages/ledger-ui` | The published library. Subpaths only: `./dates`, `./foundations`, `./controls`, `./chrome`, `./chrome/tiling`, `./blocks` and seven stylesheets. |
+| `packages/ledger-ui` | The published library. Subpaths only: `./dates`, `./foundations`, `./controls`, `./chrome`, `./chrome/tiling`, `./blocks`, `./patterns`, `./patterns/math` and eight stylesheets. |
 | `packages/typescript-config` | Internal TypeScript presets. |
 | `apps/web` | The showcase: the live `/library` (`pnpm --filter web dev`). |
 | `scripts` | Versioning, packaging, consumer and showcase checks, and live linking. |
 
 `node scripts/qa.mjs` checks the showcase in a headless browser on port 5446: contrast in all 20 look × theme × profile
-states, control stability, the popup tree and the zero-scroll shell, with screenshots in `/tmp/ledger-ui-qa/`. It needs
+states, control stability, the popup tree, the patterns, forced colors and the zero-scroll shell, with screenshots in `/tmp/ledger-ui-qa/`. It needs
 `playwright-core` (installed here, or `PLAYWRIGHT_CORE_PATH`) and a Chromium (`CHROMIUM_PATH`, or the Playwright cache).
 
 `node scripts/render-diff.mjs <before-dir> <after-dir> --out <dir>` compares two such folders: every pixel, and the boxes,
@@ -35,7 +35,8 @@ pnpm check
 ```
 
 `pnpm check` builds, type-checks, lints, tests and packs. `pnpm pack-smoke` alone installs the packed tarball in two empty
-projects outside this repository, one without `@n-uf/hypr-tiling` and one with it, and imports it there.
+projects outside this repository, one without `@n-uf/hypr-tiling` and one with it, and imports it there; a third has the
+package alone, and runs `./patterns/math` in plain Node.
 
 ## Use the live source in an app
 

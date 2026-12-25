@@ -5,15 +5,18 @@ pnpm monorepo: the library `@n-uf/ledger-ui` (`packages/ledger-ui`) and its show
 `packages/ledger-ui/test/boundaries.test.ts` and `scripts/pack-smoke.mjs` hold these.
 
 - No root `"."` export. Every layer is its own subpath (`./dates`, `./foundations`, `./controls`, `./chrome`,
-  `./blocks`), so a later layer's dependencies never reach an app that uses an earlier one. Layers import one way:
-  `dates ← foundations ← controls ← chrome ← blocks`. What several layers share is in `src/internal/`, which no entry
-  exports. `./foundations`, `./chrome` and `./blocks` need React alone, so none of them imports from `controls`, which
-  brings `react-dom` and `@n-uf/placement`.
+  `./blocks`, `./patterns`), so a later layer's dependencies never reach an app that uses an earlier one. Layers import
+  one way: `dates ← foundations ← controls ← chrome ← blocks`, and `foundations, controls ← patterns`. What several layers
+  share is in `src/internal/`, which no entry exports. `./foundations`, `./chrome` and `./blocks` need React alone, so none
+  of them imports from `controls`, which brings `react-dom` and `@n-uf/placement`.
+- `./patterns` takes the tooltip from `controls`, the announcer from `foundations` and `internal/dom.ts`: nothing from
+  `chrome` or `blocks`, no tiling, no motion package, and no inline `style` or `<style>`. Geometry goes in SVG attributes.
+- `./patterns/math` has no import at all and compiles without the DOM library (`tsconfig.patterns-math.json`).
 - `./chrome/tiling` is a leaf: the only code that names `@n-uf/hypr-tiling` (an optional peer, `>=26.12.13`), and nothing
   else in the package imports it, `./chrome` and `./blocks` included. No other built file, `.d.ts` included, may name it.
 - Stylesheets are flat subpaths (`./tokens.css`, `./surfaces.css`, `./controls.css`, `./styles.css`, and the opt-in
-  `./chrome.css`, `./tiling.css` and `./blocks.css`, which `styles.css` never includes). Each opens with the `@layer ledger.*` order line
-  and keeps every rule inside a `ledger.*` layer; classes are `.lu-*` only, with no `.s2-*` and no `--spent-col`.
+  `./chrome.css`, `./tiling.css`, `./blocks.css` and `./patterns.css`, which `styles.css` never includes). All eight open
+  with the same `@layer` line, the seven `ledger.*` layers in order, and keep every rule inside one of them; classes are `.lu-*` only, with no `.s2-*` and no `--spent-col`.
 - `"@n-uf/source"` comes first in each entry of the root `exports` (live linking reads it) and is absent from
   `publishConfig.exports`, which replaces `exports` in the tarball.
 - No `.ts` or `.tsx` file imports `.css`. Apps import stylesheets themselves, so cascade order never depends on a bundler.

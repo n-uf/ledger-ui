@@ -19,8 +19,10 @@ The package is ESM only and has no root entry. Import the part you need:
 | `@n-uf/ledger-ui/chrome` | EnvBadge | React 19 |
 | `@n-uf/ledger-ui/chrome/tiling` | The look, buttons and layout numbers of tiling panes | React 19, `@n-uf/hypr-tiling` |
 | `@n-uf/ledger-ui/blocks` | Data tables: column fitting, sort and width store, resize grip | React 19 |
+| `@n-uf/ledger-ui/patterns` | Small charts: StackedBar, ZonedMeter, SparkBars, SeriesLegend, KpiCard, and chart scrubbing | React 19, `@n-uf/placement` |
+| `@n-uf/ledger-ui/patterns/math` | Their geometry: scales, paths, stacks, meters, hit bands, keys | nothing |
 | `@n-uf/ledger-ui/styles.css` | Tokens, surfaces and controls (or `tokens.css`, `surfaces.css`, `controls.css` alone) | nothing |
-| `@n-uf/ledger-ui/chrome.css`, `tiling.css`, `blocks.css` | The styles of those three, not in `styles.css` | `tokens.css` |
+| `@n-uf/ledger-ui/chrome.css`, `tiling.css`, `blocks.css`, `patterns.css` | The styles of those four, not in `styles.css`. `patterns.css` also needs `controls.css` for its tooltips | `tokens.css` |
 
 JavaScript never imports CSS: import the stylesheets yourself, once, at the app's entry. Every rule sits in a
 `ledger.*` cascade layer, so your own unlayered CSS always wins. Set `data-look`, `data-theme` and `data-look-profile`
@@ -261,10 +263,75 @@ function Costs({ rows }) {
   `useGridColMetrics(tableRef, headRef, cols, rowSelector, contentDeps)` gives the least each column needs as well.
   Neither scrolls the page nor leaves a style behind.
 
+## Small charts
+
+Bars, meters, sparkbars, legends and KPI cards, in SVG on the kit's tokens. Import `@n-uf/ledger-ui/patterns.css` too.
+
+```tsx
+import { KpiCard, KpiGrid, MeterGroup, MeterRow, SeriesLegend, SparkBars, StackedBar, ZonedMeter } from "@n-uf/ledger-ui/patterns";
+
+<KpiGrid>
+  <KpiCard label="Spend" meta="Dec" value="$1,204" visual={<SparkBars aria-label="Daily spend" buckets={days} />}>
+    {/* scrolls by itself, and fades while there is more */}
+  </KpiCard>
+</KpiGrid>;
+
+<MeterGroup>
+  <MeterRow
+    label="Fleet"
+    meter={
+      <ZonedMeter
+        aria-label="Fleet: 104% of its cap"
+        capShare={0.8} // the track; the rest of the width is for the overflow
+        segments={[{ id: "spent", x1: 1, tone: "danger" }]}
+        overflow={{ share: 0.04 }}
+        zones={[{ id: "calm", widthShare: 0.8 }, { id: "near", widthShare: 0.2, tone: "warn" }]}
+        marks={[{ id: "today", at: 0.68, kind: "elapsed" }]}
+      />
+    }
+    figure="104%"
+    action={<button type="button">Raise</button>}
+  />
+</MeterGroup>;
+
+<StackedBar aria-label="Basis" segments={[{ id: "posted", value: 212 }, { id: "estimate", value: 64, pattern: "hatch" }]} />;
+
+<SeriesLegend items={pools} hidden={hidden} onHiddenChange={setHidden} />;
+```
+
+- Amounts are plain numbers, for drawing only. Keep money as you have it, and format figures yourself.
+- Give each part an `id` that stays while its value changes: it then glides to its new width.
+- A part takes a `tone` (`accent`, `ok`, `warn`, `danger`, `neutral`, `ink`, `muted`), which follows the look, or any CSS
+  `color`. `pattern: "hatch"` and `"stripe"` also read without color.
+- Every meter, bar and chart is one image to a screen reader, so name it with its figures. What can be pressed goes in a
+  `MeterRow`'s `action`, beside the image.
+- `SparkBars` with `renderTooltip` or `onActiveIndexChange` is a Tab stop: arrow, Page, Home and End keys go through it,
+  Escape lets go, and each step says its bucket's `ariaValueText`. A bucket with nothing in it answers too.
+- A `SeriesLegend` hides a series on a click and shows it alone with Alt or Command. Keep the scale from every series
+  (`seriesPeak`), hidden ones too, and nothing else moves. Without `onHiddenChange` it is only text.
+- `useChartScrub` does the pointer and the keys for a chart of your own: spread its `surfaceProps`, and pass its
+  `anchorRect` to a `<Tooltip interactive={false}>`. `useElementWidth(ref)` gives the width to lay it out in.
+- No `style` attribute and no `<style>` element, so a server's HTML shows as it is under `default-src 'self'`.
+- `--lu-chart-bg` is the ground that marks are cut out of (default `--panel`): set it where a chart sits on another color.
+  `--lu-kpi-min` is the least width of a KPI card, and `--lu-meter-gap` the gap before a meter's overflow.
+
+`@n-uf/ledger-ui/patterns/math` has the same geometry without React or a browser, for a server, a worker or a test:
+
+```ts
+import { monotonePath, niceScale, scrubIndex } from "@n-uf/ledger-ui/patterns/math";
+
+niceScale(87, 5); // { max: 100, step: 20, ticks: [0, 20, 40, 60, 80, 100] }
+monotonePath([[0, 0], [30, 30]]); // "M0.0,0.0C10.0,10.0 20.0,20.0 30.0,30.0"
+scrubIndex("PageDown", 28, 30); // { action: "move", index: 29 }
+```
+
+Its functions accept any number: not-a-number and infinite amounts count as nothing, and no path holds `NaN`.
+
 ## High contrast
 
 With `forced-colors: active` the stylesheets draw in system colors what a fill or a shadow says otherwise: chosen
-options, checked boxes, invalid fields, panel and dialog edges, resize grips. Your own fills need the same.
+options, checked boxes, invalid fields, panel and dialog edges, resize grips. The patterns keep the colors of their fills,
+which are the data, and frame them in system colors. Your own fills need the same.
 
 These rules are in `@layer ledger.*`, so any unlayered rule of yours wins over them. One that takes a border away for a
 look (`[data-look="s2-air"] .lu-panel { border: 0 }`) also takes the edge away here. Put it inside
