@@ -550,18 +550,23 @@ describe("LookMenu", () => {
     expect($(".lu-look-btn")?.getAttribute("aria-label")).toBe("Look: Air, Dim");
   });
 
-  it("two Escapes in one task close the child, then the menu, and focus lands on the menu button", () => {
+  it("a second Escape while the child is closing is used up by it; the next one closes the menu", () => {
     const store = createLookStore({ syncDocument: false, storage: null });
     render(<LookMenu store={store} />);
     const button = $(".lu-look-btn")!;
     click(button);
-    click($('[role="dialog"] [role="combobox"]'));
+    const select = $('[role="dialog"] [role="combobox"]')!;
+    act(() => select.focus());
+    click(select);
     expect($('[role="listbox"]')).not.toBeNull();
     act(() => {
       for (let i = 0; i < 2; i++)
-        document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+        select.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     });
     expect($('[role="listbox"]')).toBeNull();
+    expect($('[role="dialog"]')).not.toBeNull();
+    expect(document.activeElement).toBe(select);
+    key(select, "Escape");
     expect($('[role="dialog"]')).toBeNull();
     expect(document.activeElement).toBe(button);
   });
@@ -579,10 +584,11 @@ describe("LookMenu", () => {
     key(radio, "Escape");
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
     expect($('[role="dialog"]')).toBe(dialog);
-    expect(document.activeElement).toBe(radio);
     expect(hasOpenPopupFor(button)).toBe(true);
     expect(isInsidePopupFor(button, radio)).toBe(true);
+    // The focus went back with the key press; a task later the menu is known to have stayed, and has it again.
     await settle();
+    expect(document.activeElement).toBe(radio);
 
     // Still the tree's leaf: Escape and an outside press reach it again.
     key(radio, "Escape");

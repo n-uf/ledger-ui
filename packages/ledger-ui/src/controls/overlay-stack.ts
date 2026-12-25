@@ -281,20 +281,23 @@ export function createOverlayCoordinator(
     id: string,
     reason: OverlayCloseReason,
     ask?: () => void,
-  ): { from: HTMLElement; to: HTMLElement } | null => {
+  ): { from: HTMLElement | null; to: HTMLElement } | null => {
     const record = records.get(id);
     const node = stack.get(id);
     if (!record || !node) return null;
     const from = activeElement();
     const subtree = new Set(stack.nodes().flatMap((n) => (stack.isInSubtree(id, n.id) ? [n.id] : [])));
+    // Nothing has the focus: a button went away with it, or Safari gave a pressed one none. After a key, or with the page
+    // out of reach until now, it has to go somewhere. A popup its owner closes takes none then: the page may be idle.
+    const lost = from === null && (reason === "escape" || node.modal);
     // A press outside takes focus where it lands, so only the keyboard and the owner send it back.
-    const holdsFocus = reason !== "outside" && containsTarget(id, from);
+    const holdsFocus = reason !== "outside" && (lost || containsTarget(id, from));
     const { registration, previousFocus } = record;
     stack.patch(id, { state: "closing" });
     changed();
     ask?.();
 
-    if (!from || !holdsFocus || registration.restoreFocus === false) return null;
+    if (!holdsFocus || registration.restoreFocus === false) return null;
     // The owner may have moved focus or opened something else in answer: that choice stands.
     const now = activeElement();
     if (now !== null && now !== from) return null;
@@ -313,7 +316,7 @@ export function createOverlayCoordinator(
     const node = stack.get(id);
     if (!record || !node || node.state === "closing") return false;
     if (node.busy && reason !== "programmatic") return false;
-    let moved: { from: HTMLElement; to: HTMLElement } | null = null;
+    let moved: { from: HTMLElement | null; to: HTMLElement } | null = null;
     // A press before the answer is known settles where focus belongs, even on the element that already has it.
     const doc = getDocument();
     const onPress = (): void => {
@@ -325,7 +328,9 @@ export function createOverlayCoordinator(
       doc?.removeEventListener("pointerdown", onPress, true);
       if (records.get(id) !== record || !record.registration.isOpen()) return;
       if (stack.patch(id, { state: "open" })) changed();
-      if (moved?.from.isConnected && activeElement() === moved.to) moved.from.focus({ preventScroll: true });
+      if (!moved || activeElement() !== moved.to) return;
+      if (moved.from === null) moved.to.blur();
+      else if (moved.from.isConnected) moved.from.focus({ preventScroll: true });
     }, 0);
     moved = beginClose(id, reason, () => record.registration.onClose(reason));
     return true;

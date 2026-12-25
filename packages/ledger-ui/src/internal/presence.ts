@@ -23,7 +23,8 @@ export interface UsePresenceResult {
   readonly state: PresenceState;
 }
 
-const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+/** `useLayoutEffect`, and on a server `useEffect`, which does nothing there and warns about nothing. */
+export const useIsoLayoutEffect: typeof useLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /** Whether `el` has no transition to wait for: reduced motion, or durations that are all zero or missing. */
 function settlesAtOnce(el: HTMLElement | null): boolean {
@@ -41,7 +42,9 @@ export function usePresence({ open, ref, exitFallbackMs = 180 }: UsePresenceOpti
   const [phase, setPhase] = useState<PresenceState | "closed">(open ? "opening" : "closed");
 
   // The phase follows `open` during render, so the closing frame and the caller's own state never disagree.
-  if (open && (phase === "closed" || phase === "closing")) setPhase("opening");
+  if (open && phase === "closed") setPhase("opening");
+  // Back while it fades out: it fades in from where it is.
+  if (open && phase === "closing") setPhase("open");
   if (!open && (phase === "opening" || phase === "open")) setPhase("closing");
 
   useIsoLayoutEffect(() => {

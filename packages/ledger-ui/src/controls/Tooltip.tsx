@@ -25,18 +25,18 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { cx } from "./parts.tsx";
+import { useIsoLayoutEffect, usePresence } from "../internal/presence.ts";
 import {
   contains,
-  EXIT_FALLBACK_MS,
-  getPopupDepthFor,
   registerTooltipDismisser,
-  roundToDevice,
   scopeAttributesFor,
-  settlesAtOnce,
-  subscribePopupOpen,
-  useIsoLayoutEffect,
-} from "./popup.tsx";
+  subscribeOverlayOpen,
+  useScopeMirror,
+  useTopOverlaySeq,
+} from "./overlay.ts";
+import { overlayTooltipZIndex } from "./overlay-stack.ts";
+import { cx } from "./parts.tsx";
+import { roundToDevice } from "./popup.tsx";
 import type { PopupPresenceState, PopupRect } from "./popup-model.ts";
 import {
   DEFAULT_TOOLTIP_TIMING,
@@ -142,8 +142,8 @@ function createStore(config: Required<TooltipTimingConfig>): GroupStore {
       stopPopups?.();
       stopPopups = null;
     } else {
-      stopPopups ??= subscribePopupOpen((_id, popupEl) => {
-        send({ type: "popup-open", shouldDismissActive: !contains(popupEl, elementOf(activeId())) });
+      stopPopups ??= subscribeOverlayOpen((surface) => {
+        send({ type: "popup-open", shouldDismissActive: !contains(surface, elementOf(activeId())) });
       });
     }
     const after = shownBy(state);
@@ -300,8 +300,6 @@ interface Position {
   readonly maxHeight: number | undefined;
 }
 
-type Phase = "closed" | PopupPresenceState;
-
 // The bundler replaces process.env.NODE_ENV; unbundled in a browser there is no `process`, and no warning.
 declare const process: { readonly env: { readonly NODE_ENV?: string } };
 
@@ -359,14 +357,12 @@ export function useTooltip(options: UseTooltipOptions = {}): UseTooltipResult {
   // Not a check of the refs: a tooltip open from its first render has none yet, and is placed once they are set.
   const open = !disabled && (options.open ?? requested) && anchorRect !== null;
 
-  const [phase, setPhase] = useState<Phase>(open ? "opening" : "closed");
+  const { mounted, state } = usePresence({ open, ref: tip });
   const [position, setPosition] = useState<Position | null>(null);
-  const [depth, setDepth] = useState(0);
-  if (open && phase === "closed") setPhase("opening");
-  // Back while it fades out: it fades in from where it is.
-  if (open && phase === "closing") setPhase("open");
-  if (!open && (phase === "opening" || phase === "open")) setPhase("closing");
-  const live = open && (phase === "opening" || phase === "open");
+  const layer = useRef<HTMLDivElement | null>(null);
+  useScopeMirror(anchorElement, layer);
+  const topSeq = useTopOverlaySeq(mounted);
+  const live = open && mounted && state !== "closing";
 
   useIsoLayoutEffect(() => {
     if (disabled) return;
@@ -427,43 +423,7 @@ export function useTooltip(options: UseTooltipOptions = {}): UseTooltipResult {
     if (live) reposition();
   });
 
-  useIsoLayoutEffect(() => {
-    if (!live) return;
-    const measure = (): void => setDepth(getPopupDepthFor(anchorElement()));
-    measure();
-    // Open from its popup's first commit, it runs before that popup has joined the tree.
-    return subscribePopupOpen(measure);
-  }, [live, anchorElement]);
-
-  useIsoLayoutEffect(() => {
-    if (phase !== "opening") return;
-    // The browser takes the "opening" style first, then transitions from it.
-    tip.current?.getBoundingClientRect();
-    const frame = requestAnimationFrame(() => setPhase((p) => (p === "opening" ? "open" : p)));
-    return () => cancelAnimationFrame(frame);
-  }, [phase]);
-
-  // Closing: unmount now when nothing animates, else on transitionend or a hard timeout.
-  useIsoLayoutEffect(() => {
-    if (phase !== "closing") return;
-    const el = tip.current;
-    if (settlesAtOnce(el)) {
-      setPhase("closed");
-      return;
-    }
-    const done = (): void => setPhase((p) => (p === "closing" ? "closed" : p));
-    const onEnd = (event: TransitionEvent): void => {
-      if (event.target === el) done();
-    };
-    el?.addEventListener("transitionend", onEnd);
-    const timer = setTimeout(done, EXIT_FALLBACK_MS);
-    return () => {
-      el?.removeEventListener("transitionend", onEnd);
-      clearTimeout(timer);
-    };
-  }, [phase]);
-
-  // Escape reaches it through the popup tree's one listener, before any popup.
+  // Escape reaches it through the overlay stack's one listener, before any overlay.
   useIsoLayoutEffect(() => {
     if (!open) return;
     let asked = false;
@@ -516,8 +476,6 @@ export function useTooltip(options: UseTooltipOptions = {}): UseTooltipResult {
     };
   }, [live, group, key, reposition, anchorElement]);
 
-  const mounted = phase !== "closed";
-  const state: PopupPresenceState = phase === "closed" ? "closing" : phase;
   const side = position?.side ?? options.side ?? "top";
 
   // One callback per user ref, so React does not detach and attach the trigger on every render.
@@ -585,13 +543,13 @@ export function useTooltip(options: UseTooltipOptions = {}): UseTooltipResult {
     const style: CSSProperties & { "--lu-tip-max-w"?: string } = {
       left: position?.left ?? 0,
       top: position?.top ?? 0,
-      zIndex: `calc(var(--lu-z-tooltip, 300) + ${depth})`,
+      zIndex: overlayTooltipZIndex(topSeq),
       ...(maxWidth !== undefined ? { "--lu-tip-max-w": `${maxWidth}px` } : {}),
       ...(position?.maxHeight !== undefined ? { maxHeight: position.maxHeight, overflowY: "auto" } : {}),
       ...(position === null ? { visibility: "hidden" } : {}),
     };
     return createPortal(
-      <div className="lu-tip-layer" data-lu-tooltip={key} {...scopeAttributesFor(anchor, container)}>
+      <div ref={layer} className="lu-tip-layer" data-lu-tooltip={key} {...scopeAttributesFor(anchor, container)}>
         <div
           ref={tip}
           id={id}

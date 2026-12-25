@@ -94,7 +94,7 @@ class Model {
 
   close(target: ModelLayer, reason: OverlayCloseReason, asked: boolean): void {
     const from = this.focus;
-    const to = reason === "outside" ? null : this.returnSpot(target);
+    const to = reason === "outside" ? null : this.returnSpot(target, reason);
     if (to !== null) this.focus = to;
     target.closing = asked && target.declines ? { declined: to === null ? null : { from, to } } : { left: EXIT_MS };
   }
@@ -109,10 +109,11 @@ class Model {
     this.focus = spot;
   }
 
-  returnSpot(target: ModelLayer): Spot {
+  returnSpot(target: ModelLayer, reason: OverlayCloseReason): Spot {
+    const lost = this.focus === null && (reason === "escape" || target.modal);
     const inside = (spot: Spot) => spot?.startsWith("in:") === true && this.within(target.id, spot.slice(3));
     const exists = (spot: Spot) => !spot?.startsWith("in:") || this.layers.some((l) => `in:${l.id}` === spot);
-    if (!inside(this.focus)) return null;
+    if (!lost && !inside(this.focus)) return null;
     const above = this.layers.slice(this.layers.indexOf(target) + 1);
     if (above.some((l) => l.closing === null && !this.within(target.id, l.id))) return null;
     return [target.before, target.anchor].find((spot) => spot !== null && exists(spot) && !inside(spot)) ?? null;
@@ -562,6 +563,26 @@ describe("overlay coordinator", () => {
     chosen.remove();
     stack.requestClose("a");
     expect(document.activeElement).toBe(previous);
+  });
+
+  it("gives lost focus a place after Escape and after a modal, and leaves an idle page alone otherwise", () => {
+    const anchor = button();
+    const closed = (modal: boolean, close: () => void): Element | null => {
+      open("a", { modal, anchor: () => anchor });
+      (document.activeElement as HTMLElement | null)?.blur();
+      close();
+      return document.activeElement;
+    };
+    expect(closed(false, () => pressEscape(document.body))).toBe(anchor);
+    expect(closed(true, () => stack.requestClose("a"))).toBe(anchor);
+    expect(closed(false, () => stack.requestClose("a"))).toBe(document.body);
+    expect(closed(true, () => stack.requestClose("a", "outside"))).toBe(document.body);
+    // Declined: it was nowhere, and is nowhere again.
+    open("a", { anchor: () => anchor, isOpen: () => true, onClose: () => {} });
+    pressEscape(document.body);
+    expect(document.activeElement).toBe(anchor);
+    vi.advanceTimersByTime(0);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("leaves focus to an owner that moves it, or opens something else, in answer to the close", () => {

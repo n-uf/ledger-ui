@@ -4,7 +4,8 @@ import { type ReactElement, type ReactNode, type Ref, useId, useRef, useState } 
 import { LOOK_IDS, type LookId, THEME_IDS, type ThemeId } from "../foundations/look.ts";
 import { useOptionalLook } from "../foundations/react.tsx";
 import type { LookStore } from "../foundations/store.ts";
-import { ariaOf, ChevronIcon, type ControlAriaProps, cx, cycleTab, PaletteIcon } from "./parts.tsx";
+import { keepTabInside } from "./overlay.ts";
+import { ariaOf, ChevronIcon, type ControlAriaProps, cx, PaletteIcon } from "./parts.tsx";
 import { usePopup } from "./popup.tsx";
 import type { PopupAlign } from "./popup-model.ts";
 import { Segmented } from "./Segmented.tsx";
@@ -135,7 +136,7 @@ export function LookMenu(props: LookMenuProps): ReactElement {
           data-side={popup.side}
           aria-hidden={popup.state === "closing" || undefined}
           style={popup.style}
-          onKeyDown={(event) => cycleTab(event, dialog.current)}
+          onKeyDown={(event) => keepTabInside(event, dialog.current)}
         >
           <span className="lu-lbl" id={`${id}-look`}>
             Look
