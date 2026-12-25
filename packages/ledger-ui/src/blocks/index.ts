@@ -39,4 +39,11 @@ export {
   type TableStorage,
   type TableStore,
 } from "./table-store.ts";
+export {
+  type GridColMetricSpec,
+  type GridColMetrics,
+  type UseGridColMetricsOptions,
+  useGridColMetrics,
+} from "./useGridColMetrics.ts";
+export { type ColWidths, type UseHeadWidthsOptions, useHeadWidths } from "./useHeadWidths.ts";
 export { type UseTableFitOptions, type UseTableFitResult, useTableFit } from "./useTableFit.ts";
