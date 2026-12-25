@@ -84,6 +84,7 @@ export function SparkBars(props: SparkBarsProps): ReactElement {
   const [root, attach] = useOwnRef(ref);
   const width = useElementWidth(root);
   const height = orZero(asked);
+  const radius = orZero(barRadius);
   const tickBand = Math.min(orZero(props.tickBandPx ?? 0), height);
   const plotH = Math.max(0, height - (tickBand > 0 ? tickBand + TICK_GAP : 0));
   const interactive = Boolean(renderTooltip || onActiveIndexChange) && buckets.length > 0;
@@ -167,8 +168,8 @@ export function SparkBars(props: SparkBarsProps): ReactElement {
                 y={Math.max(0, column.height - below)}
                 width="100%"
                 // The top one runs on under the next: only its upper corners show as round.
-                height={isTop ? h + barRadius : h}
-                rx={isTop ? barRadius : 0}
+                height={isTop ? h + radius : h}
+                rx={isTop ? radius : 0}
                 {...paints[paintAt + k]}
               />
             );

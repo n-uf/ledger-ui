@@ -501,6 +501,29 @@ describe("ZonedMeter", () => {
     expect(one("svg").outerHTML).toBe(fresh);
   });
 
+  it("sanitizes negative and NaN minFillPx without NaN or negative SVG dimensions", () => {
+    pageWidth = 200;
+    for (const minFillPx of [-10, -0.5, Number.NaN]) {
+      const element = (
+        <ZonedMeter
+          aria-label="Used"
+          capShare={0.8}
+          overflow={{ share: 0.001, tone: "warn" }}
+          minFillPx={minFillPx}
+          segments={[
+            { id: "a", x1: 0.001 },
+            { id: "b", x0: 0.2, x1: 0.5 },
+          ]}
+        />
+      );
+      render(element);
+      for (const html of [renderToString(element), one("svg").outerHTML]) {
+        expect(html).not.toMatch(/="[^"]*(NaN|Infinity)[^"]*"/);
+        expect(html).not.toMatch(/ (?:width|height|rx)="-/);
+      }
+    }
+  });
+
   it("is one image, with a row's action beside it", () => {
     fc.assert(
       fc.property(elements.MeterGroup!, (element) => {
@@ -769,6 +792,18 @@ describe("SparkBars", () => {
     expect(tips()).toEqual([]);
   });
 
+  it("sanitizes negative and NaN barRadius without NaN or negative SVG attributes", () => {
+    pageWidth = 120;
+    for (const barRadius of [-4, -1.5, Number.NaN]) {
+      const element = <SparkBars aria-label="Days" buckets={days} barRadius={barRadius} />;
+      render(element);
+      for (const html of [renderToString(element), one("svg").outerHTML]) {
+        expect(html).not.toMatch(/="[^"]*(NaN|Infinity)[^"]*"/);
+        expect(html).not.toMatch(/ (?:width|height|rx)="-/);
+      }
+    }
+  });
+
   it("is a plain image with nothing to focus when it has nothing to show", () => {
     render(<SparkBars aria-label="Days" buckets={days} />);
     expect(one('[role="img"]').hasAttribute("tabindex")).toBe(false);
@@ -890,11 +925,36 @@ describe("useChartScrub", () => {
   });
 
   it("lets go of an index the data no longer has", () => {
-    render(<Chart count={10} />);
+    const region = (): string => document.querySelector("[data-lu-announcer]")?.textContent ?? "";
+    render(<Chart count={10} announceStep />);
     key(one("#surface"), "End");
+    act(() => {
+      vi.advanceTimersByTime(40);
+    });
     expect(scrub.activeIndex).toBe(9);
-    render(<Chart count={4} />);
+    expect(region()).toBe("Step 9");
+
+    // Shrinking drops the stale index, clears the live-region announcement, and does not resurrect on restore.
+    render(<Chart count={4} announceStep />);
+    act(() => {
+      vi.advanceTimersByTime(40);
+    });
     expect(scrub.activeIndex).toBeNull();
+    expect(region()).toBe("");
+    render(<Chart count={10} announceStep />);
+    expect(scrub.activeIndex).toBeNull();
+
+    // Pointer scrub at the end, shrink, leave, then restore stays cleared.
+    pointer(one("#surface"), 100 + 2 * 95);
+    expect(scrub.activeIndex).toBe(9);
+    render(<Chart count={4} announceStep />);
+    expect(scrub.activeIndex).toBeNull();
+    act(() => {
+      one("#surface").dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body }));
+    });
+    render(<Chart count={10} announceStep />);
+    expect(scrub.activeIndex).toBeNull();
+
     render(<Chart count={0} />);
     expect(scrub.surfaceProps.tabIndex).toBeUndefined();
   });
