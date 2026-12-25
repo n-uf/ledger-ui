@@ -48,9 +48,10 @@ function ScrubChart(): ReactElement {
   const scrub = (event: PointerEvent<SVGSVGElement>): void => {
     if (event.pointerType === "touch") return;
     const box = event.currentTarget.getBoundingClientRect();
-    const scale = box.width / (DAYS.length * BAR);
-    const index = Math.min(DAYS.length - 1, Math.max(0, Math.floor((event.clientX - box.left) / scale / BAR)));
-    setHover({ index, x: box.left + (index + 0.5) * BAR * scale, y: box.bottom - DAYS[index]! * (box.height / 100) });
+    const at = Math.floor(((event.clientX - box.left) / box.width) * DAYS.length);
+    const index = Math.min(DAYS.length - 1, Math.max(0, at));
+    const bar = event.currentTarget.children[index]!.getBoundingClientRect();
+    setHover({ index, x: bar.left + bar.width / 2, y: bar.top });
   };
   const spend = hover ? DAYS[hover.index]! : 0;
   return (
