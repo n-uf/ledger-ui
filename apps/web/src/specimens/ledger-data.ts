@@ -23,6 +23,11 @@ export const POOLS: readonly Pool[] = [
   { id: "edge", label: "n-uf Edge", mark: "edge", cap: 180, slot: 3 },
 ];
 
+/** A pool's color in a chart: its slot in explorations.css, which follows the theme. */
+export function seriesColor(pool: Pool): string {
+  return `var(--lab-series-${pool.slot})`;
+}
+
 /** The last day of the sample. */
 export const AS_OF = "2026-12-21";
 /** Days of history before AS_OF, AS_OF included. */

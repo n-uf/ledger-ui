@@ -16,10 +16,12 @@ import {
 } from "../apps/web/src/catalogue.ts";
 import { EXPLORATION_SPECIMENS, SPECIMENS } from "../apps/web/src/specimens/index.ts";
 
-const sentenceCase = (title: string) => /^[A-Z][^A-Z]*$/.test(title.replace(/\b(S42|ISO|UI)\b/g, "x"));
+/** An acronym counts as a word: a capital at the start of the title, small letters after it. */
+const sentenceCase = (title: string) =>
+  /^[A-Z][^A-Z]*$/.test(title.replace(/\b(S42|ISO|UI|KPI)\b/g, (_, __, at: number) => (at === 0 ? "X" : "x")));
 
 describe("library catalogue", () => {
-  it("has the five layers in order, the last one empty", () => {
+  it("has the five layers in order", () => {
     expect(LIBRARY_LAYERS.map((layer) => layer.id)).toEqual([
       "foundations",
       "controls",
@@ -30,7 +32,7 @@ describe("library catalogue", () => {
     expect(LIBRARY_LAYERS.slice(2).map((layer) => layer.parts.map((p) => p.id))).toEqual([
       ["env-badge", "tiling-chrome"],
       ["data-table", "column-widths"],
-      [],
+      ["stacked-bar", "zoned-meter", "spark-bars", "series-legend", "kpi-grid"],
     ]);
     expect(LIBRARY_LAYERS[0]!.parts.map((p) => p.id)).toEqual([
       "tokens-matrix",
@@ -112,7 +114,7 @@ describe("library catalogue", () => {
     ]) {
       expect(libraryRouteOf(path).kind, path).toBe("missing");
     }
-    expect(libraryPaths()).toHaveLength(1 + 20 + 4);
+    expect(libraryPaths()).toHaveLength(1 + 25 + 4);
   });
 
   it("routes the agent skill page beside the five kit layers, not inside them", () => {
@@ -161,6 +163,8 @@ describe("library search", () => {
     expect(searchLibrary(entries, "table")[0]?.href).toBe("/library/blocks/data-table");
     expect(searchLibrary(entries, "tooltip")[0]?.href).toBe("/library/controls/tooltip");
     expect(searchLibrary(entries, "charts")[0]?.href).toBe("/library/explorations/charts");
+    expect(searchLibrary(entries, "legend")[0]?.href).toBe("/library/patterns/series-legend");
+    expect(searchLibrary(entries, "meter")[0]?.href).toBe("/library/patterns/zoned-meter");
     expect(
       searchLibrary(entries, "tiling")
         .slice(0, 2)

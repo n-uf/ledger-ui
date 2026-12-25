@@ -16,6 +16,13 @@ import { CopyButtonSpecimen } from "./copy.tsx";
 import { DarkRedContrast, ToolbarStability } from "./explorations.tsx";
 import { LookProfiles, SurfacesShell, TokensMatrix, Typography } from "./foundations.tsx";
 import { DrawerSpecimen, ModalSpecimen, PopoverSpecimen } from "./overlays.tsx";
+import {
+  KpiGridSpecimen,
+  SeriesLegendSpecimen,
+  SparkBarsSpecimen,
+  StackedBarSpecimen,
+  ZonedMeterSpecimen,
+} from "./patterns.tsx";
 import { SkillSpecimen } from "./skill.tsx";
 import { TooltipSpecimen } from "./tooltip.tsx";
 
@@ -50,6 +57,11 @@ export const SPECIMENS: Readonly<Record<string, ComponentType>> = {
   "chrome/tiling-chrome": TilingChromeSpecimen,
   "blocks/data-table": DataTableSpecimen,
   "blocks/column-widths": ColumnWidthsSpecimen,
+  "patterns/stacked-bar": StackedBarSpecimen,
+  "patterns/zoned-meter": ZonedMeterSpecimen,
+  "patterns/kpi-grid": KpiGridSpecimen,
+  "patterns/spark-bars": SparkBarsSpecimen,
+  "patterns/series-legend": SeriesLegendSpecimen,
 };
 
 export const EXPLORATION_SPECIMENS: Readonly<Record<string, ComponentType>> = {
