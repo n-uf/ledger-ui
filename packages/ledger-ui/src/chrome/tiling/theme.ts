@@ -11,7 +11,7 @@ import {
   tilingStyleVariables,
 } from "@n-uf/hypr-tiling";
 import type { CSSProperties } from "react";
-import { cx } from "../../controls/parts.tsx";
+import { cx } from "../../internal/dom.ts";
 
 // ---------- the group tab strip and the style variables ----------
 

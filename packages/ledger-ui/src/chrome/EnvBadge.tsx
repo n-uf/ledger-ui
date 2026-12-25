@@ -1,5 +1,5 @@
 import type { HTMLAttributes, ReactElement, ReactNode, Ref } from "react";
-import { cx } from "../controls/parts.tsx";
+import { cx } from "../internal/dom.ts";
 
 export const ENV_BADGE_TONES = ["proto", "preview", "live"] as const;
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { type CSSProperties, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { cx } from "../controls/parts.tsx";
+import { cx } from "../internal/dom.ts";
 import { droppedClasses, effectiveNeedsOf, freezeTransitions, NAME_FLOOR, resolveTableFit } from "./fit.ts";
 
 export interface UseTableFitOptions<K extends string> {

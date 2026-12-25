@@ -17,7 +17,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { cx } from "../controls/parts.tsx";
+import { cx } from "../internal/dom.ts";
 import {
   type ColumnWidthSpec,
   type SortDir,

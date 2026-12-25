@@ -1,42 +1,16 @@
-// Small pieces the controls share: ARIA props, the semantic data- attributes, class joining and the icons.
+// What the controls share: the icons, and the props and focus helpers every layer has from ../internal/dom.ts.
 
 import type { ReactElement } from "react";
 
-/** The ARIA naming props every control takes, spelled as React and HTML spell them. */
-export interface ControlAriaProps {
-  "aria-label"?: string;
-  "aria-labelledby"?: string;
-  "aria-describedby"?: string;
-}
-
-export type ControlSize = "md" | "sm";
-
-export function ariaOf(props: ControlAriaProps): ControlAriaProps {
-  return {
-    "aria-label": props["aria-label"],
-    "aria-labelledby": props["aria-labelledby"],
-    "aria-describedby": props["aria-describedby"],
-  };
-}
-
-/** `data-disabled`, `data-dirty`, `data-invalid` (present or absent) and `data-size`, for styles and checks. */
-export function stateAttributes(flags: {
-  disabled?: boolean | undefined;
-  dirty?: boolean | undefined;
-  invalid?: boolean | undefined;
-  size?: ControlSize | undefined;
-}): Record<string, string | undefined> {
-  return {
-    "data-disabled": flags.disabled ? "" : undefined,
-    "data-dirty": flags.dirty ? "" : undefined,
-    "data-invalid": flags.invalid ? "" : undefined,
-    "data-size": flags.size ?? "md",
-  };
-}
-
-export function cx(...names: (string | false | null | undefined)[]): string {
-  return names.filter(Boolean).join(" ");
-}
+export {
+  ariaOf,
+  type ControlAriaProps,
+  type ControlSize,
+  cx,
+  cycleTab,
+  focusablesIn,
+  stateAttributes,
+} from "../internal/dom.ts";
 
 export function ChevronIcon(): ReactElement {
   return (
@@ -113,38 +87,4 @@ export function ArrowIcon({ dir }: { dir: "left" | "right" }): ReactElement {
       />
     </svg>
   );
-}
-
-/** Focusable descendants in tab order, for a dialog that keeps Tab inside itself. */
-export function focusablesIn(root: HTMLElement | null): HTMLElement[] {
-  if (!root) return [];
-  return [
-    ...root.querySelectorAll<HTMLElement>(
-      'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])',
-    ),
-  ].filter((el) => el.tabIndex >= 0);
-}
-
-/** Keeps Tab and Shift+Tab cycling inside `root`. Returns true when it moved focus. */
-export function cycleTab(
-  event: { key: string; shiftKey: boolean; preventDefault(): void },
-  root: HTMLElement | null,
-): boolean {
-  if (event.key !== "Tab") return false;
-  const items = focusablesIn(root);
-  if (items.length === 0) return false;
-  const first = items[0]!;
-  const last = items[items.length - 1]!;
-  const active = typeof document === "undefined" ? null : document.activeElement;
-  if (event.shiftKey && (active === first || !root?.contains(active))) {
-    event.preventDefault();
-    last.focus();
-    return true;
-  }
-  if (!event.shiftKey && (active === last || !root?.contains(active))) {
-    event.preventDefault();
-    first.focus();
-    return true;
-  }
-  return false;
 }
