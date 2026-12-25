@@ -361,6 +361,17 @@ function Steps({ step, open, restore }: { step: number; open: boolean; restore?:
   );
 }
 
+/** A dialog whose one button is turned off by its own press, with or without another that is not. */
+function Runs({ step, stop }: { step: "ask" | "running"; stop: boolean }): ReactElement {
+  const pause = useRef<HTMLButtonElement | null>(null);
+  return (
+    <Modal open busy={step === "running"} onClose={() => {}} initialFocusRef={pause} focusKey={step} aria-label="Run">
+      <button ref={pause} type="button" id="pause" disabled={step === "running"} />
+      {stop ? <button type="button" id="stop" /> : null}
+    </Modal>
+  );
+}
+
 /** A dialog that is only rendered while it is open. */
 function OnlyWhileOpen(): ReactElement {
   const [shown, setShown] = useState(false);
@@ -504,6 +515,19 @@ describe("Modal", () => {
     render(<Steps step={3} open restore={false} />);
     render(<Steps step={3} open={false} restore={false} />);
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it("a new focusKey moves the focus off a button that the same commit disabled", () => {
+    // Chromium keeps such a button as document.activeElement until after the layout effects, as this DOM does for good.
+    for (const stop of [true, false]) {
+      render(<Runs step="ask" stop={stop} />);
+      const pause = $<HTMLButtonElement>("#pause");
+      act(() => pause.focus());
+      expect(document.activeElement).toBe(pause);
+      render(<Runs step="running" stop={stop} />);
+      expect(pause.disabled).toBe(true);
+      expect(document.activeElement).toBe(stop ? $("#stop") : $(".lu-modal-panel"));
+    }
   });
 
   it("gives the focus back when its owner takes it away without closing it, in strict mode too", () => {

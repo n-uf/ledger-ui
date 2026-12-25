@@ -14,7 +14,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
-import { cycleTab, mirrorScopeAttributes, tabbablesIn } from "../internal/dom.ts";
+import { canFocus, cycleTab, mirrorScopeAttributes, tabbablesIn } from "../internal/dom.ts";
 import { useIsoLayoutEffect } from "../internal/presence.ts";
 import { type OverlayNode, overlayStack } from "./overlay-stack.ts";
 import { type PopupRect, resolvePopupOutsidePointer, shouldIgnoreOutsidePointer } from "./popup-model.ts";
@@ -228,7 +228,8 @@ function syncListeners(): void {
 export function focusInside(root: HTMLElement | null, preferred?: HTMLElement | null): void {
   if (!root) return;
   for (const el of [preferred, tabbablesIn(root)[0], root]) {
-    if (!el?.isConnected) continue;
+    // Asked before, as `activeElement` won't say: Chromium leaves it on a button disabled in this commit, and blurs it later.
+    if (!el?.isConnected || (el !== root && !canFocus(el))) continue;
     el.focus({ preventScroll: true });
     if (root.ownerDocument.activeElement !== el) continue;
     // Only inside the overlay: `focus()` alone would also scroll what is around one that is still sliding in.
