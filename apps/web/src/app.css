@@ -990,7 +990,7 @@ a.lab-card-title:hover {
     background: ButtonText;
   }
 
-  .lab-ov-bar[data-on] > span {
+  .lab-ov-bar:is(:hover, [data-on]) > span {
     border-color: Highlight;
     background: Highlight;
   }
