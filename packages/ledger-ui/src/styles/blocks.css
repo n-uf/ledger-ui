@@ -233,4 +233,33 @@
   .lu-tbl-reset-slot > .lu-tbl-reset {
     grid-area: 1 / 1;
   }
+
+  /* ---------- forced colors: system colors for the marks that are fills ---------- */
+
+  @media (forced-colors: active) {
+    .lu-sg {
+      color: CanvasText;
+    }
+
+    .lu-sg[data-dir] {
+      color: Highlight;
+    }
+
+    /* The bar shows at rest too: the header's tint, which tells columns apart, is gone. */
+    .lu-grip::after {
+      background: ButtonBorder;
+      opacity: 1;
+    }
+
+    .lu-grip:hover::after,
+    .lu-grip:focus-visible::after,
+    .lu-grip[data-active]::after {
+      background: Highlight;
+    }
+
+    .lu-grip:focus-visible,
+    .lu-tbl-reset:focus-visible {
+      outline-color: Highlight;
+    }
+  }
 }
