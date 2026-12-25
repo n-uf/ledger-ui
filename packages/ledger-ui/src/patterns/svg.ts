@@ -66,8 +66,8 @@ function patternElement(id: string, spec: FillSpec, fallback: PatternTone): Reac
 }
 
 export interface Fills {
-  /** The `<defs>` the paints point at, null when every fill is solid. */
-  readonly defs: ReactElement | null;
+  /** The `<pattern>`s the paints point at, for `chartDefs`. None when every fill is solid. */
+  readonly defs: readonly ReactElement[];
   /** One paint per spec, in order. */
   readonly paints: readonly FillPaint[];
 }
@@ -92,12 +92,50 @@ export function createFills(idBase: string, specs: readonly FillSpec[], fallback
     }
     return { fill: `url(#${id})` };
   });
-  return { defs: patterns.size > 0 ? createElement("defs", null, [...patterns.values()]) : null, paints };
+  return { defs: [...patterns.values()], paints };
 }
 
-export interface SegmentViewportOptions {
+/** The one `<defs>` of a chart: its patterns and its clips. Null when it needs neither. */
+export function chartDefs(...lists: readonly (readonly ReactElement[])[]): ReactElement | null {
+  const all = lists.flat();
+  return all.length > 0 ? createElement("defs", null, all) : null;
+}
+
+export interface Clips {
+  /** Every clip added so far, for `chartDefs`: read it once all of them are. */
+  readonly defs: readonly ReactElement[];
+  /** Cuts to a stretch of the chart's width, both shares of it. Gives the `clipPath` of what it cuts. */
+  readonly add: (key: string, x: number, width: number) => string;
+}
+
+/** Collects a chart's clips during one render. The rect in each is what moves; its key keeps it, so its transitions run. */
+export function createClips(idBase: string): Clips {
+  const defs: ReactElement[] = [];
+  return {
+    defs,
+    add: (key, x, width) => {
+      const id = `${idBase}-c${defs.length}`;
+      defs.push(
+        createElement(
+          "clipPath",
+          { key: `clip-${key}`, id },
+          createElement("rect", {
+            className: "lu-seg-clip",
+            x: percent(x),
+            y: 0,
+            width: percent(width),
+            height: "100%",
+          }),
+        ),
+      );
+      return `url(#${id})`;
+    },
+  };
+}
+
+export interface SegmentRectOptions {
   readonly key: string;
-  /** Shares of the parent viewport's width. */
+  /** Shares of the chart's width. */
   readonly x0: number;
   readonly x1: number;
   readonly edge: FillEdge;
@@ -111,31 +149,28 @@ export interface SegmentViewportOptions {
 }
 
 /**
- * One stretch of a horizontal bar. A nested `<svg>` cuts it, so its `x` and `width` run as CSS transitions in every
- * browser (a `<clipPath>` does not), and a shape twice as wide keeps one end round and the other square.
+ * One stretch of a horizontal bar: a `<rect>`, whose `x` and `width` run as CSS transitions in every browser (Chromium
+ * computes those of a nested `<svg>` to `auto`, which does not). One round end is a rect a whole chart longer on its square
+ * side, cut to the stretch by a `<clipPath>`.
+ *
+ * Every edge has the clip, though only `start` and `end` need it at rest. An edge changes while the bar moves, as when the
+ * next segment empties, and the long rect then shrinks to its stretch in view: uncut, it would sweep over the whole chart.
  */
-export function segmentViewport(options: SegmentViewportOptions): ReactElement {
+export function segmentRect(clips: Clips, options: SegmentRectOptions): ReactElement {
   const { key, x0, x1, edge, radius, paint, className, under = 0 } = options;
   const touches = x1 > x0 && (edge === "start" || edge === "mid");
-  const half = edge === "start" || edge === "end";
-  return createElement(
-    "svg",
-    {
-      key,
-      className: "lu-seg-vp",
-      "data-edge": edge,
-      x: percent(x0),
-      y: 0,
-      width: percent(Math.min(1, x1 + (touches ? under : 0)) - x0),
-      height: "100%",
-    },
-    createElement("rect", {
-      className: cx("lu-fill", className),
-      x: edge === "end" ? "-100%" : 0,
-      width: half ? "200%" : "100%",
-      height: "100%",
-      rx: edge === "mid" ? 0 : radius,
-      ...paint,
-    }),
-  );
+  const width = Math.max(0, Math.min(1, x1 + (touches ? under : 0)) - x0);
+  const long = edge === "start" || edge === "end";
+  return createElement("rect", {
+    key,
+    className: cx("lu-seg-vp", "lu-fill", className),
+    "data-edge": edge,
+    x: percent(edge === "end" ? x0 - 1 : x0),
+    y: 0,
+    width: percent(long ? 1 + width : width),
+    height: "100%",
+    rx: edge === "mid" ? 0 : radius,
+    clipPath: clips.add(key, x0, width),
+    ...paint,
+  });
 }

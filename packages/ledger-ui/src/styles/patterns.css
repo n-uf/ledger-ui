@@ -19,18 +19,35 @@
     overflow: visible;
   }
 
+  /*
+   * A chart is as wide as its place and asks for no width of its own: an <svg> would ask for 300px, and widen the column of
+   * a table that sizes to its content.
+   */
+  .lu-bar,
+  .lu-meter,
+  .lu-spark {
+    contain: inline-size;
+  }
+
+  .lu-fill {
+    transition: fill var(--lu-dur-med) var(--lu-ease);
+  }
+
+  /* A stretch of a bar is a .lu-fill too, so this comes after it. The clip that cuts it goes the same way, in step. */
   .lu-seg-vp {
-    overflow: hidden;
     transition:
       x var(--lu-dur-med) var(--lu-ease),
       y var(--lu-dur-med) var(--lu-ease),
       width var(--lu-dur-med) var(--lu-ease),
       height var(--lu-dur-med) var(--lu-ease),
-      opacity var(--lu-dur-med) var(--lu-ease);
+      opacity var(--lu-dur-med) var(--lu-ease),
+      fill var(--lu-dur-med) var(--lu-ease);
   }
 
-  .lu-fill {
-    transition: fill var(--lu-dur-med) var(--lu-ease);
+  .lu-seg-clip {
+    transition:
+      x var(--lu-dur-med) var(--lu-ease),
+      width var(--lu-dur-med) var(--lu-ease);
   }
 
   .lu-fill[data-tone="accent"] {
@@ -76,8 +93,12 @@
   .lu-bar {
     display: block;
     flex: none;
-    width: 100%;
     height: 8px;
+  }
+
+  /* chrome.css gives a footer's share bar its own width. */
+  .lu-bar:where(:not(.lu-basis-bar)) {
+    width: 100%;
   }
 
   .lu-bar[data-size="xs"] {
@@ -90,10 +111,10 @@
 
   /* ---------- ZonedMeter ---------- */
 
+  /* As high as its <svg>: 8px, or the meter's heightPx. */
   .lu-meter {
     display: block;
     width: 100%;
-    height: 8px;
   }
 
   .lu-meter-fills {
@@ -118,11 +139,20 @@
   }
 
   .lu-meter-gap {
-    width: var(--lu-meter-gap, 2px);
     fill: var(--lu-chart-bg, var(--panel));
     transition:
       x var(--lu-dur-med) var(--lu-ease),
       fill var(--lu-dur-med) var(--lu-ease);
+  }
+
+  /* An overflowGapPx is the attribute, and stays. */
+  .lu-meter-gap:not([data-custom-gap]) {
+    width: var(--lu-meter-gap, 2px);
+  }
+
+  /* Where the track ends and the room past it starts. The two are told apart by color, so it shows in forced colors only. */
+  .lu-meter-cap-edge {
+    stroke: transparent;
   }
 
   /*
@@ -158,7 +188,7 @@
   }
 
   .lu-meter {
-    border-radius: 4px;
+    border-radius: 999px;
     outline: 1px solid transparent;
     transition: outline-color var(--lu-dur-med) var(--lu-ease);
   }
@@ -185,6 +215,13 @@
     min-height: 16px;
     color: var(--ink2);
     font: 400 var(--fs-s) / 16px var(--sans);
+  }
+
+  /* Flex, not a line of text: a figure in another font has its own line of 16px and cannot stretch the row's. */
+  .lu-meter-label,
+  .lu-meter-figure {
+    display: inline-flex;
+    align-items: center;
   }
 
   .lu-meter-label {
@@ -319,11 +356,30 @@
     outline-offset: 2px;
   }
 
+  .lu-spark-bar {
+    transition: opacity var(--lu-dur-med) var(--lu-ease);
+  }
+
   .lu-spark-bar > .lu-fill {
     transition:
+      x var(--lu-dur-med) var(--lu-ease),
       y var(--lu-dur-med) var(--lu-ease),
+      width var(--lu-dur-med) var(--lu-ease),
       height var(--lu-dur-med) var(--lu-ease),
       fill var(--lu-dur-med) var(--lu-ease);
+  }
+
+  /* The tick of a day that came to exactly nothing fades in. */
+  .lu-spark-bar > .lu-spark-zero {
+    transition:
+      opacity var(--lu-dur-med) var(--lu-ease),
+      x var(--lu-dur-med) var(--lu-ease),
+      width var(--lu-dur-med) var(--lu-ease),
+      fill var(--lu-dur-med) var(--lu-ease);
+
+    @starting-style {
+      opacity: 0;
+    }
   }
 
   /* As light as every tone can go and still read at 3:1 on --panel. */
@@ -458,9 +514,12 @@
 
   /* The motion tokens are 0 already; this also holds where an app sets its own. */
   @media (prefers-reduced-motion: reduce) {
-    .lu-seg-vp,
     .lu-fill,
+    .lu-seg-vp,
+    .lu-seg-clip,
+    .lu-spark-bar,
     .lu-spark-bar > .lu-fill,
+    .lu-spark-bar > .lu-spark-zero,
     .lu-spark-tick,
     .lu-spark-cursor,
     .lu-meter,
@@ -508,6 +567,11 @@
       stroke: CanvasText;
     }
 
+    .lu-meter-cap-edge {
+      stroke: CanvasText;
+      shape-rendering: crispEdges;
+    }
+
     .lu-spark-cursor {
       fill: Highlight;
       fill-opacity: 0.35;
@@ -536,6 +600,11 @@
 
     .lu-legend-item[data-hidden] {
       color: GrayText;
+    }
+
+    /* A transparent line is drawn here too, so it goes, and only a hidden series keeps one. */
+    .lu-legend-item:not([data-hidden]) .lu-legend-label {
+      text-decoration-line: none;
     }
   }
 }

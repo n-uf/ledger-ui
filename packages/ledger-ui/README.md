@@ -309,11 +309,27 @@ import { KpiCard, KpiGrid, MeterGroup, MeterRow, SeriesLegend, SparkBars, Stacke
   Escape lets go, and each step says its bucket's `ariaValueText`. A bucket with nothing in it answers too.
 - A `SeriesLegend` hides a series on a click and shows it alone with Alt or Command. Keep the scale from every series
   (`seriesPeak`), hidden ones too, and nothing else moves. Without `onHiddenChange` it is only text.
+- An item of a legend takes a `tooltip`. Pass null, not undefined, while it has none, and its button stays the same element.
 - `useChartScrub` does the pointer and the keys for a chart of your own: spread its `surfaceProps`, and pass its
   `anchorRect` to a `<Tooltip interactive={false}>`. `useElementWidth(ref)` gives the width to lay it out in.
+- PageUp and PageDown go through time as the arrows do: PageUp a week (7 steps) back, PageDown a week on. That is on
+  purpose, and the other way round from a `role="slider"`, where PageUp raises the value.
+- A `ZonedMeter` is 8px high; `heightPx` gives a second, quieter one another height, marks and round ends with it. Its
+  `overflow` takes any `tone` or a `color`, and `overflowGapPx` sets its gap. `capShare={0}` is a cap of nothing: there is no
+  track, and `overflow.share` is then a share of the whole width.
+- A meter's fill is a solid SVG shape: a CSS `background`, such as the moving gradient of a shimmer, does not paint on it.
+  For a hold that is still active use `pattern: "hatch"`, or animate the `opacity` of a segment's own `className`, and stop
+  that under `prefers-reduced-motion: reduce`.
+- `SparkBars` leaves a bucket of nothing empty. `zeroBarPx={1}` draws a quiet tick for a `value` of exactly 0, so that it
+  reads apart from a bucket with no `value`, of which nothing is known.
+- Every pattern, and every item of a legend, puts `data-*` props on its own element, where the kit's own attributes win. All
+  but `SeriesSwatch` take a `ref`, and a meter's mark takes a `className`.
 - No `style` attribute and no `<style>` element, so a server's HTML shows as it is under `default-src 'self'`.
+- A bar, meter or sparkbars fill the width they are given and ask for none, so they never widen a table's column. Give the
+  column, or a box that sizes to its content, a width.
 - `--lu-chart-bg` is the ground that marks are cut out of (default `--panel`): set it where a chart sits on another color.
-  `--lu-kpi-min` is the least width of a KPI card, and `--lu-meter-gap` the gap before a meter's overflow.
+  `--lu-kpi-min` is the least width of a KPI card, and `--lu-meter-gap` the gap before a meter's overflow where it has no
+  `overflowGapPx`.
 
 `@n-uf/ledger-ui/patterns/math` has the same geometry without React or a browser, for a server, a worker or a test:
 

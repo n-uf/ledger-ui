@@ -2,9 +2,17 @@
 
 import { type ReactElement, type ReactNode, type Ref, useId } from "react";
 import { Tooltip } from "../controls/Tooltip.tsx";
-import { ariaOf, type ControlAriaProps, cx } from "../internal/dom.ts";
+import { ariaOf, type ControlAriaProps, cx, dataPropsOf } from "../internal/dom.ts";
 import { clamp, clamp01, resolveMeterSegments } from "./math.ts";
-import { createFills, type FillPattern, type PatternTone, segmentViewport, svgIdBase } from "./svg.ts";
+import {
+  chartDefs,
+  createClips,
+  createFills,
+  type FillPattern,
+  type PatternTone,
+  segmentRect,
+  svgIdBase,
+} from "./svg.ts";
 import { useChartScrub } from "./useChartScrub.ts";
 import { useBothRefs, useElementWidth, useOwnRef } from "./useElementWidth.ts";
 
@@ -25,6 +33,8 @@ export interface StackedBarSegment {
 }
 
 export interface StackedBarProps extends ControlAriaProps {
+  /** For the bar's own element. What the kit sets itself (`data-size`) wins. */
+  readonly [key: `data-${string}`]: string | number | boolean | undefined;
   readonly segments: readonly StackedBarSegment[];
   /** What the full width stands for. Default, and at least: the sum of the segments. More leaves a quiet track. */
   readonly total?: number;
@@ -84,9 +94,20 @@ export function StackedBar(props: StackedBarProps): ReactElement {
   const { segments, total, size = "sm", gapPx = 0, minSegmentPx = 0, renderTooltip, tooltip, className, ref } = props;
   const [root, attach] = useOwnRef(ref);
   const width = useElementWidth(root);
-  const { defs, paints } = createFills(svgIdBase(useId()), segments);
+  const idBase = svgIdBase(useId());
+  const { defs, paints } = createFills(idBase, segments);
   const height = HEIGHT[size];
   const spans = layOut(segments, { total, width, gapPx, minPx: minSegmentPx });
+  const clips = createClips(idBase);
+  const rects = spans.map((span, i) =>
+    segmentRect(clips, {
+      ...span,
+      radius: height / 2,
+      paint: paints[i]!,
+      className: segments[i]!.className,
+      under: gapPx > 0 ? 0 : 0.5 / width,
+    }),
+  );
 
   const { surfaceRef, activeIndex, anchorRect, clear, surfaceProps } = useChartScrub({
     count: renderTooltip ? segments.length : 0,
@@ -115,23 +136,16 @@ export function StackedBar(props: StackedBarProps): ReactElement {
       ref={attachBoth}
       role={named || words ? "img" : undefined}
       className={cx("lu-bar", className)}
+      {...dataPropsOf(props)}
       data-size={size}
       {...ariaOf(props)}
       {...(words ? (named ? { "aria-description": words } : { "aria-label": words }) : {})}
       {...(renderTooltip ? { onPointerMove, onPointerLeave } : {})}
     >
       <svg className="lu-chart" width="100%" height="100%" aria-hidden="true" focusable="false">
-        {defs}
+        {chartDefs(defs, clips.defs)}
         <rect className="lu-track" width="100%" height="100%" rx={height / 2} />
-        {spans.map((span, i) =>
-          segmentViewport({
-            ...span,
-            radius: height / 2,
-            paint: paints[i]!,
-            className: segments[i]!.className,
-            under: gapPx > 0 ? 0 : 0.5 / width,
-          }),
-        )}
+        {rects}
       </svg>
     </div>
   );

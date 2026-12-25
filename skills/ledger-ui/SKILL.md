@@ -180,12 +180,21 @@ the app's own settings, which join the dialog's Tab cycle.
 passes `default-src 'self'`.
 
 - `StackedBar` is parts of a whole, `ZonedMeter` a gauge from 0 to 1 against a cap. What passes the cap goes in
-  `overflow`, and needs `capShare` below 1 for the room. Buttons go in `MeterRow`'s `action`, never inside the meter.
+  `overflow`, and needs `capShare` below 1 for the room (0: no track, only what goes over). Buttons go in `MeterRow`'s
+  `action`, never inside the meter.
+- `ZonedMeter` also takes `heightPx` (8), `overflowGapPx` (2), `overflow.tone` or `overflow.color`, and a `className` on a
+  mark. Its fills are solid SVG shapes, so a CSS `background` shimmer for an active hold does not paint on them: use
+  `pattern: "hatch"`, or animate `opacity` from the segment's `className` and stop it for reduced motion.
+- `data-*` goes through on every pattern and legend item (the kit's own win). A legend item's `tooltip` is null, not
+  undefined, while there is none.
+- Bars, meters and sparkbars ask for no width (`contain: inline-size`): in a box that sizes to its content, set one.
 - Every part, zone, mark and bucket has an `id` with no figure in it: a stable id is what lets a change animate.
 - Colors: a `tone` follows the look and reads at 3:1 on every zone; `color` takes any CSS color and is the app's to check.
   An app's own palette stays in the app, passed as `color`.
 - `SparkBars` keeps `tickBandPx` free for ticks, so a tick that comes moves no bar. `max` fixes the scale. With
   `renderTooltip` or `onActiveIndexChange` it is a Tab stop, so give it an `aria-label` and each bucket an `ariaValueText`.
+  `zeroBarPx` marks a `value` of exactly 0, never a missing one.
+- `scrubIndex` goes through time: PageUp is 7 steps back, PageDown 7 on, on purpose the other way round from an ARIA slider.
 - `SeriesLegend` is controlled: `hidden` and `onHiddenChange`. Set a hidden series' values to 0 and keep the scale from
   all of them (`seriesPeak`); don't take the series out, or its shapes cannot shrink.
 - `KpiCard`'s details scroll when the card is shorter than they are, so bound the grid's height or `.lu-kpi-detail`'s.
@@ -261,9 +270,11 @@ color says must also be said there by an edge in a system color, at the widths t
 In `patterns.css` the fills are the data: they keep their colors (`forced-color-adjust: none`), and what frames them does not.
 
 **Patterns.** `src/patterns/math.ts` has no import and no DOM name, and every function takes any number and gives a finite
-one. Components write geometry as SVG attributes and tones as `data-tone`, never a `style`. A bar's fills are cut by nested
-`<svg class="lu-seg-vp">` elements, never a `<clipPath>`, so `x` and `width` can transition. A new tone or zone color keeps
-every fill at 3:1 on every zone and a muted bar at 3:1 on `--panel`, in every Look × Theme.
+one. Components write geometry as SVG attributes and tones as `data-tone`, never a `style`. A bar's fill is a
+`<rect class="lu-seg-vp">` cut by the `<rect class="lu-seg-clip">` of a `<clipPath>`, both with the same transition of `x` and
+`width`. Never a nested `<svg>` with a width that changes: Chromium computes it to `auto` and does not animate it. Keep the
+clip on every edge, as an edge changes while the bar moves. A new tone or zone color keeps every fill at 3:1 on every zone
+and a muted bar at 3:1 on `--panel`, in every Look × Theme.
 
 **Tooltips.** `tooltip-model.ts` holds the timing and nesting rules as a pure reducer: change a rule there, with its
 property test, never in the component. Tooltips are not in the overlay stack, but its one Escape listener asks them
