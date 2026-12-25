@@ -92,6 +92,19 @@
     --lu-pop-line: var(--hair2);
     --lu-pop-shadow: 0 1px 2px color-mix(in srgb, var(--shadow) 45%, transparent), 0 12px 28px -10px var(--shadow);
     /*
+     * Tooltips: one elevated --panel card in every look and theme, so a swatch inside reads exactly as the mark it names.
+     * The edge is >= 3.5:1 on --panel and on --paper, the text tokens >= 4.5:1 on --lu-tip-bg.
+     */
+    --lu-tip-bg: var(--panel);
+    --lu-tip-line: color-mix(in srgb, var(--mute) 80%, var(--hair2));
+    --lu-tip-ink: var(--ink);
+    --lu-tip-mute: var(--mute);
+    --lu-tip-accent: var(--blue);
+    --lu-tip-warn: var(--orange-ink);
+    --lu-tip-danger: var(--red);
+    --lu-tip-shadow: 0 2px 6px color-mix(in srgb, var(--shadow) 55%, transparent), 0 12px 28px -8px var(--shadow);
+    --lu-tip-max-w: 320px;
+    /*
      * The edge of every solid fill (a checked checkbox, the Segmented thumb, a solid button): the fill itself in light,
      * where ink on paper already reads; the warm quiet --hair2 rim in dark, as nuf-ui draws it.
      */
@@ -111,6 +124,8 @@
     --lu-lbl-fs: var(--fs-xs);
     --lu-lbl-ls: var(--lbl-ls);
     --lu-z-popup: 200;
+    /* Above every popup: a tooltip inside one adds that popup's depth. */
+    --lu-z-tooltip: 300;
     --lu-dur-fast: 100ms;
     --lu-dur-med: 150ms;
     --lu-dur-exit: 110ms;

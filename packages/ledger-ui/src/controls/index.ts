@@ -37,3 +37,35 @@ export {
   type SelectOption,
   type SelectProps,
 } from "./Select.tsx";
+export {
+  createTooltipGroup,
+  Tooltip,
+  type TooltipGroupHandle,
+  type TooltipProps,
+  type TooltipTriggerProps,
+  type UseTooltipOptions,
+  type UseTooltipResult,
+  useTooltip,
+} from "./Tooltip.tsx";
+export {
+  TooltipBreakdown,
+  type TooltipBreakdownProps,
+  type TooltipBreakdownRow,
+  type TooltipRowTone,
+  type TooltipSwatch,
+} from "./TooltipBreakdown.tsx";
+export {
+  DEFAULT_TOOLTIP_TIMING,
+  placeTooltipRect,
+  resolveDeepestTrigger,
+  type TooltipAlign,
+  type TooltipGroupEvent,
+  type TooltipGroupState,
+  type TooltipOpenMode,
+  type TooltipPlacement,
+  type TooltipPlacementOptions,
+  type TooltipSide,
+  type TooltipTimingConfig,
+  tooltipGroupDeadline,
+  tooltipGroupReducer,
+} from "./tooltip-model.ts";

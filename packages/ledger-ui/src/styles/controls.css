@@ -861,4 +861,181 @@
     padding-top: 10px;
     border-top: 1px solid var(--hair);
   }
+
+  /* ---------- Tooltip ---------- */
+
+  .lu-tip-layer {
+    display: contents;
+  }
+
+  .lu-tip {
+    box-sizing: border-box;
+    position: fixed;
+    /* Its own width, not what is left of the viewport beside `left`: measuring it never depends on where it was. */
+    width: max-content;
+    max-width: min(var(--lu-tip-max-w), calc(100vw - 16px));
+    margin: 0;
+    padding: 6px 9px;
+    border: 1px solid var(--lu-tip-line);
+    border-radius: max(var(--r-ctl), 3px);
+    background: var(--lu-tip-bg);
+    color: var(--lu-tip-ink);
+    box-shadow: var(--lu-tip-shadow);
+    font: 400 var(--fs-s) / 1.35 var(--sans);
+    letter-spacing: normal;
+    text-align: left;
+    text-transform: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    overscroll-behavior: contain;
+    cursor: default;
+    pointer-events: none;
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity var(--lu-dur-fast) var(--lu-ease),
+      transform var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-tip[data-interactive] {
+    pointer-events: auto;
+    user-select: text;
+  }
+
+  /* It comes from the anchor and goes back to it: 4px, along the side it ended up on. */
+  .lu-tip:is([data-state="opening"], [data-state="closing"]) {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  .lu-tip[data-side="bottom"]:is([data-state="opening"], [data-state="closing"]) {
+    transform: translateY(-4px);
+  }
+
+  .lu-tip[data-side="left"]:is([data-state="opening"], [data-state="closing"]) {
+    transform: translateX(4px);
+  }
+
+  .lu-tip[data-side="right"]:is([data-state="opening"], [data-state="closing"]) {
+    transform: translateX(-4px);
+  }
+
+  .lu-tip[data-state="opening"] {
+    transition: none;
+  }
+
+  .lu-tip[data-state="closing"] {
+    pointer-events: none;
+    transition-duration: var(--lu-dur-exit);
+  }
+
+  .lu-tip-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 14px;
+  }
+
+  .lu-tip-head[data-divided] {
+    margin-bottom: 5px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid var(--hair);
+  }
+
+  .lu-tip-heading {
+    min-width: 0;
+    font-weight: var(--w-strong);
+  }
+
+  .lu-tip-meta {
+    flex: none;
+    color: var(--lu-tip-mute);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* No column gap: a column nobody fills takes no room, so each cell brings its own space. */
+  .lu-tip-grid {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: baseline;
+    row-gap: 2px;
+  }
+
+  .lu-tip-row {
+    display: contents;
+    color: var(--lu-tip-ink);
+  }
+
+  .lu-tip-row-muted {
+    color: var(--lu-tip-mute);
+  }
+
+  .lu-tip-row-accent {
+    color: var(--lu-tip-accent);
+  }
+
+  .lu-tip-row-warn {
+    color: var(--lu-tip-warn);
+  }
+
+  .lu-tip-row-danger {
+    color: var(--lu-tip-danger);
+  }
+
+  .lu-tip-swatch,
+  .lu-tip-mark {
+    grid-column: 1;
+    align-self: start;
+    margin-right: 7px;
+  }
+
+  .lu-tip-swatch {
+    box-sizing: border-box;
+    width: 8px;
+    height: 8px;
+    /* Centered on the label's first line. */
+    margin-top: calc((1.35em - 8px) / 2);
+    border-radius: 2px;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent);
+  }
+
+  .lu-tip-mark {
+    display: inline-grid;
+    place-items: center;
+    height: 1.35em;
+  }
+
+  .lu-tip-label {
+    grid-column: 2;
+    min-width: 0;
+  }
+
+  .lu-tip-value,
+  .lu-tip-detail {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .lu-tip-value {
+    grid-column: 3;
+    padding-left: 14px;
+    font-weight: 500;
+  }
+
+  .lu-tip-detail {
+    grid-column: 4;
+    padding-left: 6px;
+    color: var(--lu-tip-mute);
+  }
+
+  .lu-tip-note {
+    color: var(--lu-tip-mute);
+  }
+
+  .lu-tip-note:not(:first-child) {
+    margin-top: 5px;
+    padding-top: 5px;
+    border-top: 1px solid var(--hair);
+  }
 }
