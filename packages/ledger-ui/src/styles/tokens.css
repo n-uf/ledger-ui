@@ -91,6 +91,8 @@
     --lu-pop-bg: var(--panel);
     --lu-pop-line: var(--hair2);
     --lu-pop-shadow: 0 1px 2px color-mix(in srgb, var(--shadow) 45%, transparent), 0 12px 28px -10px var(--shadow);
+    /* What a modal or a modal drawer lays over the page. */
+    --lu-scrim-bg: var(--scrim);
     /*
      * Tooltips: one elevated --panel card in every look and theme, so a swatch inside reads exactly as the mark it names.
      * The edge is >= 3.5:1 on --panel and on --paper, the text tokens >= 4.5:1 on --lu-tip-bg.
