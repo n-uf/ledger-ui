@@ -862,6 +862,280 @@
     border-top: 1px solid var(--hair);
   }
 
+  /* ---------- Popover ---------- */
+
+  .lu-popover {
+    max-width: min(360px, calc(100vw - 16px));
+    padding: 10px 12px;
+    line-height: 1.4;
+  }
+
+  /* ---------- Modal & Drawer ---------- */
+
+  /* `contents`, so that an inline drawer is itself the item of the row it stands in. */
+  .lu-overlay {
+    display: contents;
+  }
+
+  .lu-scrim {
+    position: fixed;
+    inset: 0;
+    background: var(--lu-scrim-bg);
+    opacity: 1;
+    transition: opacity var(--lu-dur-med) var(--lu-ease);
+  }
+
+  .lu-scrim[data-state="opening"] {
+    opacity: 0;
+    transition: none;
+  }
+
+  .lu-scrim[data-state="closing"] {
+    opacity: 0;
+    transition-duration: var(--lu-dur-exit);
+  }
+
+  .lu-scrim[data-off] {
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .lu-modal-panel,
+  .lu-drawer-panel {
+    box-sizing: border-box;
+    margin: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--panel);
+    color: var(--ink);
+    font: 400 var(--fs) / 1.4 var(--sans);
+    text-align: left;
+  }
+
+  .lu-modal-panel:focus,
+  .lu-drawer-panel:focus {
+    outline: none;
+  }
+
+  /* As tall as its content, up to the window less a margin; then it scrolls. */
+  .lu-modal-panel {
+    --lu-modal-w: 480px;
+    position: fixed;
+    inset: 0;
+    width: min(var(--lu-modal-w), calc(100vw - 32px));
+    height: fit-content;
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    margin: auto;
+    border: 1px solid var(--lu-pop-line);
+    border-radius: max(var(--r-panel), var(--r-ctl));
+    box-shadow: var(--lu-pop-shadow);
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity var(--lu-dur-med) var(--lu-ease),
+      transform var(--lu-dur-med) var(--lu-ease);
+  }
+
+  .lu-modal-panel[data-size="sm"] {
+    --lu-modal-w: 360px;
+  }
+
+  .lu-modal-panel[data-size="lg"] {
+    --lu-modal-w: 640px;
+  }
+
+  .lu-modal-panel[data-size="xl"] {
+    --lu-modal-w: 880px;
+  }
+
+  .lu-modal-panel[data-size="full"] {
+    --lu-modal-w: 100vw;
+    height: calc(100vh - 32px);
+    height: calc(100dvh - 32px);
+  }
+
+  .lu-modal-panel:is([data-state="opening"], [data-state="closing"]) {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  .lu-modal-panel[data-state="opening"] {
+    transition: none;
+  }
+
+  .lu-modal-panel[data-state="closing"] {
+    pointer-events: none;
+    transition-duration: var(--lu-dur-exit);
+  }
+
+  /* An app sets the width with --lu-drawer-w: the slide of an inline drawer is as long as that. */
+  .lu-drawer-panel {
+    --lu-drawer-box: min(var(--lu-drawer-w, 400px), 100%);
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    width: var(--lu-drawer-box);
+    min-width: 0;
+    min-height: 0;
+    border: 0 solid var(--lu-pop-line);
+  }
+
+  .lu-drawer-panel[data-side="right"] {
+    border-left-width: 1px;
+  }
+
+  .lu-drawer-panel[data-side="left"] {
+    border-right-width: 1px;
+  }
+
+  .lu-drawer-panel[data-mode="overlay"] {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    box-shadow: var(--lu-pop-shadow);
+    transform: none;
+    transition: transform var(--lu-dur-med) var(--lu-ease);
+  }
+
+  .lu-drawer-panel[data-mode="overlay"][data-side="right"] {
+    right: 0;
+  }
+
+  .lu-drawer-panel[data-mode="overlay"][data-side="left"] {
+    left: 0;
+  }
+
+  .lu-drawer-panel[data-mode="overlay"]:is([data-state="opening"], [data-state="closing"]) {
+    transform: translateX(100%);
+  }
+
+  .lu-drawer-panel[data-mode="overlay"][data-side="left"]:is([data-state="opening"], [data-state="closing"]) {
+    transform: translateX(-100%);
+  }
+
+  /* It slides out of its row by a negative margin, and what is beside it takes the room as it goes. */
+  .lu-drawer-panel[data-mode="inline"] {
+    transition:
+      margin var(--lu-dur-med) var(--lu-ease),
+      opacity var(--lu-dur-med) var(--lu-ease);
+  }
+
+  .lu-drawer-panel[data-mode="inline"]:is([data-state="opening"], [data-state="closing"]) {
+    opacity: 0;
+    margin-right: calc(-1 * var(--lu-drawer-box));
+  }
+
+  .lu-drawer-panel[data-mode="inline"][data-side="left"]:is([data-state="opening"], [data-state="closing"]) {
+    margin-right: 0;
+    margin-left: calc(-1 * var(--lu-drawer-box));
+  }
+
+  .lu-drawer-panel[data-mode][data-state="opening"] {
+    transition: none;
+  }
+
+  .lu-drawer-panel[data-mode][data-state="closing"] {
+    pointer-events: none;
+    transition-duration: var(--lu-dur-exit);
+  }
+
+  /* ---------- CopyButton & FlashLabel ---------- */
+
+  /* Whole here, as the calendar's footer buttons are: it needs no surfaces.css. */
+  .lu-copy {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: var(--lu-ctl-h);
+    margin: 0;
+    padding: 0 10px;
+    border: var(--lu-ctl-bw) solid var(--lu-ctl-line);
+    border-radius: var(--r-ctl);
+    background: var(--lu-ctl-bg);
+    color: var(--ink);
+    font: 500 var(--fs) / 1 var(--sans);
+    white-space: nowrap;
+    vertical-align: middle;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      border-color var(--lu-dur-fast) var(--lu-ease),
+      background-color var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-copy[data-size="sm"] {
+    height: var(--lu-ctl-h-sm);
+    padding: 0 8px;
+    font-size: var(--fs-s);
+  }
+
+  .lu-copy:hover:not(:disabled) {
+    border-color: var(--lu-ctl-line-hover);
+    background: var(--hover);
+  }
+
+  .lu-copy:focus-visible {
+    outline: 2px solid var(--lu-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .lu-copy:disabled {
+    cursor: default;
+    opacity: 0.55;
+  }
+
+  .lu-copy-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+  }
+
+  /* Both labels share one cell, so it is always as wide as the wider. */
+  .lu-flash {
+    display: inline-grid;
+    align-items: center;
+    justify-items: center;
+    white-space: nowrap;
+  }
+
+  .lu-flash[data-align="start"] {
+    justify-items: start;
+  }
+
+  .lu-flash[data-align="end"] {
+    justify-items: end;
+  }
+
+  .lu-flash > * {
+    grid-area: 1 / 1;
+    transition: opacity var(--lu-dur-fast) var(--lu-ease);
+  }
+
+  .lu-flash-copied,
+  .lu-flash[data-copied] > .lu-flash-label {
+    opacity: 0;
+  }
+
+  .lu-flash[data-copied] > .lu-flash-copied {
+    opacity: 1;
+  }
+
+  /* As in surfaces.css. Here for the live region and the clipboard fallback of an app that has only this sheet. */
+  .lu-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   /* ---------- Tooltip ---------- */
 
   .lu-tip-layer {
@@ -1042,5 +1316,128 @@
     margin-top: 5px;
     padding-top: 5px;
     border-top: 1px solid var(--hair);
+  }
+
+  /*
+   * Forced colors drop fills and shadows, and repaint every color that is not a system color. What a fill said is said
+   * with system colors here, at the widths the controls already have, so nothing moves.
+   */
+  @media (forced-colors: active) {
+    .lu-seg,
+    .lu-sel,
+    .lu-date,
+    .lu-look-btn,
+    .lu-copy,
+    .lu-cb-box {
+      border-color: ButtonBorder;
+    }
+
+    /* The marks and fills that say "this one", kept as they are drawn here. */
+    .lu-cb[data-state="checked"] .lu-cb-box,
+    .lu-cb[data-state="indeterminate"] .lu-cb-box,
+    .lu-seg-opt[data-state="on"],
+    .lu-sel-opt[data-active],
+    .lu-cal-cell[data-selected] {
+      forced-color-adjust: none;
+      border-color: Highlight;
+      background: Highlight;
+      color: HighlightText;
+    }
+
+    /* The option carries the fill: the thumb under it has a color of its own, which is dropped. */
+    .lu-seg-thumb {
+      box-shadow: none;
+    }
+
+    .lu-cal-cell[data-today]::after {
+      background: CanvasText;
+    }
+
+    .lu-cal-cell[data-selected][data-today]::after {
+      background: HighlightText;
+    }
+
+    .lu-seg[data-dirty]::after,
+    .lu-sel[data-dirty]::after,
+    .lu-date[data-dirty]::after,
+    .lu-cb[data-dirty] .lu-cb-box::after {
+      forced-color-adjust: none;
+      background: Highlight;
+      box-shadow: 0 0 0 1.5px Canvas;
+    }
+
+    /* A color can't say "invalid" here: a dashed edge does. It is an outline, so that the box keeps its size. */
+    .lu-cb[data-invalid] .lu-cb-box,
+    .lu-seg[data-invalid],
+    .lu-sel[data-invalid],
+    .lu-date[data-invalid],
+    .lu-date[data-invalid-draft] {
+      outline: 2px dashed Mark;
+      outline-offset: 1px;
+    }
+
+    /* After the invalid edge: where the keyboard is matters more. */
+    .lu-cb-input:focus-visible + .lu-cb-box,
+    .lu-seg-opt:focus-visible,
+    .lu-sel:focus-visible,
+    .lu-date:focus-within,
+    .lu-date-clear:focus-visible,
+    .lu-date-btn:focus-visible,
+    .lu-cal-nav:focus-visible,
+    .lu-cal-cell:focus-visible,
+    .lu-cal-foot .lu-btn:focus-visible,
+    .lu-look-btn:focus-visible,
+    .lu-copy:focus-visible {
+      outline: 2px solid Highlight;
+    }
+
+    .lu-cb[data-disabled],
+    .lu-seg[data-disabled],
+    .lu-seg-opt:disabled,
+    .lu-sel:disabled,
+    .lu-sel-opt[aria-disabled="true"],
+    .lu-date[data-disabled],
+    .lu-cal-foot .lu-btn:disabled,
+    .lu-copy:disabled,
+    .lu-cb[data-disabled] .lu-cb-box {
+      border-color: GrayText;
+      color: GrayText;
+      opacity: 1;
+    }
+
+    .lu-cb[data-disabled]:is([data-state="checked"], [data-state="indeterminate"]) .lu-cb-box,
+    .lu-seg-opt[data-state="on"]:disabled {
+      border-color: GrayText;
+      background: GrayText;
+      color: Canvas;
+    }
+
+    .lu-pop,
+    .lu-tip {
+      border: 1px solid CanvasText;
+    }
+
+    /* The page behind it is as bright as the panel: the edge alone tells them apart. */
+    .lu-modal-panel {
+      border: 2px solid CanvasText;
+    }
+
+    .lu-drawer-panel {
+      border-color: CanvasText;
+    }
+
+    .lu-drawer-panel[data-mode="overlay"][data-side="right"] {
+      border-left-width: 2px;
+    }
+
+    .lu-drawer-panel[data-mode="overlay"][data-side="left"] {
+      border-right-width: 2px;
+    }
+
+    /* The swatch is the same color as the mark it names. */
+    .lu-tip-swatch {
+      forced-color-adjust: none;
+      border: 1px solid CanvasText;
+    }
   }
 }
