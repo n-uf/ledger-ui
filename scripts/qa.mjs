@@ -81,7 +81,11 @@ async function launch(pw) {
   try {
     return await pw.chromium.launch({ headless: true });
   } catch (error) {
-    const caches = [join(homedir(), "Library/Caches/ms-playwright"), join(homedir(), ".cache/ms-playwright")];
+    const caches = [
+      ...(process.env.PLAYWRIGHT_BROWSERS_PATH ? [process.env.PLAYWRIGHT_BROWSERS_PATH] : []),
+      join(homedir(), "Library/Caches/ms-playwright"),
+      join(homedir(), ".cache/ms-playwright"),
+    ];
     for (const cache of caches.filter((dir) => existsSync(dir))) {
       const shells = readdirSync(cache)
         .filter((name) => name.startsWith("chromium_headless_shell-"))

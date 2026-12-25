@@ -3,8 +3,10 @@
 # No secrets: every dependency comes from npmjs.
 #
 # Check sets (each adds up to less than the 19m ceiling):
-#   - `quick` (10m): install, build, types, lint
-#   - `full`  (18m): quick, plus the tests and the packed-tarball check
+#   - `quick`    (10m): install, build, types, lint
+#   - `full`     (18m): quick, plus the tests and the packed-tarball check
+#   - `qa-smoke` (14m): install, build, and the Chromium smoke QA check
+#   - `qa`       (18m): install, build, and the full Chromium QA suite
 version: 1
 
 ceilings:
@@ -13,10 +15,11 @@ ceilings:
 runtime:
   node: "26.13.0"
   pnpm: "10.34.7"
+  playwright_shell: true
 
 env:
   CI: "1"
-  pnpm_config_manage_package_manager_versions: "false"
+  npm_config_manage_package_manager_versions: "false"
 
 checks:
   quick:
@@ -32,3 +35,13 @@ checks:
     - lint
     - { name: test, run: [pnpm, test], timeout: 5m, proving: true }
     - { name: pack-smoke, run: [pnpm, pack-smoke], timeout: 3m, proving: true }
+
+  qa-smoke:
+    - install
+    - build
+    - { name: qa-smoke, run: [node, scripts/qa.mjs, --smoke], timeout: 8m, proving: true }
+
+  qa:
+    - install
+    - build
+    - { name: qa, run: [node, scripts/qa.mjs], timeout: 12m, proving: true }
