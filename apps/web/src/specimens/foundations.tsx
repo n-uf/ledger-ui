@@ -156,7 +156,7 @@ export function TokensMatrix(): ReactElement {
   return (
     <Specimen
       knobs={
-        <span className="lab-knob">
+        <span className="lab-knob lab-profile-knob">
           <span className="lu-lbl" id="matrix-profile">
             Profile
           </span>
