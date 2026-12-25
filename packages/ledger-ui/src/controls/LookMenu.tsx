@@ -1,10 +1,10 @@
 "use client";
 
-import { type ReactElement, type Ref, useId, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, type Ref, useId, useRef, useState } from "react";
 import { LOOK_IDS, type LookId, THEME_IDS, type ThemeId } from "../foundations/look.ts";
 import { useOptionalLook } from "../foundations/react.tsx";
 import type { LookStore } from "../foundations/store.ts";
-import { ariaOf, ChevronIcon, type ControlAriaProps, cx, cycleTab } from "./parts.tsx";
+import { ariaOf, ChevronIcon, type ControlAriaProps, cx, cycleTab, PaletteIcon } from "./parts.tsx";
 import { usePopup } from "./popup.tsx";
 import type { PopupAlign } from "./popup-model.ts";
 import { Segmented } from "./Segmented.tsx";
@@ -23,6 +23,12 @@ export interface LookMenuProps extends ControlAriaProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   align?: PopupAlign;
+  /** "full" shows the look's name; "icon" is a square button with a palette icon. Default: "full". */
+  trigger?: "full" | "icon";
+  /** The trigger's native tooltip. */
+  title?: string;
+  /** An app's own settings, under the theme switch. Its controls are part of the dialog's Tab cycle. */
+  footer?: ReactNode;
   className?: string;
   ref?: Ref<HTMLButtonElement>;
   /** See `UsePopupOptions.portalContainer`. */
@@ -43,7 +49,7 @@ const DEFAULT_THEME_LABELS: Readonly<Record<ThemeId, string>> = { light: "Light"
  * switch. The Select's list is a child popup: Escape closes it first, then the menu.
  */
 export function LookMenu(props: LookMenuProps): ReactElement {
-  const { align = "right", className, ref, portalContainer } = props;
+  const { align = "right", className, footer, ref, portalContainer, trigger = "full" } = props;
   const fromStore = useOptionalLook(props.store);
   const look = props.look ?? fromStore?.look ?? "s2-paper";
   const theme = props.theme ?? fromStore?.theme ?? "light";
@@ -89,6 +95,8 @@ export function LookMenu(props: LookMenuProps): ReactElement {
         aria-expanded={open}
         aria-controls={popup.mounted ? id : undefined}
         data-state={open ? "open" : "closed"}
+        data-trigger={trigger === "icon" ? "icon" : undefined}
+        title={props.title}
         onClick={() => setOpen(!open)}
         {...ariaOf(props)}
         aria-label={
@@ -96,18 +104,24 @@ export function LookMenu(props: LookMenuProps): ReactElement {
           (props["aria-labelledby"] ? undefined : `Look: ${lookLabel(look)}, ${themeLabel(theme)}`)
         }
       >
-        <span className="lu-look-swatch" aria-hidden="true" />
-        <span className="lu-look-name">
-          <span className="lu-look-text">{lookLabel(look)}</span>
-          {LOOK_IDS.map((id) => (
-            <span key={id} className="lu-look-reserve" aria-hidden="true">
-              {lookLabel(id)}
+        {trigger === "icon" ? (
+          <PaletteIcon />
+        ) : (
+          <>
+            <span className="lu-look-swatch" aria-hidden="true" />
+            <span className="lu-look-name">
+              <span className="lu-look-text">{lookLabel(look)}</span>
+              {LOOK_IDS.map((id) => (
+                <span key={id} className="lu-look-reserve" aria-hidden="true">
+                  {lookLabel(id)}
+                </span>
+              ))}
             </span>
-          ))}
-        </span>
-        <span className="lu-look-chev" aria-hidden="true">
-          <ChevronIcon />
-        </span>
+            <span className="lu-look-chev" aria-hidden="true">
+              <ChevronIcon />
+            </span>
+          </>
+        )}
       </button>
       {popup.portal(
         <div
@@ -146,6 +160,9 @@ export function LookMenu(props: LookMenuProps): ReactElement {
             onChange={(value) => setTheme?.(value)}
             disabled={!setTheme}
           />
+          {footer === undefined || footer === null || typeof footer === "boolean" ? null : (
+            <div className="lu-look-footer">{footer}</div>
+          )}
         </div>,
       )}
     </>
