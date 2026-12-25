@@ -28,7 +28,7 @@ pnpm add @n-uf/ledger-ui @n-uf/placement react react-dom   # pin the exact versi
 | `@n-uf/ledger-ui/dates` | Pure ISO day and month math (`isValidIsoDate`, `shiftIsoDate`, `shiftMonth`, `monthGrid`) | nothing |
 | `@n-uf/ledger-ui/foundations` | Look store, `LookProvider`, `useLook`, `applyInitialLook`, `getLookBootScript` | React 19 |
 | `@n-uf/ledger-ui/controls` | `usePopup`, `Tooltip`, `TooltipBreakdown`, `useTooltip`, `Checkbox`, `Segmented`, `Select`, `DateInput`, `MonthInput`, `LookMenu` | React 19, `@n-uf/placement` |
-| `@n-uf/ledger-ui/chrome` | `EnvBadge` (`tone`: `proto`, `preview`, `live`) | React 19 |
+| `@n-uf/ledger-ui/chrome` | `EnvBadge` (`tone`: `proto`, `preview`, `live`; any span attribute or handler) | React 19 |
 | `@n-uf/ledger-ui/chrome/tiling` | `createTilingTheme`, `createTilingStripTheme`, `tilingVars`, `tilingInteraction`, `tilingConfigFor`, `PaneButtons`, `PaneGrip` | React 19, `@n-uf/hypr-tiling` (optional peer) |
 | `@n-uf/ledger-ui/blocks` | Data tables: `useTableFit`, `createTableStore`, `useTableControls`, `ResizeGrip`, `SortGlyph`, `ResetColumnsButton`, `measureGridColLeast` | React 19 |
 | `@n-uf/ledger-ui/{tokens,surfaces,controls,styles}.css` | Flat stylesheets; `styles.css` is all three | nothing |
@@ -82,7 +82,10 @@ Submit while `!valid`. Enter settles a changed field without submitting the form
 and flex children keep their place. `<TooltipBreakdown heading meta rows note>` is the content for figures.
 
 - Remove the `title`: a trigger that keeps one shows two tooltips (development builds warn once per element). Checks that
-  select by `[title]` need another hook, such as a `data-*` attribute.
+  select by `[title]` need another hook, such as a `data-*` attribute. Under an ancestor with a `title`, put `title=""` on
+  the trigger to silence that one; the kit never adds it.
+- Toggle `disabled` and keep `<Tooltip>` mounted: adding or removing the wrapper remounts the trigger and drops its ref.
+- Dense 24px rows take `interactive={false}`, so the card never catches the pointer on its way to the next row.
 - Rows take `swatch` (a color, `{ background, borderColor }` for a pattern, or an element), `label`, `value`, `detail` and
   `tone` (`muted`, `accent`, `warn`, `danger`). The card is always `--panel`, so a swatch is the color of its mark.
 - Timing: 350ms cold, 120ms to cross onto the tooltip, 300ms warm, where the next trigger opens at once.
@@ -93,6 +96,8 @@ and flex children keep their place. `<TooltipBreakdown heading meta rows note>` 
 - Charts: no child, `open`, `anchorRect` (viewport coordinates, 0×0 is fine) and `anchorRef` (the chart, for its scope and
   popup). `offset={14}` clears the cursor. The pointer passes through.
 - Escape closes the tooltip before its popup; a popup opening closes the tooltips outside it, except controlled ones.
+- An app's own popover or modal with `window` capture listeners runs before the kit: on Escape return early while
+  `hasOpenTooltipFor()` (or `hasOpenTooltipFor(element)`), and on a press test `tooltipAnchorOf(event.target) ?? event.target`.
 - `--lu-tip-*` are the tokens and `--lu-z-tooltip: 300` the layer. An app with its own tooltip colors deletes them.
 
 **Segmented options and the look menu.** An option's `aria-label` names a short label and `optionProps` adds `data-*`, a

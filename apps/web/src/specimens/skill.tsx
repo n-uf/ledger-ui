@@ -37,6 +37,8 @@ const CARDS: readonly Card[] = [
       'Guard unlayered host resets with :where(:not([class^="lu-"], [class*=" lu-"])) so resets stay (0,1,1) and never clobber .lu-* controls.',
       "Create the look store (createLookStore, LookProvider, useLook); set look, theme and profile before first paint with applyInitialLook or getLookBootScript.",
       "Replace title= with <Tooltip>, and figures in it with <TooltipBreakdown>: no wrapper, and touch never opens one.",
+      'Keep <Tooltip> mounted and toggle disabled; interactive={false} in 24px rows; title="" on the trigger under an ancestor\'s title.',
+      "A popover of your own on window capture asks hasOpenTooltipFor() on Escape and tooltipAnchorOf(event.target) on a press.",
       "Preview another look in place with [data-ledger-scope]; link the live source with LOCAL_LIB_REPOS.",
     ],
   },

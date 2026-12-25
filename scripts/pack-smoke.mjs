@@ -60,6 +60,7 @@ const EXPECTED = {
     "createTooltipGroup",
     "findTypeaheadOptionIndex",
     "hasOpenPopupFor",
+    "hasOpenTooltipFor",
     "isInsidePopupFor",
     "nextEnabledOptionIndex",
     "nextSegmentedIndex",
@@ -73,6 +74,7 @@ const EXPECTED = {
     "stepPickerDraft",
     "syncDateFocusToMonth",
     "syncMonthFocusToYear",
+    "tooltipAnchorOf",
     "tooltipGroupDeadline",
     "tooltipGroupReducer",
     "usePopup",
@@ -265,7 +267,7 @@ export const noRow: TooltipBreakdownRow = { label: "A", tone: "loud" };
 export const noOption: SegmentedOption = { value: "a", label: "A", optionProps: { role: "tab" } };
 import { EnvBadge, type EnvBadgeProps, type EnvBadgeTone } from "${NAME}/chrome";
 export const tone: EnvBadgeTone = "preview";
-export const badge: EnvBadgeProps = { tone, title: "Sample data" };
+export const badge: EnvBadgeProps = { tone, title: "Sample data", tabIndex: 0, onPointerEnter: () => {} };
 export const Badge: typeof EnvBadge = EnvBadge;
 // @ts-expect-error a tone that does not exist
 export const noTone: EnvBadgeTone = "staging";

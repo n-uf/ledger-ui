@@ -652,6 +652,8 @@ describe("LookMenu", () => {
     };
     expect(draw().querySelector(".lu-look-footer")).toBeNull();
     expect(draw(false).querySelector(".lu-look-footer")).toBeNull();
+    expect(draw("").querySelector(".lu-look-footer")).toBeNull();
+    expect(draw(0).querySelector(".lu-look-footer")?.textContent).toBe("0");
     const dialog = draw(
       <>
         <input type="checkbox" id="dense" />

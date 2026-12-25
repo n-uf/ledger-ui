@@ -16,7 +16,15 @@ export {
   type PickerDraftStep,
   stepPickerDraft,
 } from "./picker-draft.ts";
-export { hasOpenPopupFor, isInsidePopupFor, type UsePopupOptions, type UsePopupResult, usePopup } from "./popup.tsx";
+export {
+  hasOpenPopupFor,
+  hasOpenTooltipFor,
+  isInsidePopupFor,
+  tooltipAnchorOf,
+  type UsePopupOptions,
+  type UsePopupResult,
+  usePopup,
+} from "./popup.tsx";
 export {
   type PopupAlign,
   type PopupNodeSnapshot,

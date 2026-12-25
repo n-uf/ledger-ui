@@ -253,7 +253,7 @@ export interface UseTooltipOptions {
   readonly anchorRef?: RefObject<Element | null>;
   /** A rect in viewport coordinates to hang from, such as a 0×0 point on a chart. */
   readonly anchorRect?: PopupRect | null;
-  /** Default: "top". The opposite side is taken when only that fits. */
+  /** Default: "top". The opposite side is taken when only that fits; "left" and "right" go above or below when neither does. */
   readonly side?: TooltipSide;
   /** Default: "center". */
   readonly align?: TooltipAlign;
@@ -339,7 +339,7 @@ function chain<E>(theirs: ((event: E) => void) | undefined, ours: (event: E) => 
  * element is added around the trigger. Touch never opens it, so nothing in it may be the only place to learn something.
  */
 export function useTooltip(options: UseTooltipOptions = {}): UseTooltipResult {
-  const { anchorRect, anchorRef, disabled = false, maxWidth, onOpenChange, portalContainer } = options;
+  const { anchorRect, disabled = false, maxWidth, onOpenChange, portalContainer } = options;
   const interactive = options.interactive ?? anchorRect === undefined;
   const group = storeOf(options.group);
   const key = useId();
@@ -355,9 +355,9 @@ export function useTooltip(options: UseTooltipOptions = {}): UseTooltipResult {
     () => false,
   );
   const anchorElement = useCallback((): Element | null => latest.current.anchorRef?.current ?? trigger.current, []);
-  // `anchorRect: null` says there is no point yet: with no element either, there is nowhere to show it.
-  const open =
-    !disabled && (options.open ?? requested) && (anchorRect !== null || (anchorRef ?? trigger).current !== null);
+  // `anchorRect: null` says there is no point yet: nowhere to show it, whatever `anchorRef` holds.
+  // Not a check of the refs: a tooltip open from its first render has none yet, and is placed once they are set.
+  const open = !disabled && (options.open ?? requested) && anchorRect !== null;
 
   const [phase, setPhase] = useState<Phase>(open ? "opening" : "closed");
   const [position, setPosition] = useState<Position | null>(null);
@@ -380,7 +380,9 @@ export function useTooltip(options: UseTooltipOptions = {}): UseTooltipResult {
     onOpenChange?.(requested);
   }, [requested, onOpenChange]);
 
-  useEffect(() => warnAboutTitle(trigger.current));
+  useEffect(() => {
+    if (!disabled) warnAboutTitle(trigger.current);
+  });
 
   /** Where the anchor was when the tooltip was last placed. */
   const seenAt = useRef<DOMRect | null>(null);
@@ -500,6 +502,7 @@ export function useTooltip(options: UseTooltipOptions = {}): UseTooltipResult {
     window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", reposition);
     window.visualViewport?.addEventListener("resize", reposition);
+    window.visualViewport?.addEventListener("scroll", reposition);
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => reposition()) : null;
     if (tip.current) observer?.observe(tip.current);
     const anchor = anchorElement();
@@ -508,6 +511,7 @@ export function useTooltip(options: UseTooltipOptions = {}): UseTooltipResult {
       window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", reposition);
       window.visualViewport?.removeEventListener("resize", reposition);
+      window.visualViewport?.removeEventListener("scroll", reposition);
       observer?.disconnect();
     };
   }, [live, group, key, reposition, anchorElement]);

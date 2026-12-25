@@ -1014,11 +1014,15 @@
   .lu-tip-detail {
     text-align: right;
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
   }
 
   .lu-tip-value {
     grid-column: 3;
+    box-sizing: border-box;
+    /* Three fifths of the widest card: a figure never gets there, and a long text wraps instead of crushing the label. A
+       floor on the label's column would do the reverse to the figure beside a long id. */
+    max-width: calc(min(var(--lu-tip-max-w), 100vw - 16px) * 0.6);
+    overflow-wrap: break-word;
     padding-left: 14px;
     font-weight: 500;
   }
@@ -1026,6 +1030,7 @@
   .lu-tip-detail {
     grid-column: 4;
     padding-left: 6px;
+    white-space: nowrap;
     color: var(--lu-tip-mute);
   }
 

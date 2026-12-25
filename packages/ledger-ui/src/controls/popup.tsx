@@ -114,7 +114,7 @@ export function contains(el: Element | null, target: unknown): boolean {
 }
 
 /** The deepest open popup whose element holds `target`. */
-function popupHolding(target: unknown): string | null {
+function popupHolding(target: EventTarget | null): string | null {
   const node = tooltipAnchorOf(target) ?? target;
   let hit: string | null = null;
   for (const entry of registry.values()) if (contains(entry.popup(), node)) hit = entry.id;
@@ -174,12 +174,25 @@ export function dismissActiveTooltip(): boolean {
   return false;
 }
 
-/** The anchor of the tooltip that holds `target`, or null when no tooltip does. */
-function tooltipAnchorOf(target: unknown): Element | null {
+/**
+ * The anchor of the open tooltip that holds `target`, or null when none does. For a popover or modal of your own: a press
+ * on a tooltip's card counts as one on its anchor.
+ */
+export function tooltipAnchorOf(target: EventTarget | null): Element | null {
   for (const entry of tooltipDismissers) {
     if (contains(entry.surface?.() ?? null, target)) return entry.anchor?.() ?? null;
   }
   return null;
+}
+
+/**
+ * Whether a tooltip is open: any at all without `owner`, else one anchored at or inside it (null: none). A capture
+ * listener on `window` runs before the kit's own, so a popover or modal with one asks this to leave Escape to the tooltip.
+ */
+export function hasOpenTooltipFor(owner?: Element | null): boolean {
+  if (owner === undefined) return tooltipDismissers.size > 0;
+  for (const entry of tooltipDismissers) if (contains(owner, entry.anchor?.())) return true;
+  return false;
 }
 
 function anchorHolding(target: unknown): string | null {

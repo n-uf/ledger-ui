@@ -53,9 +53,33 @@ function ruleFor(side: TooltipSide, align: TooltipAlign, offset: number): Positi
   };
 }
 
+/** How far `a` and `b` overlap along one axis: negative when apart, 0 when they touch, and 0 for a point inside too. */
+function overlapAlong(a: number, aLength: number, b: number, bLength: number): number {
+  return Math.min(a + aLength, b + bLength) - Math.max(a, b);
+}
+
+/** Whether `rect` lies over `anchor`, a 0×0 anchor included. Touching edges, give or take a rounding error, do not count. */
+function covers(rect: PopupRect, anchor: PopupRect): boolean {
+  const eps = 0.02;
+  return (
+    rect.x + rect.width > anchor.x + eps &&
+    anchor.x + anchor.width > rect.x + eps &&
+    rect.y + rect.height > anchor.y + eps &&
+    anchor.y + anchor.height > rect.y + eps
+  );
+}
+
+function overlapArea(rect: PopupRect, anchor: PopupRect): number {
+  return (
+    Math.max(0, overlapAlong(rect.x, rect.width, anchor.x, anchor.width)) *
+    Math.max(0, overlapAlong(rect.y, rect.height, anchor.y, anchor.height))
+  );
+}
+
 /**
  * Where a tooltip of `size` goes for an anchor (which may be a 0×0 point): on `side`, or on the opposite side when only
- * that fits, then slid and at last cut to stay `VIEWPORT_MARGIN` inside the viewport.
+ * that fits, then slid and at last cut to stay `VIEWPORT_MARGIN` inside the viewport. When neither "left" nor "right"
+ * has the room, as on a phone, it goes below or above instead of over the anchor.
  */
 export function placeTooltipRect(
   anchorRect: PopupRect,
@@ -71,23 +95,30 @@ export function placeTooltipRect(
     height: Math.max(0, viewport.height - 2 * VIEWPORT_MARGIN),
   };
   const anchor = { x: anchorRect.x, y: anchorRect.y, width: anchorRect.width, height: anchorRect.height };
-  const placed = positionPopup(
-    anchor,
-    { width: size.width, height: size.height },
-    bounds,
-    ruleFor(side, align, offset),
-  );
-  const vertical = side === "top" || side === "bottom";
-  const flippedSide = vertical ? placed.flipped.y : placed.flipped.x;
-  const flippedAlign = vertical ? placed.flipped.x : placed.flipped.y;
-  return {
-    x: placed.rect.x,
-    y: placed.rect.y,
-    width: placed.rect.width,
-    height: placed.rect.height,
-    side: flippedSide ? OPPOSITE_SIDE[side] : side,
-    align: flippedAlign ? OPPOSITE_ALIGN[align] : align,
+  const placeOn = (side: TooltipSide, align: TooltipAlign): TooltipPlacement => {
+    const { rect, flipped } = positionPopup(
+      anchor,
+      { width: size.width, height: size.height },
+      bounds,
+      ruleFor(side, align, offset),
+    );
+    const vertical = side === "top" || side === "bottom";
+    return {
+      x: rect.x,
+      y: rect.y,
+      width: rect.width,
+      height: rect.height,
+      side: (vertical ? flipped.y : flipped.x) ? OPPOSITE_SIDE[side] : side,
+      align: (vertical ? flipped.x : flipped.y) ? OPPOSITE_ALIGN[align] : align,
+    };
   };
+  const placed = placeOn(side, align);
+  if (side === "top" || side === "bottom" || !covers(placed, anchor)) return placed;
+  const above = anchor.y - bounds.y;
+  const below = bounds.y + bounds.height - (anchor.y + anchor.height);
+  const fallback = placeOn(below >= above ? "bottom" : "top", "center");
+  const better = !covers(fallback, anchor) || overlapArea(fallback, anchor) < overlapArea(placed, anchor);
+  return better ? fallback : placed;
 }
 
 export interface TooltipTimingConfig {
@@ -235,6 +266,9 @@ function enter(now: TooltipGroupState, id: string, t: number, isAncestor: boolea
 
 function leave(now: TooltipGroupState, id: string, t: number, ancestorId: string | null): TooltipGroupState {
   switch (now.phase) {
+    case "idle":
+      // Escape or a press closed the inner one: the pointer was inside the ancestor all along, so no enter will follow.
+      return ancestorId === null ? now : { phase: "opening", id: ancestorId, since: t };
     case "opening":
       if (now.id !== id) return now;
       return ancestorId === null ? IDLE : { phase: "opening", id: ancestorId, since: t };

@@ -110,6 +110,51 @@ describe("placeTooltipRect", () => {
     expect(placeTooltipRect(anchor, size, viewport, { side: "right" })).toMatchObject({ x: 306, y: 195 });
   });
 
+  it("on a phone, a side with no room on either hand goes below or above, whichever has more", () => {
+    const viewport = { width: 390, height: 844 };
+    const size = { width: 280, height: 90 };
+    for (const side of ["left", "right"] as const) {
+      const high = { x: 120, y: 200, width: 150, height: 24 };
+      expect(placeTooltipRect(high, size, viewport, { side, align: "start" })).toEqual({
+        x: 55,
+        y: 230,
+        ...size,
+        side: "bottom",
+        align: "center",
+      });
+      expect(placeTooltipRect({ ...high, y: 700 }, size, viewport, { side })).toMatchObject({ y: 604, side: "top" });
+      // A point it would cover counts too, though the two share no area.
+      const point = { x: 195, y: 200, width: 0, height: 0 };
+      expect(placeTooltipRect(point, size, viewport, { side })).toMatchObject({ x: 55, y: 206, side: "bottom" });
+    }
+    // One side fits: it stays beside the anchor.
+    const edge = { x: 10, y: 200, width: 40, height: 24 };
+    expect(placeTooltipRect(edge, size, viewport, { side: "left" })).toMatchObject({ x: 56, side: "right" });
+  });
+
+  it("left and right never cover an anchor that some side has the room to clear", () => {
+    const inline = scene.filter((s) => s.side === "left" || s.side === "right");
+    fc.assert(
+      fc.property(inline, ({ anchor, size, viewport, side, align, offset }) => {
+        const free = {
+          left: anchor.x - VIEWPORT_MARGIN,
+          right: viewport.width - VIEWPORT_MARGIN - (anchor.x + anchor.width),
+          top: anchor.y - VIEWPORT_MARGIN,
+          bottom: viewport.height - VIEWPORT_MARGIN - (anchor.y + anchor.height),
+        };
+        const besides = Math.max(free.left, free.right) >= size.width + offset;
+        const fitsAcross = Math.max(free.top, free.bottom) >= size.height + offset;
+        fc.pre(besides || fitsAcross);
+        const p = placeTooltipRect(anchor, size, viewport, { side, align, offset });
+        const over =
+          Math.min(p.x + p.width, anchor.x + anchor.width) - Math.max(p.x, anchor.x) > 2 * EPS &&
+          Math.min(p.y + p.height, anchor.y + anchor.height) - Math.max(p.y, anchor.y) > 2 * EPS;
+        expect(over).toBe(false);
+      }),
+      { numRuns: 1000 },
+    );
+  });
+
   it("cuts a tooltip taller than the viewport instead of hiding its start", () => {
     const p = placeTooltipRect(
       { x: 50, y: 50, width: 0, height: 0 },
@@ -290,6 +335,19 @@ describe("tooltipGroupReducer", () => {
     expect(state).toEqual({ phase: "closing", id: "child", since: 10, pendingAncestorId: "row" });
     state = tooltipGroupReducer(state, { type: "pointer-leave", id: "row", t: 20 });
     expect(state).toMatchObject({ phase: "closing", pendingAncestorId: null });
+  });
+
+  it("from an inner trigger that Escape or a press closed, the one around it gets its own cold delay", () => {
+    for (const event of [{ type: "escape" as const }, { type: "pointer-down" as const, id: "child" }]) {
+      let state: TooltipGroupState = { phase: "open", id: "child", mode: "pointer" };
+      state = tooltipGroupReducer(state, { ...event, t: 100 });
+      expect(state).toEqual({ phase: "idle" });
+      expect(tooltipGroupReducer(state, { type: "pointer-leave", id: "child", t: 200 })).toEqual({ phase: "idle" });
+      state = tooltipGroupReducer(state, { type: "pointer-leave", id: "child", t: 200, fallbackAncestorId: "row" });
+      expect(state).toEqual({ phase: "opening", id: "row", since: 200 });
+      expect(shown(tooltipGroupReducer(state, { type: "tick", t: 200 + openDelayMs - 1 }))).toBeNull();
+      expect(shown(tooltipGroupReducer(state, { type: "tick", t: 200 + openDelayMs }))).toBe("row");
+    }
   });
 
   it("the trigger, its tooltip and back within the grace never close it", () => {
