@@ -11,9 +11,10 @@
     "types": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@n-uf/hypr-tiling": "26.12.13",
+    "@n-uf/hypr-tiling": "26.12.14",
     "@n-uf/ledger-ui": "workspace:*",
-    "@n-uf/placement": ">=26.12.21",
+    "@n-uf/motion": ">=26.12.23",
+    "@n-uf/placement": ">=26.12.23",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

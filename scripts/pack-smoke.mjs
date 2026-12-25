@@ -200,6 +200,8 @@ const STYLESHEETS = [
 const TILING_STYLESHEET = "./tiling.css";
 /** The optional peer. Only dist/chrome/tiling may name it, and fixture A does not have it. */
 const TILING = "@n-uf/hypr-tiling";
+/** Required peer of @n-uf/hypr-tiling; fixture A stays strictly without it, fixture B installs it beside tiling. */
+const MOTION = "@n-uf/motion";
 const LAYER_LINE =
   "@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks, ledger.patterns;";
 
@@ -382,6 +384,7 @@ niceScale("80");
 /** Fixture A: the tiling package really is missing, and only ./chrome/tiling minds. */
 const CONSUMER_A_MJS = `${CONSUMER_MJS}
 await assert.rejects(import("${TILING}"), { code: "ERR_MODULE_NOT_FOUND" });
+await assert.rejects(import("${MOTION}"), { code: "ERR_MODULE_NOT_FOUND" });
 await assert.rejects(import("${NAME}/chrome/tiling"), { code: "ERR_MODULE_NOT_FOUND" });
 `;
 
@@ -665,9 +668,19 @@ try {
   );
   const size = readdirSync(files, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).length;
   console.log(`pack-smoke: packed ${manifest.name}@${manifest.version}, ${size} files`);
-  const tiling = { [TILING]: installedVersion(TILING) };
+  const tiling = {
+    [TILING]: installedVersion(TILING),
+    [MOTION]: installedVersion(MOTION, "apps/web"),
+  };
   consume("A", `without ${TILING}`, tarball, versions, CONSUMER_A_MJS, CONSUMER_TS);
-  consume("B", `with ${TILING}@${tiling[TILING]}`, tarball, { ...versions, ...tiling }, CONSUMER_B_MJS, CONSUMER_B_TS);
+  consume(
+    "B",
+    `with ${TILING}@${tiling[TILING]} and ${MOTION}@${tiling[MOTION]}`,
+    tarball,
+    { ...versions, ...tiling },
+    CONSUMER_B_MJS,
+    CONSUMER_B_TS,
+  );
   consumeAlone(files);
   console.log("pack-smoke: PASS");
 } finally {
@@ -743,8 +756,8 @@ function dependsOnWorkspace({ dependencies, peerDependencies, optionalDependenci
   );
 }
 
-function installedVersion(name) {
-  const file = join(root, "packages/ledger-ui/node_modules", name, "package.json");
+function installedVersion(name, workspace = "packages/ledger-ui") {
+  const file = join(root, workspace, "node_modules", name, "package.json");
   return JSON.parse(readFileSync(file, "utf8")).version;
 }
 
