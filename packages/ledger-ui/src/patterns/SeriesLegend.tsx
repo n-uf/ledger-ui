@@ -71,7 +71,10 @@ export interface SeriesLegendItem {
   readonly tone?: PatternTone;
   readonly color?: string;
   readonly stripeColor?: string;
-  /** On hover, and on keyboard focus where the item is a button. One that comes and goes is null while there is none. */
+  /**
+   * On hover, and on keyboard focus where the item is a button. Can toggle between absent and present without
+   * remounting the item.
+   */
   readonly tooltip?: ReactNode;
   readonly className?: string;
 }
@@ -142,24 +145,14 @@ export function SeriesLegend(props: SeriesLegendProps): ReactElement {
           "data-hidden": off ? "" : undefined,
         };
         const element = onHiddenChange ? (
-          <button
-            key={item.id}
-            type="button"
-            aria-pressed={!off}
-            onClick={(event) => onClick(event, item.id)}
-            {...shared}
-          >
+          <button type="button" aria-pressed={!off} onClick={(event) => onClick(event, item.id)} {...shared}>
             {content}
           </button>
         ) : (
-          <span key={item.id} {...shared}>
-            {content}
-          </span>
+          <span {...shared}>{content}</span>
         );
-        // Null keeps the wrapper, so the button stays the same element and keeps the focus.
-        return item.tooltip === undefined ? (
-          element
-        ) : (
+        // Always wrap so toggling `tooltip` between absent and present keeps the same element and focus.
+        return (
           <Tooltip key={item.id} content={item.tooltip}>
             {element}
           </Tooltip>

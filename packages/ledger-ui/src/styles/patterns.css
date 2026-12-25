@@ -152,7 +152,8 @@
 
   /* Where the track ends and the room past it starts. The two are told apart by color, so it shows in forced colors only. */
   .lu-meter-cap-edge {
-    stroke: transparent;
+    fill: transparent;
+    transition: x var(--lu-dur-med) var(--lu-ease);
   }
 
   /*
@@ -217,11 +218,13 @@
     font: 400 var(--fs-s) / 16px var(--sans);
   }
 
-  /* Flex, not a line of text: a figure in another font has its own line of 16px and cannot stretch the row's. */
+  /*
+   * Keep mixed-font figures within .lu-meter-row's 16px row height while preserving inline whitespace (unlike
+   * inline-flex, which collapses whitespace between text and child spans like `56% <span>$1,204</span>`).
+   */
   .lu-meter-label,
   .lu-meter-figure {
-    display: inline-flex;
-    align-items: center;
+    line-height: 1;
   }
 
   .lu-meter-label {
@@ -525,6 +528,7 @@
     .lu-meter,
     .lu-meter-fills,
     .lu-meter-gap,
+    .lu-meter-cap-edge,
     .lu-mark,
     .lu-mark-halo,
     .lu-mark-ink,
@@ -568,7 +572,7 @@
     }
 
     .lu-meter-cap-edge {
-      stroke: CanvasText;
+      fill: CanvasText;
       shape-rendering: crispEdges;
     }
 

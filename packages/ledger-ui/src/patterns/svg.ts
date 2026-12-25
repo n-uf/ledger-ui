@@ -149,12 +149,14 @@ export interface SegmentRectOptions {
 }
 
 /**
- * One stretch of a horizontal bar: a `<rect>`, whose `x` and `width` run as CSS transitions in every browser (Chromium
- * computes those of a nested `<svg>` to `auto`, which does not). One round end is a rect a whole chart longer on its square
- * side, cut to the stretch by a `<clipPath>`.
+ * One stretch of a horizontal bar: a `<rect>`, whose `x` and `width` run as CSS transitions (Chromium computes those of
+ * a nested `<svg>` to `auto`, which does not). One round end is a rect a whole chart longer on its square side, cut to
+ * the stretch by a `<clipPath>`.
  *
- * Every edge has the clip, though only `start` and `end` need it at rest. An edge changes while the bar moves, as when the
- * next segment empties, and the long rect then shrinks to its stretch in view: uncut, it would sweep over the whole chart.
+ * Every edge has the clip, though only `start` and `end` need it at rest. An edge changes while the bar moves, as when
+ * the next segment empties, and the long rect then shrinks to its stretch in view: uncut, it would sweep over the whole
+ * chart. Chromium animates both rects in lockstep; even if WebKit or Firefox snaps clip transitions, resting geometry
+ * and persistent clipping remain intact across engines.
  */
 export function segmentRect(clips: Clips, options: SegmentRectOptions): ReactElement {
   const { key, x0, x1, edge, radius, paint, className, under = 0 } = options;

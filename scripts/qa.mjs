@@ -3910,7 +3910,7 @@ async function checkMeterFills(page, label) {
   );
   await page.emulateMedia({ reducedMotion: "no-preference" });
 
-  // A meter without heightPx is 8px high, and a figure in a font of its own does not stretch its row.
+  // A meter without heightPx is 8px high, and a figure in a font of its own keeps its row and inline whitespace.
   const heights = await page.evaluate((s) => {
     const row = document.querySelector(`${s} .lu-meter-row`);
     const high = () => row.getBoundingClientRect().height;
@@ -3918,18 +3918,26 @@ async function checkMeterFills(page, label) {
     const button = row.querySelector(".lu-btn");
     button.style.display = "none";
     const plain = high();
+    const figure = row.querySelector(".lu-meter-figure");
+    const existingCount = figure.childNodes.length;
+    const space = document.createTextNode(" ");
     const mono = document.createElement("span");
     mono.style.fontFamily = "monospace";
     mono.textContent = "$1,204";
-    row.querySelector(".lu-meter-figure").append(mono);
+    figure.append(space, mono);
     const mixed = high();
+    const range = document.createRange();
+    range.setStart(figure, 0);
+    range.setEnd(figure, existingCount);
+    const gap = mono.getBoundingClientRect().left - range.getBoundingClientRect().right;
+    space.remove();
     mono.remove();
     button.style.display = "";
-    return { meter: row.querySelector(".lu-meter").getBoundingClientRect().height, plain, mixed };
+    return { meter: row.querySelector(".lu-meter").getBoundingClientRect().height, plain, mixed, gap };
   }, testIdOf("zm-pools"));
   check(
-    heights.meter === 8 && heights.mixed === heights.plain,
-    `patterns: a meter is 8px high and a second font keeps its row ${label}`,
+    heights.meter === 8 && heights.mixed === heights.plain && heights.gap > 0,
+    `patterns: a meter is 8px high and a second font keeps its row and whitespace ${label}`,
     JSON.stringify(heights),
   );
 
@@ -4454,7 +4462,7 @@ async function checkForcedColors(browser, base, errors) {
     await isColor("its zones are the ground", `${testIdOf("zm-pools")} .lu-zone`, "fill", ["Canvas"]);
     await isColor("its marks are drawn", `${testIdOf("zm-pools")} .lu-mark-ink`, "stroke", ["CanvasText"]);
     await isColor("on a cut-out of the ground", `${testIdOf("zm-pools")} .lu-mark-halo`, "stroke", ["Canvas"]);
-    await isColor("the end of the cap has an edge", `${testIdOf("zm-pools")} .lu-meter-cap-edge`, "stroke", [
+    await isColor("the end of the cap has an edge", `${testIdOf("zm-pools")} .lu-meter-cap-edge`, "fill", [
       "CanvasText",
     ]);
     const fills = await page.evaluate((s) => {

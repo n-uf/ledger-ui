@@ -309,7 +309,7 @@ import { KpiCard, KpiGrid, MeterGroup, MeterRow, SeriesLegend, SparkBars, Stacke
   Escape lets go, and each step says its bucket's `ariaValueText`. A bucket with nothing in it answers too.
 - A `SeriesLegend` hides a series on a click and shows it alone with Alt or Command. Keep the scale from every series
   (`seriesPeak`), hidden ones too, and nothing else moves. Without `onHiddenChange` it is only text.
-- An item of a legend takes a `tooltip`. Pass null, not undefined, while it has none, and its button stays the same element.
+- An item of a legend takes a `tooltip`, which can toggle between absent and present without remounting the item.
 - `useChartScrub` does the pointer and the keys for a chart of your own: spread its `surfaceProps`, and pass its
   `anchorRect` to a `<Tooltip interactive={false}>`. `useElementWidth(ref)` gives the width to lay it out in.
 - PageUp and PageDown go through time as the arrows do: PageUp a week (7 steps) back, PageDown a week on. That is on
