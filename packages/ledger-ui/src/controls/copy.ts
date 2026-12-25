@@ -117,9 +117,9 @@ export function useCopyFlash(options: UseCopyFlashOptions = {}): UseCopyFlashRes
     } catch {
       return false;
     }
-    if (typeof announce === "function") announce(announcement);
-    else if (announce) announceToPage(announcement);
     if (from === epoch.current) {
+      if (typeof announce === "function") announce(announcement);
+      else if (announce) announceToPage(announcement);
       setCopied(true);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setCopied(false), latest.current.durationMs ?? COPY_FLASH_MS);

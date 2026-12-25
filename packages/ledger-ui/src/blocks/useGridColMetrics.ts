@@ -132,8 +132,13 @@ function measureLeast<K extends string>(
     // The table has its own width again before the scroll positions come back: a narrower one would cut them short.
     void table.offsetWidth;
     for (const [el, left, top] of scroll) {
-      // Not by assignment: that would animate under `scroll-behavior: smooth`.
-      if (el.scrollLeft !== left || el.scrollTop !== top) el.scrollTo({ left, top, behavior: "instant" });
+      if (el.scrollLeft === left && el.scrollTop === top) continue;
+      // Not by assignment when `scrollTo` is available: assignment would animate under `scroll-behavior: smooth`.
+      if (typeof el.scrollTo === "function") el.scrollTo({ left, top, behavior: "instant" });
+      else {
+        el.scrollLeft = left;
+        el.scrollTop = top;
+      }
     }
     restoreTransitions();
     for (const el of unstyled) if (el.getAttribute("style") === "") el.removeAttribute("style");

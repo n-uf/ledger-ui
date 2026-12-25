@@ -592,4 +592,19 @@ describe("useGridColMetrics", () => {
     expect(renderToString(<Grid />)).toContain("grid");
     expect(metrics).toEqual({ current: {}, least: {} });
   });
+
+  it("falls back to assigning scrollLeft and scrollTop when el.scrollTo is unavailable", async () => {
+    gridCols = [{ declared: 400, natural: 80 }];
+    gridLayout();
+    await render(<Grid deps={["first"]} options={{ remeasureEvent: "again" }} />);
+    scrollable("outer", false);
+    const outer = document.getElementById("outer")!;
+    Object.defineProperty(outer, "scrollTo", { configurable: true, value: undefined });
+    const at = positions.get("outer")!;
+    at.left = 370;
+    at.top = 870;
+    await fire("again");
+    expect(metrics).toEqual({ current: { c0: 400 }, least: { c0: 80 } });
+    expect(positions.get("outer")).toEqual({ left: 370, top: 870 });
+  });
 });
