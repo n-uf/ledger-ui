@@ -6,6 +6,7 @@ import {
   type PickerDraftState,
   type PopupAlign,
   Segmented,
+  type SegmentedOption,
   Select,
   type SelectOption,
   usePopup,
@@ -18,7 +19,12 @@ import { Readout, Scope, Specimen, StateKnobBar, type StateKnobs } from "../ui.t
 const TODAY = "2026-12-21";
 
 /** A plain menu on usePopup: the specimen of the engine itself. */
-function MenuButton(props: { label: string; align?: PopupAlign; children: ReactNode; testId: string }): ReactElement {
+export function MenuButton(props: {
+  label: string;
+  align?: PopupAlign;
+  children: ReactNode;
+  testId: string;
+}): ReactElement {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement | null>(null);
   const popupEl = useRef<HTMLDivElement | null>(null);
@@ -187,10 +193,17 @@ export function CheckboxSpecimen(): ReactElement {
 
 type Period = "day" | "week" | "month" | "quarter" | "year";
 
+const RANGES: readonly SegmentedOption[] = [
+  { value: "7", label: "7d", "aria-label": "Last 7 days", optionProps: { "data-range": 7 } },
+  { value: "30", label: "30d", "aria-label": "Last 30 days", optionProps: { "data-range": 30 } },
+  { value: "90", label: "90d", "aria-label": "Last 90 days", optionProps: { "data-range": 90 } },
+];
+
 export function SegmentedSpecimen(): ReactElement {
   const [knobs, setKnobs] = useKnobs("segmented", { disableWeek: false } as StateKnobs & { disableWeek: boolean });
   const [period, setPeriod] = useState<Period>("month");
   const [view, setView] = useState("table");
+  const [range, setRange] = useState("30");
   return (
     <Specimen
       knobs={
@@ -238,6 +251,17 @@ export function SegmentedSpecimen(): ReactElement {
             ]}
           />
           <Readout label="Value">{period}</Readout>
+        </div>
+        <div className="lab-row">
+          <Segmented
+            aria-label="Range"
+            value={range}
+            onChange={setRange}
+            size={knobs.size}
+            disabled={knobs.disabled}
+            options={RANGES}
+          />
+          <span className="lab-muted">Short labels with full names, and data- hooks on each option.</span>
         </div>
       </div>
     </Specimen>
@@ -451,6 +475,7 @@ export function LookMenuSpecimen(): ReactElement {
   const page = useLook(lookStore);
   const [look, setLook] = useState<LookId>("s2-ice");
   const [theme, setTheme] = useState<ThemeId>("dark");
+  const [dense, setDense] = useState(true);
   return (
     <Specimen>
       <div className="lab-demo-grid" data-specimen="look-menu">
@@ -471,6 +496,28 @@ export function LookMenuSpecimen(): ReactElement {
               {look} · {theme}
             </Readout>
           </Scope>
+        </div>
+        <div className="lab-demo">
+          <span className="lu-lbl">Icon trigger and footer</span>
+          <div className="lab-row">
+            <LookMenu
+              store={lookStore}
+              align="left"
+              trigger="icon"
+              title="Look and theme"
+              footer={
+                <div className="lab-look-footer">
+                  <Checkbox label="Dense rows" checked={dense} onChange={setDense} />
+                  <a className="lab-look-link" href="/library/foundations/look-profiles">
+                    Look profiles
+                  </a>
+                </div>
+              }
+            />
+            <span className="lab-sibling" data-sibling="">
+              Sibling
+            </span>
+          </div>
         </div>
       </div>
     </Specimen>

@@ -161,6 +161,8 @@ const PRESETS: Readonly<Record<string, Readonly<Record<string, Knobs>>>> = {
   "all-small": Object.fromEntries(
     ["segmented", "select", "date-input", "month-input"].map((id) => [id, { size: "sm" }]),
   ),
+  "tooltips-below": { tooltip: { side: "bottom", align: "start" } },
+  "tooltips-off": { tooltip: { disabled: true } },
 };
 
 export function installLab(): LedgerLab {
