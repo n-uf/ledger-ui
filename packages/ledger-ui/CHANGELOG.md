@@ -6,6 +6,30 @@ This package uses calendar-aligned versioning (`YY.M.R`), which cannot signal a 
 active development, and any release may include breaking changes. Read the per-release notes below before upgrading: the
 version number alone does not flag them.
 
+## 26.12.5 — 2026-12-25
+
+- **Small charts** (new, opt-in): `@n-uf/ledger-ui/patterns` with `@n-uf/ledger-ui/patterns.css`. No chart library, and
+  no `style` attribute or `<style>` element, so a server's HTML shows as it is under `default-src 'self'`.
+  - `StackedBar` is parts of a whole, and `ZonedMeter` a gauge against a cap, with zones, marks and what goes over it.
+    `MeterGroup` and `MeterRow` put meters under each other on one axis.
+  - `SparkBars` are small columns that answer the pointer and the keyboard. `SeriesLegend` hides series or shows one alone,
+    and `SeriesSwatch` is its key, for a tooltip too. `KpiGrid` and `KpiCard` keep label, value and chart on common rows.
+  - `useChartScrub` and `useElementWidth` are for a chart of your own.
+  - Bars and fills glide to a new value with CSS transitions alone: each is a `<rect>`, cut by the `<rect>` of a
+    `<clipPath>`. Nothing moves under `prefers-reduced-motion: reduce`.
+  - In forced colors the fills keep their colors, which are the data. Edges, marks and the end of a meter's cap take system
+    colors, and only a hidden series has a line through its name.
+  - A `ZonedMeter` takes `heightPx`, `overflowGapPx`, any `tone` or `color` for its `overflow`, a `className` on a mark, and
+    `capShare={0}` for a cap of nothing. `SparkBars` takes `zeroBarPx`, a tick for a value of exactly 0.
+  - Every pattern and every item of a legend puts `data-*` props on its own element, where the kit's own win. An item of a
+    legend takes a `tooltip`, and `KpiGrid`, `MeterGroup` and `MeterRow` take a `ref` as the others do.
+  - Bars, meters and sparkbars ask for no width of their own, so they never widen a table's column. With `chrome.css`,
+    `<StackedBar className="lu-basis-bar" size="xs">` is the 56 × 5px share bar of a footer.
+- **`@n-uf/ledger-ui/patterns/math`** (new): the same geometry on plain numbers, with no React and no DOM: scales, paths,
+  stacked columns, meter segments, threshold lines, label spreading and keyboard steps.
+- **Stylesheets**: all eight now open with the same order of seven layers, `ledger.patterns` last, so they can be imported
+  in any order. An app that declares the order itself adds `ledger.patterns` after `ledger.blocks`.
+
 ## 26.12.4 — 2026-12-25
 
 - **Overlays** (new, in `@n-uf/ledger-ui/controls`):
