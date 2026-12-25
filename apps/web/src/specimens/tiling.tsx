@@ -4,14 +4,9 @@
 // and tiling.css; the `lab-tl-*` classes beside the kit's are this page's own.
 
 import {
-  fitLayoutToContent,
-  layoutsEquivalent,
-  measureLayoutLeastExtent,
-  TILING_WORKSPACES_MAX,
   type TilingCommandHandle,
   TilingDragHandle,
   type TilingLayoutConfig,
-  type TilingLayoutEquivalenceOptions,
   type TilingLayoutNode,
   TilingPaneBody,
   TilingPaneRoot,
@@ -19,12 +14,20 @@ import {
   TilingRenderer,
   type TilingRenderTileProps,
   type TilingTile,
+} from "@n-uf/hypr-tiling";
+import {
+  fitLayoutToContent,
+  layoutsEquivalent,
+  measureLayoutLeastExtent,
+  type TilingLayoutEquivalenceOptions,
+  WORKSPACE_KEY_BINDINGS,
+} from "@n-uf/hypr-tiling/engine";
+import {
   type TilingWorkspace,
   type TilingWorkspaceSet,
   useTilingWorkspaceSetController,
   useTilingWorkspaceTabs,
-  WORKSPACE_KEY_BINDINGS,
-} from "@n-uf/hypr-tiling";
+} from "@n-uf/hypr-tiling/workspaces";
 import { EnvBadge } from "@n-uf/ledger-ui/chrome";
 import {
   clearMultiSelection,
@@ -251,6 +254,8 @@ function fittedLayout(
 }
 
 const WORKSPACE_NAMES = { overview: "Overview", rollups: "Rollups", fleet: "Fleet" } as const;
+/** Tab-strip cap for the showcase (host policy passed to `useTilingWorkspaceSetController`). */
+const MAX_WORKSPACES = 12;
 
 /** The three curated workspaces, each fitted to the frame. */
 function buildDefaults(
@@ -564,6 +569,7 @@ export function TilingDashboard(): ReactElement {
     onCommit: handleCommit,
     defaults: defaults ?? EMPTY_SET,
     treeDebounceMs: 120,
+    maxWorkspaces: MAX_WORKSPACES,
     nextWorkspaceName: (existing) => `Workspace ${existing.length + 1}`,
   });
 
@@ -593,7 +599,7 @@ export function TilingDashboard(): ReactElement {
     },
   });
   const { role: _role, className: _className, ...tablistRest } = tabs.tablistProps;
-  const canAdd = tabs.tabs.length < TILING_WORKSPACES_MAX;
+  const canAdd = tabs.tabs.length < MAX_WORKSPACES;
 
   const reset = (): void => {
     clearMultiSelection(handleRef.current);
@@ -689,7 +695,7 @@ export function TilingDashboard(): ReactElement {
             data-lab-ws-add=""
             disabled={!canAdd}
             aria-label="New workspace"
-            title={canAdd ? "Create a new workspace" : `Maximum ${TILING_WORKSPACES_MAX} workspaces`}
+            title={canAdd ? "Create a new workspace" : `Maximum ${MAX_WORKSPACES} workspaces`}
             onClick={() => ctl.create()}
           >
             +
