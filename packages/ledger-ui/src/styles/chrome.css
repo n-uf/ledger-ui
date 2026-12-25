@@ -1,4 +1,4 @@
-@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks;
+@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks, ledger.patterns;
 
 /* @n-uf/ledger-ui chrome: what frames an app rather than fills it. Opt-in: styles.css does not include it. */
 
