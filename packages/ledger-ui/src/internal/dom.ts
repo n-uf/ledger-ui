@@ -106,6 +106,12 @@ function isVisible(el: Element): boolean {
   return true;
 }
 
+/** Whether `focus()` would work on `el`: like a Tab stop, but any `tabindex` will do, -1 too. */
+export function canFocus(el: Element): boolean {
+  if (!el.isConnected || el.matches(DISABLED_CONTROL) || !isReachable(el) || !isVisible(el)) return false;
+  return !Number.isNaN(Number.parseInt(el.getAttribute("tabindex") ?? "", 10)) || el.matches(NATIVE_FOCUSABLE);
+}
+
 /** Everything in `root` that Tab could stop at, in document order, each radio of a group included. */
 export function focusablesIn(root: HTMLElement | null): HTMLElement[] {
   if (!root) return [];
