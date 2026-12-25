@@ -37,4 +37,70 @@
     background: var(--lu-env-live-bg);
     color: var(--lu-env-live-fg);
   }
+
+  /* ---------- the footer strip ---------- */
+
+  /* A status line under the page: facts with `.lu-foot-sep` between them, the last ones pushed right by `.lu-foot-end`. */
+  .lu-foot {
+    box-sizing: border-box;
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 4px 10px;
+    border: var(--bw) solid var(--panel-line);
+    border-radius: var(--r-panel);
+    background: var(--panel);
+    color: var(--mute);
+    font-size: var(--fs-xs);
+  }
+
+  .lu-foot-sep {
+    flex: none;
+    width: 1px;
+    height: 14px;
+    background: var(--hair2);
+  }
+
+  .lu-foot-end {
+    margin-inline-start: auto;
+  }
+
+  /* The track of a small share bar. The app adds the parts, each with its own width and color. */
+  .lu-basis-bar {
+    display: inline-flex;
+    flex: none;
+    width: 56px;
+    height: 5px;
+    border-radius: 2px;
+    background: var(--track);
+    overflow: hidden;
+  }
+
+  /* ---------- forced colors: fills are gone, so edges say it ---------- */
+
+  @media (forced-colors: active) {
+    /* The border sits inside the pill's own size, so nothing moves. */
+    .lu-env-badge {
+      box-sizing: border-box;
+      padding: 0 6px;
+      border: 1px solid currentColor;
+    }
+
+    .lu-foot {
+      border: 1px solid CanvasText;
+      color: CanvasText;
+    }
+
+    .lu-foot-sep {
+      background: CanvasText;
+    }
+
+    /* The parts' colors are the data. The ring is an outline, as a border would eat the 5px track. */
+    .lu-basis-bar {
+      outline: 1px solid CanvasText;
+      forced-color-adjust: none;
+    }
+  }
 }
