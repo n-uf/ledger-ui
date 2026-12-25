@@ -104,16 +104,17 @@
     fill: var(--track);
   }
 
+  /* Tints of the ground, not of the track: every tone of fill then reads on every zone at 3:1, in every look and theme. */
   .lu-zone-tint {
-    fill: color-mix(in srgb, var(--green) 14%, var(--track));
+    fill: color-mix(in srgb, var(--green) 14%, var(--lu-chart-bg, var(--panel)));
   }
 
   .lu-zone-warn {
-    fill: color-mix(in srgb, var(--orange) 24%, var(--track));
+    fill: color-mix(in srgb, var(--orange) 24%, var(--lu-chart-bg, var(--panel)));
   }
 
   .lu-zone-danger {
-    fill: color-mix(in srgb, var(--red) 24%, var(--track));
+    fill: color-mix(in srgb, var(--red) 22%, var(--lu-chart-bg, var(--panel)));
   }
 
   .lu-meter-gap {
@@ -325,8 +326,9 @@
       fill var(--lu-dur-med) var(--lu-ease);
   }
 
+  /* As light as every tone can go and still read at 3:1 on --panel. */
   [data-muted] > .lu-spark-bar {
-    opacity: 0.6;
+    opacity: 0.8;
   }
 
   .lu-spark-cursor {
