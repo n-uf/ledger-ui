@@ -1,6 +1,6 @@
 ---
 name: ledger-ui
-description: Use @n-uf/ledger-ui, the shared look, theme and control kit for dense ledger and console apps in React. Trigger when an app installs, imports, themes or upgrades @n-uf/ledger-ui (subpaths ./dates, ./foundations, ./controls, ./chrome, ./chrome/tiling, ./blocks, ./tokens.css, ./surfaces.css, ./controls.css, ./styles.css, ./chrome.css, ./tiling.css, ./blocks.css), when it needs the look store (createLookStore, LookProvider, useLook, applyInitialLook, getLookBootScript), the five Looks, Light and Dim, the compact or expressive profile, [data-ledger-scope] previews, popups, Select, Segmented, Checkbox, DateInput, MonthInput, LookMenu or EnvBadge, @n-uf/hypr-tiling panes in the kit's look (createTilingTheme, PaneButtons, tilingConfigFor), or a data table that fits, sorts or resizes its columns (useTableFit, useTableControls, createTableStore); when designing or extending the kit (tokens, .lu-* classes, layers, invariant control geometry, nuf-ui or Spendboard parity); or when developing, testing, verifying and releasing a new kit element (qa.mjs, the /library showcase, CalVer releases).
+description: Use @n-uf/ledger-ui, the shared look, theme and control kit for dense ledger and console apps in React. Trigger when an app installs, imports, themes or upgrades @n-uf/ledger-ui (subpaths ./dates, ./foundations, ./controls, ./chrome, ./chrome/tiling, ./blocks, ./tokens.css, ./surfaces.css, ./controls.css, ./styles.css, ./chrome.css, ./tiling.css, ./blocks.css), when it needs the look store (createLookStore, LookProvider, useLook, applyInitialLook, getLookBootScript), the five Looks, Light and Dim, the compact or expressive profile, [data-ledger-scope] previews, popups, tooltips (Tooltip, TooltipBreakdown, useTooltip) or a title= attribute to replace, Select, Segmented, Checkbox, DateInput, MonthInput, LookMenu or EnvBadge, @n-uf/hypr-tiling panes in the kit's look (createTilingTheme, PaneButtons, tilingConfigFor), or a data table that fits, sorts or resizes its columns (useTableFit, useTableControls, createTableStore); when designing or extending the kit (tokens, .lu-* classes, layers, invariant control geometry, nuf-ui or Spendboard parity); or when developing, testing, verifying and releasing a new kit element (qa.mjs, the /library showcase, CalVer releases).
 ---
 
 # @n-uf/ledger-ui
@@ -27,7 +27,7 @@ pnpm add @n-uf/ledger-ui @n-uf/placement react react-dom   # pin the exact versi
 |---|---|---|
 | `@n-uf/ledger-ui/dates` | Pure ISO day and month math (`isValidIsoDate`, `shiftIsoDate`, `shiftMonth`, `monthGrid`) | nothing |
 | `@n-uf/ledger-ui/foundations` | Look store, `LookProvider`, `useLook`, `applyInitialLook`, `getLookBootScript` | React 19 |
-| `@n-uf/ledger-ui/controls` | `usePopup`, `Checkbox`, `Segmented`, `Select`, `DateInput`, `MonthInput`, `LookMenu` | React 19, `@n-uf/placement` |
+| `@n-uf/ledger-ui/controls` | `usePopup`, `Tooltip`, `TooltipBreakdown`, `useTooltip`, `Checkbox`, `Segmented`, `Select`, `DateInput`, `MonthInput`, `LookMenu` | React 19, `@n-uf/placement` |
 | `@n-uf/ledger-ui/chrome` | `EnvBadge` (`tone`: `proto`, `preview`, `live`) | React 19 |
 | `@n-uf/ledger-ui/chrome/tiling` | `createTilingTheme`, `createTilingStripTheme`, `tilingVars`, `tilingInteraction`, `tilingConfigFor`, `PaneButtons`, `PaneGrip` | React 19, `@n-uf/hypr-tiling` (optional peer) |
 | `@n-uf/ledger-ui/blocks` | Data tables: `useTableFit`, `createTableStore`, `useTableControls`, `ResizeGrip`, `SortGlyph`, `ResetColumnsButton`, `measureGridColLeast` | React 19 |
@@ -77,6 +77,27 @@ show another look inside the page. Popups opened from inside a scope mirror its 
 
 **Live drafts.** `DateInput` and `MonthInput` call `onDraftChange({ text, valid, dirty })` while someone types: disable
 Submit while `!valid`. Enter settles a changed field without submitting the form around it, and submits an unchanged one.
+
+**Tooltips.** `<Tooltip content={…}>` around one element replaces its `title=`: no wrapper, so `<tr>`, `<td>`, SVG `<g>`
+and flex children keep their place. `<TooltipBreakdown heading meta rows note>` is the content for figures.
+
+- Remove the `title`: a trigger that keeps one shows two tooltips (development builds warn once per element). Checks that
+  select by `[title]` need another hook, such as a `data-*` attribute.
+- Rows take `swatch` (a color, `{ background, borderColor }` for a pattern, or an element), `label`, `value`, `detail` and
+  `tone` (`muted`, `accent`, `warn`, `danger`). The card is always `--panel`, so a swatch is the color of its mark.
+- Timing: 350ms cold, 120ms to cross onto the tooltip, 300ms warm, where the next trigger opens at once.
+  `createTooltipGroup({ … })` passed as `group` changes it.
+- Triggers nest: the innermost shows, and the outer one opens only when the pointer rests on it.
+- Touch never opens one and keyboard focus always does. Nothing may be said only there, and no link or button goes in:
+  use `usePopup`. A `disabled` button gets no hover; use `aria-disabled="true"` when it has something to explain.
+- Charts: no child, `open`, `anchorRect` (viewport coordinates, 0×0 is fine) and `anchorRef` (the chart, for its scope and
+  popup). `offset={14}` clears the cursor. The pointer passes through.
+- Escape closes the tooltip before its popup; a popup opening closes the tooltips outside it, except controlled ones.
+- `--lu-tip-*` are the tokens and `--lu-z-tooltip: 300` the layer. An app with its own tooltip colors deletes them.
+
+**Segmented options and the look menu.** An option's `aria-label` names a short label and `optionProps` adds `data-*`, a
+class or handlers to its button; the kit's own props win. `LookMenu` has `trigger="icon"` with a `title`, and `footer` for
+the app's own settings, which join the dialog's Tab cycle.
 
 **Data tables.** `useTableControls(id)` holds the sort and the user's widths (in a `createTableStore`, shared through
 `TableStoreProvider`), and `useTableFit` takes those widths and gives the table its classes, style and column widths.
@@ -136,7 +157,7 @@ panes never needs the package. Search the lower tiers before writing placement, 
 
 **Tokens.** 59 shared semantic tokens (`--paper`, `--panel`, `--tint`, `--hair`, `--hair2`, `--ink`, `--ink2`, `--mute`,
 `--panel-line`, `--r-panel`, `--r-ctl`, `--ph-h`, …) across 5 Looks × 2 Themes × 2 Profiles, plus `--lu-*` control,
-focus, popup and motion tokens (`--lu-focus-ring`, `--lu-dur-fast`, `--lu-ease`, `--lu-z-popup: 200`), `--lu-grip` and the
+focus, popup and motion tokens (`--lu-focus-ring`, `--lu-dur-fast`, `--lu-ease`, `--lu-z-popup: 200`), the `--lu-tip-*` card, `--lu-grip` and the
 `--lu-env-*` badge colors. Every token added since the 59 is `--lu-*`. `compact` is the
 base (one set of metrics for every look); `expressive` is additive (fonts, radii and borders follow the look). Add a
 token to every Look × Theme, never one. No `.s2-*` classes and no `--spent-col`.
@@ -149,6 +170,11 @@ contextual banners below controls.
 **Popups.** `usePopup` keeps one presence tree: Escape closes the leaf only, an outside press closes every popup whose subtree does not hold the target, the
 viewport clamps the box, scope attributes are mirrored into the portal, `--lu-z-popup: 200` stacks above the app, and
 `prefers-reduced-motion: reduce` zeroes the motion tokens. Every visible transition is animated with the motion tokens.
+
+**Tooltips.** `tooltip-model.ts` holds the timing and nesting rules as a pure reducer: change a rule there, with its
+property test, never in the component. Tooltips are not popups, but Escape for both goes through the one listener in
+`popup.tsx`, which asks tooltips first; adding a second listener brings back the registration-order bug. The edge is
+`--lu-tip-line` (80% `--mute`, 20% `--hair2`), at least 3.5:1 on `--panel` and `--paper`: `--lu-ctl-line` is far below 3:1.
 
 **Tiling integration.** Tiling panes come from `@n-uf/hypr-tiling` (docs and demos: https://hypr-tiling.n-uf.com/); the
 kit only dresses them. `createTilingTheme` and `tiling.css` hold these rules, and an app's own theme needs them too:
@@ -204,7 +230,7 @@ Contrast: 4.5:1 for text, 3:1 for interactive edges, in every Look × Theme × P
    `apps/web/src/specimens/`) with knobs on `window.__LEDGER_LAB__` (`setState`, `setKnobs`, `applyPreset`, `navigate`).
 5. **Verify headless**: `node scripts/qa.mjs` builds the showcase into `apps/web/dist-qa`, serves it on port 5446 and
    checks contrast and scope fidelity in all 20 Look × Theme × Profile states, control stability (≤ 0.5px), the popup
-   tree, the zero-scroll shell and zero console errors, with screenshots at 1440×900, 1024×768, 1280×560 and 390×844 in
+   tree, tooltips with a real pointer and a real touch, the zero-scroll shell and zero console errors, with screenshots at 1440×900, 1024×768, 1280×560 and 390×844 in
    `/tmp/ledger-ui-qa/`. Look at the screenshots; passing checks do not establish visual quality.
 6. **Consumer render-diff gate** (mandatory before publishing anything a consuming app renders):
    - Capture baselines BEFORE editing consumer code, from frozen deterministic fixtures, never live moving data (e.g.
