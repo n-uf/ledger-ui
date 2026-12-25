@@ -571,7 +571,9 @@ export function resolveMeterSegments<T extends MeterSegmentInput>(
     }
     for (const [k, span] of items.entries()) {
       const last = k === items.length - 1;
-      span.edge = k === 0 ? (last ? "only" : "start") : last ? "end" : "mid";
+      const touchesLeft = k > 0 || (r > 0 && runs[r - 1]!.end >= start - NO_WIDTH);
+      const touchesRight = !last || (r + 1 < runs.length && end >= runs[r + 1]!.start - NO_WIDTH);
+      span.edge = touchesLeft ? (touchesRight ? "mid" : "end") : touchesRight ? "start" : "only";
     }
   }
 

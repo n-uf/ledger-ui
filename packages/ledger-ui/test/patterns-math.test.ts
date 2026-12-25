@@ -601,6 +601,30 @@ describe("bug family 4: identity and meter geometry", () => {
     expect(resolveMeterSegments("s", [{ id: "a", x1: 0.001 }], { trackPx: 100 })[0]!.x1).toBe(0.03);
     expect(resolveMeterSegments("s", [{ id: "a", x1: 0.001 }])[0]!.x1).toBe(0.001);
   });
+
+  it("joins edges when minPx expansion brings separated runs into contact, keeping true gaps separate", () => {
+    const touching = resolveMeterSegments(
+      "s",
+      [
+        { id: "a", x0: 0, x1: 0.01 },
+        { id: "b", x0: 0.02, x1: 0.2 },
+      ],
+      { trackPx: 100, minPx: 3 },
+    );
+    expect(touching[0]!.x1).toBe(touching[1]!.x0);
+    expect(touching.map((s) => s.edge)).toEqual(["start", "end"]);
+
+    const separated = resolveMeterSegments(
+      "s",
+      [
+        { id: "a", x0: 0, x1: 0.01 },
+        { id: "b", x0: 0.1, x1: 0.2 },
+      ],
+      { trackPx: 100, minPx: 3 },
+    );
+    expect(separated[0]!.x1).toBeLessThan(separated[1]!.x0);
+    expect(separated.map((s) => s.edge)).toEqual(["only", "only"]);
+  });
 });
 
 describe("legend", () => {
