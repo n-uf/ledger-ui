@@ -149,6 +149,9 @@ window.addEventListener("keydown", onKeyDown, true);
 window.addEventListener("pointerdown", onPointerDown, true);
 ```
 
+A controlled tooltip (`open`) with no `onOpenChange`, or whose owner ignores Escape, stays open until that owner closes
+it, and `hasOpenTooltipFor` says true until then.
+
 ## Popovers, modals and drawers
 
 `Popover` hangs from an anchor and holds what a tooltip can't: links, buttons, a small form. `Modal` is a dialog over the

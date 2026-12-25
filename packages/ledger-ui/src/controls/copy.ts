@@ -91,7 +91,7 @@ export interface UseCopyFlashResult {
   readonly copied: boolean;
   /** Writes `text` and resolves to whether it worked. `announcement` defaults to "Copied to clipboard". */
   readonly copy: (text: string, announcement?: string) => Promise<boolean>;
-  /** Ends the flash now, and keeps a write still under way from starting one. */
+  /** Ends the flash now, and keeps a write still under way from starting one or being announced. */
   readonly reset: () => void;
 }
 
@@ -100,7 +100,7 @@ export function useCopyFlash(options: UseCopyFlashOptions = {}): UseCopyFlashRes
   const latest = useRef(options);
   latest.current = options;
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  /** Raised by `reset` and on unmount: a write from before it may not flash. */
+  /** Raised by `reset` and on unmount: a write from before it may neither flash nor be announced. */
   const epoch = useRef(0);
 
   const stop = useCallback(() => {
