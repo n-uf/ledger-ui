@@ -3,10 +3,13 @@
 # No secrets: every dependency comes from npmjs.
 #
 # Check sets (each adds up to less than the 19m ceiling):
-#   - `quick`    (10m): install, build, types, lint
-#   - `full`     (18m): quick, plus the tests and the packed-tarball check
-#   - `qa-smoke` (14m): install, build, and the Chromium smoke QA check
-#   - `qa`       (18m): install, build, and the full Chromium QA suite
+#   - `quick`      (10m): install, build, types, lint
+#   - `full`       (18m): quick, plus the tests and the packed-tarball check
+#   - `qa-smoke`   (14m): install, build, and the Chromium smoke QA check
+#   - `qa`         (18m): install, build, and the full Chromium QA suite
+#   - `qa-core`    (16m): install, build, and the core Chromium QA shard
+#   - `qa-widgets` (16m): install, build, and the 4-viewport widget Chromium QA shard
+#   - `qa-shots`   (16m): install, build, and the forced-colors + screenshots QA shard
 version: 1
 
 ceilings:
@@ -45,3 +48,18 @@ checks:
     - install
     - build
     - { name: qa, run: [node, scripts/qa.mjs], timeout: 12m, proving: true }
+
+  qa-core:
+    - install
+    - build
+    - { name: qa-core, run: [node, scripts/qa.mjs, --part, core], timeout: 10m, proving: true }
+
+  qa-widgets:
+    - install
+    - build
+    - { name: qa-widgets, run: [node, scripts/qa.mjs, --part, widgets], timeout: 10m, proving: true }
+
+  qa-shots:
+    - install
+    - build
+    - { name: qa-shots, run: [node, scripts/qa.mjs, --part, shots], timeout: 10m, proving: true }

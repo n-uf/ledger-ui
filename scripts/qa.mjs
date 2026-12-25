@@ -3,9 +3,10 @@
 // S42 zero-scroll shell, zero console or page errors, and screenshots at four viewports.
 //
 // Usage:
-//   node scripts/qa.mjs            all checks and screenshots
-//   node scripts/qa.mjs --smoke    one state per profile, screenshots at every viewport
-//   node scripts/qa.mjs --shots    screenshots only
+//   node scripts/qa.mjs                            all checks and screenshots
+//   node scripts/qa.mjs --smoke                    one state per profile, screenshots at every viewport
+//   node scripts/qa.mjs --shots                    screenshots only
+//   node scripts/qa.mjs --part core|widgets|shots  one shard of the full suite
 //
 // It builds the showcase into apps/web/dist-qa (not dist, so `pnpm build` can run beside it) and serves it with
 // `vite preview` on port 5446 (QA_PORT to change; never 5445, the operator's dev server). Screenshots go to
@@ -26,8 +27,28 @@ const root = resolve(import.meta.dirname, "..");
 const webDir = join(root, "apps/web");
 const PORT = Number(process.env.QA_PORT ?? 5446);
 const OUT = process.env.QA_OUT ?? "/tmp/ledger-ui-qa";
-const args = new Set(process.argv.slice(2));
+const argv = process.argv.slice(2);
+const args = new Set(argv);
 const MODE = args.has("--shots") ? "shots" : args.has("--smoke") ? "smoke" : "full";
+const VALID_PARTS = new Set(["all", "core", "widgets", "shots"]);
+function parsePart(list) {
+  let part = "all";
+  for (let i = 0; i < list.length; i += 1) {
+    const arg = list[i];
+    if (arg === "--part") {
+      const next = list[i + 1];
+      if (!next || next.startsWith("-")) fail("missing value for --part (expected core, widgets, or shots)");
+      part = next;
+      i += 1;
+    } else if (arg.startsWith("--part=")) {
+      part = arg.slice("--part=".length);
+    }
+  }
+  if (!VALID_PARTS.has(part)) fail(`unknown --part "${part}" (expected core, widgets, or shots)`);
+  return part;
+}
+const PART = parsePart(argv);
+const runPart = (part) => PART === "all" || PART === part;
 
 if (PORT === 5445) fail("QA_PORT 5445 is the operator's dev server; pick another port");
 
@@ -2581,7 +2602,7 @@ let browser;
 try {
   browser = await launch(pw);
   let shots = [];
-  if (MODE !== "shots") {
+  if (MODE !== "shots" && runPart("core")) {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     watch(page, errors);
     await page.addInitScript(PAGE_HELPERS);
@@ -2683,14 +2704,16 @@ try {
     }
     await page.close();
   }
-  shots = await screenshots(browser, base, errors);
+  if (MODE === "shots" || runPart("shots")) {
+    shots = await screenshots(browser, base, errors);
+  }
   check(errors.length === 0, "no console or page errors", errors.slice(0, 5).join(" | "));
-  console.log(`qa: ${passes.length} passed, ${failures.length} failed (${MODE})`);
+  console.log(`qa: ${passes.length} passed, ${failures.length} failed (${MODE}${PART === "all" ? "" : `/${PART}`})`);
   for (const f of failures) console.log(`  FAIL ${f}`);
   for (const g of gripRatios.filter((r) => r.profile === "compact")) {
     console.log(`  --lu-grip ${g.look} ${g.theme}: ${g.tint.toFixed(2)} on --tint, ${g.panel.toFixed(2)} on --panel`);
   }
-  console.log(`qa: ${shots.length} screenshots in ${OUT}`);
+  if (MODE === "shots" || runPart("shots")) console.log(`qa: ${shots.length} screenshots in ${OUT}`);
 } finally {
   await browser?.close();
   server.kill();
