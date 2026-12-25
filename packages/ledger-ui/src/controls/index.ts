@@ -6,8 +6,11 @@ export {
   syncMonthFocusToYear,
 } from "./calendar.ts";
 export { DateInput, type DateInputProps, MonthInput, type MonthInputProps } from "./DateInput.tsx";
+export { Drawer, type DrawerMode, type DrawerProps, type DrawerSide } from "./Drawer.tsx";
 export { LookMenu, type LookMenuProps } from "./LookMenu.tsx";
+export { Modal, type ModalProps, type ModalSize } from "./Modal.tsx";
 export { hasOpenPopupFor, hasOpenTooltipFor, isInsidePopupFor, tooltipAnchorOf } from "./overlay.ts";
+export { Popover, type PopoverProps } from "./Popover.tsx";
 export type { ControlAriaProps, ControlSize } from "./parts.tsx";
 export {
   classifyPickerDraft,
