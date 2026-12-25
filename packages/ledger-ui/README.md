@@ -14,8 +14,8 @@ The package is ESM only and has no root entry. Import the part you need:
 | Import | What it has | Needs |
 |---|---|---|
 | `@n-uf/ledger-ui/dates` | ISO day and month math | nothing |
-| `@n-uf/ledger-ui/foundations` | The look and theme store | React 19 |
-| `@n-uf/ledger-ui/controls` | Popup engine, Tooltip, Checkbox, Segmented, Select, DateInput, MonthInput, LookMenu | React 19, `@n-uf/placement` |
+| `@n-uf/ledger-ui/foundations` | The look and theme store, media queries, screen reader announcements, link clicks | React 19 |
+| `@n-uf/ledger-ui/controls` | Popup engine, Tooltip, Popover, Modal, Drawer, CopyButton, Checkbox, Segmented, Select, DateInput, MonthInput, LookMenu | React 19, `@n-uf/placement` |
 | `@n-uf/ledger-ui/chrome` | EnvBadge | React 19 |
 | `@n-uf/ledger-ui/chrome/tiling` | The look, buttons and layout numbers of tiling panes | React 19, `@n-uf/hypr-tiling` |
 | `@n-uf/ledger-ui/blocks` | Data tables: column fitting, sort and width store, resize grip | React 19 |
@@ -149,6 +149,58 @@ window.addEventListener("keydown", onKeyDown, true);
 window.addEventListener("pointerdown", onPointerDown, true);
 ```
 
+## Popovers, modals and drawers
+
+`Popover` hangs from an anchor and holds what a tooltip can't: links, buttons, a small form. `Modal` is a dialog over the
+page. `Drawer` is a panel at its edge, or a column beside its content. Each needs a name (`aria-label` or
+`aria-labelledby`).
+
+```tsx
+import { Drawer, Modal, Popover } from "@n-uf/ledger-ui/controls";
+
+<Popover open={open} onClose={close} anchorRef={buttonRef} align="center" aria-label="Cap">…</Popover>;
+
+<Modal open={asking} onClose={cancel} busy={saving} initialFocusRef={yesRef} focusKey={step} aria-labelledby="title">
+  …
+</Modal>;
+
+<Drawer open={row !== null} onClose={closeRow} mode={narrow ? "overlay" : "inline"} portal={false} aria-label="Details">
+  …
+</Drawer>;
+```
+
+- All of them, with popups and tooltips, stand in one stack: whatever opened last is on top, and one Escape closes one
+  layer. Don't listen for Escape yourself. A press outside closes popovers, and a click on a scrim closes a dialog once
+  nothing stands on it.
+- Focus moves in when one opens and back when it closes (`focusReturnRef`, `restoreFocus`). A new `focusKey` moves it in
+  again, for a dialog whose next step takes the focused button away.
+- `busy` makes Escape and presses outside wait. You can still close it yourself.
+- Render them with `open`, not `{open && <Modal …>}`, or they leave without their exit.
+- A popover closes once its anchor has scrolled out of sight (`closeOnAnchorLost`). `getAnchorElement` with `focusKey`
+  moves one popover along the bars of a chart, and `getAnchorRect` hangs it from a point.
+- A drawer with `portal={false}` stays where it is rendered when `mode` changes, so its fields, focus and scroll stay
+  too. Its row needs `overflow: clip` for the slide, and no ancestor with a `transform`. Set its width with
+  `--lu-drawer-w`. Without a scrim (`modal={false}`, or inline) the page beside it stays live: name the rows that fill it
+  in `outsideIgnore`. An inline drawer closes on an Escape nothing else has used, wherever the focus is.
+
+## Copying
+
+```tsx
+import { CopyButton, FlashLabel, useCopyFlash } from "@n-uf/ledger-ui/controls";
+
+<CopyButton text={token} label="Copy token" onCopy={(ok) => ok || setError("The browser refused.")} />;
+```
+
+It says "✓ Copied" in its own place, as wide as the longer label, and tells screen readers. A write that failed says
+nothing, so show it from `onCopy`. `useCopyFlash` and `FlashLabel` do the same for an element of your own, and
+`copyTextToClipboard` also works on plain HTTP and inside a modal.
+
+## Small helpers
+
+`@n-uf/ledger-ui/foundations` also has `usePhone()` (760px or less) and `useMediaQuery(query)`, both safe on a server,
+`announce(message)` for screen readers, and `linkClick(navigate)`: an `onClick` for real links that leaves new tabs,
+downloads and other sites to the browser.
+
 ## Segmented and look menu
 
 - A `Segmented` option takes an `aria-label` for a short label ("7d", "Last 7 days") and `optionProps` for its button:
@@ -189,6 +241,15 @@ function Costs({ rows }) {
 - `ResizeGrip`'s `currentWidth` is optional: without it the grip reads the header cell, but has no `aria-valuenow`. A
   focusable separator requires one (WAI-ARIA 1.2; axe-core `aria-required-attr`), so pass it where you can.
 - `SortGlyph`'s optional `hintDir` is the way the faint hover mark points on an unsorted column (default `"asc"`).
+- Without `useTableFit`, `useHeadWidths(headRef, roomRef, keys)` gives the width each header cell is drawn at, which is
+  what a grip should start from when the browser shares out the room. For a table of CSS Grid rows,
+  `useGridColMetrics(tableRef, headRef, cols, rowSelector, contentDeps)` gives the least each column needs as well.
+  Neither scrolls the page nor leaves a style behind.
+
+## High contrast
+
+With `forced-colors: active` the stylesheets draw in system colors what a fill or a shadow says otherwise: chosen
+options, checked boxes, invalid fields, panel and dialog edges, resize grips. Your own fills need the same.
 
 ## Tiling panes
 
