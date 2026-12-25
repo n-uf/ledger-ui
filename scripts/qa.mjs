@@ -1,7 +1,8 @@
 // Headless checks of the /library showcase: contrast and nested-scope fidelity in all 20 look × theme × profile states,
 // control stability (<= 0.5px), the popup tree (Escape, outside press, stacking, viewport clamp, reduced motion), tooltips
-// (timing, nesting, touch, popups, a chart, every scope) at four viewports, the S42 zero-scroll shell, zero console or
-// page errors, and screenshots at four viewports.
+// (timing, nesting, touch, popups, a chart, every scope), popovers, modals, drawers and copying at four viewports, what
+// measuring column widths leaves behind, forced colors on all five component sheets, the S42 zero-scroll shell, zero
+// console or page errors, and screenshots at four viewports.
 //
 // Usage:
 //   node scripts/qa.mjs                            all checks and screenshots
@@ -11,8 +12,9 @@
 //
 // It builds the showcase into apps/web/dist-qa (not dist, so `pnpm build` can run beside it) and serves it with
 // `vite preview` on port 5446 (QA_PORT to change; never 5445, the operator's dev server). Screenshots go to
-// /tmp/ledger-ui-qa/ (QA_OUT to change), the tiling, badge, table, tooltip, segmented and icon look menu ones with a JSON
-// snapshot of their boxes and styles beside them. scripts/render-diff.mjs compares two such folders.
+// /tmp/ledger-ui-qa/ (QA_OUT or OUT_DIR to change), the tiling, badge, table, tooltip, segmented and icon look menu ones
+// with a JSON snapshot of their boxes and styles beside them. scripts/render-diff.mjs compares two such folders. To run
+// it beside another checkout's: QA_PORT=5447 OUT_DIR=/tmp/ledger-ui-qa-mine node scripts/qa.mjs
 //
 // Browser: playwright-core from PLAYWRIGHT_CORE_PATH (its index.js or package directory), else from this repository's
 // node_modules. Chromium from CHROMIUM_PATH, else the one playwright-core expects in its cache.
@@ -27,7 +29,7 @@ import { pathToFileURL } from "node:url";
 const root = resolve(import.meta.dirname, "..");
 const webDir = join(root, "apps/web");
 const PORT = Number(process.env.QA_PORT ?? 5446);
-const OUT = process.env.QA_OUT ?? "/tmp/ledger-ui-qa";
+const OUT = process.env.QA_OUT ?? process.env.OUT_DIR ?? "/tmp/ledger-ui-qa";
 const argv = process.argv.slice(2);
 const args = new Set(argv);
 const MODE = args.has("--shots") ? "shots" : args.has("--smoke") ? "smoke" : "full";
@@ -2953,6 +2955,829 @@ async function checkTilingFills(page, label) {
   }
 }
 
+// ---------- popover, modal, drawer, copying ----------
+
+const EXIT = 260;
+const focusId = (page) =>
+  page.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? document.activeElement?.tagName ?? null);
+const shown = (page, id) => page.locator(`:not([data-state="closing"]) > ${testIdOf(id)}`).count();
+
+/** Opens a specimen page at the top, with its knobs as given. */
+async function openOverlays(page, part, knobs = {}) {
+  await page.mouse.move(2, 2);
+  await go(page, `/library/controls/${part}`);
+  await page.evaluate(
+    ([id, patch]) => {
+      window.__LEDGER_LAB__.resetKnobs();
+      window.__LEDGER_LAB__.setKnobs(id, patch);
+      document.querySelector(".lab-main").scrollTop = 0;
+    },
+    [part, knobs],
+  );
+  await page.waitForTimeout(80);
+}
+
+/** An overlay's surface as painted: contrast of its text, its edge, its box and its place in the pile. */
+function readSurface(page, selector) {
+  return page.evaluate((s) => {
+    const qa = window.__qa;
+    const el = document.querySelector(s);
+    if (!el) return null;
+    const color = (node, property) => qa.parse(getComputedStyle(node).getPropertyValue(property));
+    const bg = color(el, "background-color");
+    const text = [...el.querySelectorAll("*")].filter(
+      (node) =>
+        !node.closest(":disabled, .lu-btn, .lu-chip, .lu-sel, .lu-date, .lab-ov-head") &&
+        [...node.childNodes].some((child) => child.nodeType === 3 && child.data.trim()) &&
+        getComputedStyle(node).visibility === "visible",
+    );
+    const r = el.getBoundingClientRect();
+    const scrim = el.previousElementSibling?.classList.contains("lu-scrim") ? el.previousElementSibling : null;
+    const veil = scrim ? color(scrim, "background-color") : null;
+    const paper = color(document.body, "background-color");
+    const over = veil ? [0, 1, 2].map((i) => veil[i] * veil[3] + paper[i] * (1 - veil[3])).concat(1) : null;
+    return {
+      text: text.length ? Math.min(...text.map((node) => qa.ratio(color(node, "color"), bg))) : 99,
+      opaque: bg[3] === 1,
+      state: el.dataset.state,
+      opacity: Number(getComputedStyle(el).opacity),
+      z: Number(getComputedStyle(el).zIndex),
+      scrimZ: scrim ? Number(getComputedStyle(scrim).zIndex) : null,
+      dims: over ? qa.lum(paper) - qa.lum(over) : 0,
+      box: { l: r.left, t: r.top, r: innerWidth - r.right, b: innerHeight - r.bottom, w: r.width, h: r.height },
+      topmost: el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 20))),
+      cut: el.scrollWidth > el.clientWidth + 1,
+      theme: el.closest("[data-ledger-scope]")?.getAttribute("data-theme") ?? null,
+    };
+  }, selector);
+}
+
+// Every state: the surfaces read, stand above the page, and nothing beside a trigger or in a copy button moves.
+async function checkOverlayStates(page, label) {
+  const boxes = "[data-specimen] .lu-btn, [data-specimen] [data-sibling], [data-specimen] .lu-lbl, .lab-top > *";
+  for (const [part, open, surface, knobs] of [
+    ["popover", "popover-main", ".lu-popover", {}],
+    ["modal", "modal-main", ".lu-modal-panel", {}],
+    ["drawer", "drawer-open-burst", ".lu-drawer-panel", { mode: "overlay" }],
+    ["drawer", "drawer-page", ".lu-drawer-panel", {}],
+  ]) {
+    await openOverlays(page, part, knobs);
+    const before = await page.evaluate((s) => window.__qa.rects(s), boxes);
+    await page.locator(testIdOf(open)).click();
+    await page.waitForTimeout(EXIT);
+    const at = await readSurface(page, surface);
+    const what = `${open} ${label}`;
+    check(at?.state === "open" && at.opacity === 1 && at.opaque, `overlay opens ${what}`, JSON.stringify(at));
+    check(at?.text >= 4.5, `overlay text at 4.5:1 ${what}`, at?.text.toFixed(2));
+    check(at?.topmost && at.z > 200, `overlay stands above the page ${what}`, JSON.stringify(at));
+    if (surface !== ".lu-popover") {
+      check(at?.dims > 0.004 && at.scrimZ < at.z, `scrim dims the page under it ${what}`, JSON.stringify(at));
+    }
+    const inside = surface === ".lu-drawer-panel" ? -0.5 : 7.5;
+    check(
+      Math.min(at.box.l, at.box.t, at.box.r, at.box.b) >= inside && !at.cut,
+      `overlay inside the window, nothing cut ${what}`,
+      JSON.stringify(at),
+    );
+    // The drawer in the page is a sibling of what is measured: its own buttons came with it.
+    if (open !== "drawer-open-burst") {
+      const moved = await maxShift(page, before, boxes);
+      check(moved <= SHIFT_LIMIT, `nothing moves beside an open overlay ${what}`, `${moved}px`);
+    }
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(EXIT);
+    check((await page.locator(surface).count()) === 0, `Escape closes it ${what}`);
+    check((await focusId(page)) === open, `focus back on its trigger ${what}`, String(await focusId(page)));
+  }
+  await checkFlash(page, label);
+}
+
+/** "✓ Copied" comes and goes without a box changing by any amount, and can be read. */
+async function checkFlash(page, label) {
+  const parts = '[data-specimen="copy-button"] :is(.lu-copy, .lu-flash, .lu-flash > *, .lu-copy-icon, [data-sibling])';
+  for (const size of ["md", "sm"]) {
+    await openOverlays(page, "copy-button", { size });
+    const before = await page.evaluate((s) => window.__qa.rects(s), parts);
+    const button = page.locator('[data-specimen="copy-button"] .lu-copy').first();
+    await button.click();
+    let worst = 0;
+    for (const wait of [20, 60, 120]) {
+      worst = Math.max(worst, await maxShift(page, before, parts));
+      await page.waitForTimeout(wait);
+    }
+    const said = await button.evaluate((el) => {
+      const qa = window.__qa;
+      const on = el.querySelector(".lu-flash-copied");
+      return {
+        copied: el.hasAttribute("data-copied"),
+        shown: Number(getComputedStyle(on).opacity),
+        label: Number(getComputedStyle(el.querySelector(".lu-flash-label")).opacity),
+        ratio: qa.ratio(qa.parse(getComputedStyle(on).color), qa.parse(getComputedStyle(el).backgroundColor)),
+      };
+    });
+    check(
+      said.copied && said.shown === 1 && said.label === 0 && said.ratio >= 4.5,
+      `copy button says Copied ${size} ${label}`,
+      JSON.stringify(said),
+    );
+    worst = Math.max(worst, await maxShift(page, before, parts));
+    await page.waitForTimeout(1500);
+    worst = Math.max(worst, await maxShift(page, before, parts));
+    check(!(await button.evaluate((el) => el.hasAttribute("data-copied"))), `and stops after 1.5s ${size} ${label}`);
+    check(worst === 0, `copy flash moves nothing at all ${size} ${label}`, `${worst}px`);
+  }
+}
+
+async function checkPopovers(page, label) {
+  await openOverlays(page, "popover");
+  await page.locator(testIdOf("popover-main")).click();
+  await page.waitForTimeout(EXIT);
+  const inside = await page.evaluate(() => document.activeElement?.closest(".lu-popover") !== null);
+  check(inside, `popover: focus moves in ${label}`);
+  await page.locator(".lu-popover .lu-sel").click();
+  await page.waitForTimeout(EXIT);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(EXIT);
+  check(
+    (await page.locator('[role="listbox"]').count()) === 0 && (await shown(page, "popover-main-popup")) === 1,
+    `popover: Escape closes its list first ${label}`,
+  );
+  await page.locator(".lab-page-head h1").click();
+  await page.waitForTimeout(EXIT);
+  check((await shown(page, "popover-main-popup")) === 0, `popover: a press outside closes it ${label}`);
+  check((await focusId(page)) !== "popover-main", `popover: a press outside keeps the focus it took ${label}`);
+
+  // One popover for the chart: it goes to each day pressed, and never closes in between.
+  const bar = (day) => page.locator(`.lab-ov-bar[data-day="${day}"]`);
+  await bar(1).scrollIntoViewIfNeeded();
+  await bar(1).click();
+  await page.waitForTimeout(EXIT);
+  await page.evaluate(() => {
+    window.__same = document.querySelector(".lab-ov-day");
+  });
+  for (const day of [6, 12]) {
+    await bar(day).click();
+    await page.waitForTimeout(60);
+    const at = await page.evaluate((d) => {
+      const el = document.querySelector(".lab-ov-day");
+      const a = document.querySelector(`.lab-ov-bar[data-day="${d}"]`).getBoundingClientRect();
+      const r = el?.getBoundingClientRect();
+      const free = r && r.left > 8.5 && innerWidth - r.right > 8.5;
+      return {
+        same: el === window.__same,
+        off: free ? Math.abs(r.left + r.width / 2 - (a.left + a.width / 2)) : 0,
+        text: el?.textContent,
+        inside: el?.contains(document.activeElement),
+      };
+    }, day);
+    check(
+      at.same && at.off <= 1 && at.inside && at.text.includes(`Dec ${day + 8}`),
+      `popover: moves to day ${day} without closing ${label}`,
+      JSON.stringify(at),
+    );
+  }
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(EXIT);
+  const back = await page.evaluate(() => document.activeElement?.getAttribute("data-day"));
+  check(back === "12", `popover: focus goes back to the day it was on ${label}`, String(back));
+
+  // Its anchor scrolls out of a box: partly out it stays, all the way out it goes.
+  await page.locator(testIdOf("popover-lost")).scrollIntoViewIfNeeded();
+  await page.locator(testIdOf("popover-lost")).click();
+  await page.waitForTimeout(EXIT);
+  const scroller = page.locator(testIdOf("popover-scroller"));
+  const partly = await scroller.evaluate((box) => {
+    const button = box.querySelector("button");
+    const cut = button.getBoundingClientRect().bottom - box.getBoundingClientRect().top - box.clientTop;
+    box.scrollTop = Math.floor(cut - 8);
+    return box.scrollTop;
+  });
+  await page.waitForTimeout(80);
+  check(
+    (await shown(page, "popover-lost-popup")) === 1,
+    `popover: stays with a partly hidden anchor ${label}`,
+    `${partly}`,
+  );
+  await scroller.evaluate((box) => box.scrollBy(0, 40));
+  await page.waitForTimeout(EXIT);
+  check((await shown(page, "popover-lost-popup")) === 0, `popover: goes with a hidden anchor ${label}`);
+
+  await page.locator(testIdOf("popover-scoped")).scrollIntoViewIfNeeded();
+  await page.locator(testIdOf("popover-scoped")).click();
+  await page.waitForTimeout(EXIT);
+  const [scoped, theme] = await page.evaluate(() => [
+    document.querySelector(".lu-popover")?.closest("[data-ledger-scope]")?.getAttribute("data-theme"),
+    window.__LEDGER_LAB__.getState().theme,
+  ]);
+  check(scoped === (theme === "dark" ? "light" : "dark"), `popover: wears its scope ${label}`, String(scoped));
+  await page.keyboard.press("Escape");
+}
+
+async function checkModals(page, label) {
+  await openOverlays(page, "modal");
+  const main = page.locator(testIdOf("modal-main"));
+  await main.click();
+  await page.waitForTimeout(EXIT);
+
+  // Tab goes round inside it, both ways, with real keys.
+  for (const key of ["Tab", "Shift+Tab"]) {
+    const seen = [];
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press(key);
+      seen.push(await page.evaluate(() => document.activeElement?.closest(".lu-modal-panel") !== null));
+    }
+    check(seen.every(Boolean), `modal: ${key} stays inside ${label}`, JSON.stringify(seen));
+  }
+
+  // Tooltip, list, popover, dialog: one Escape each.
+  await page.locator(testIdOf("modal-popover")).click();
+  await page.waitForTimeout(EXIT);
+  await page.locator(testIdOf("modal-popover-tip")).focus();
+  await pointAt(page, testIdOf("modal-popover-tip"));
+  await page.waitForTimeout(600);
+  const pile = await page.evaluate((tip) => {
+    const z = (s) => Number(getComputedStyle(document.querySelector(s) ?? document.body).zIndex) || 0;
+    return [z(".lu-scrim"), z(".lu-modal-panel"), z(".lu-popover"), z(tip)];
+  }, TIP);
+  check(
+    pile.every((z, i) => i === 0 || z > pile[i - 1]),
+    `modal: scrim, dialog, popover and tooltip in that order ${label}`,
+    JSON.stringify(pile),
+  );
+  const layers = async () => [
+    (await page.locator(`${TIP}:not([data-state="closing"])`).count()) > 0,
+    (await page.locator('.lu-popover:not([data-state="closing"])').count()) > 0,
+    (await page.locator('.lu-modal-panel:not([data-state="closing"])').count()) > 0,
+  ];
+  const peeled = [await layers()];
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(EXIT);
+    peeled.push(await layers());
+  }
+  check(
+    JSON.stringify(peeled) ===
+      JSON.stringify([
+        [true, true, true],
+        [false, true, true],
+        [false, false, true],
+        [false, false, false],
+      ]),
+    `modal: one layer per Escape ${label}`,
+    JSON.stringify(peeled),
+  );
+  check(
+    (await focusId(page)) === "modal-main",
+    `modal: focus back on its button ${label}`,
+    String(await focusId(page)),
+  );
+
+  // The backdrop: an open popover goes first, a double click reaches nothing under it.
+  await main.click();
+  await page.waitForTimeout(EXIT);
+  await page.locator(testIdOf("modal-popover")).click();
+  await page.waitForTimeout(EXIT);
+  await page.mouse.click(4, 4);
+  await page.waitForTimeout(EXIT);
+  check(
+    JSON.stringify(await layers()) === "[false,false,true]",
+    `modal: the backdrop closes only the popover on it ${label}`,
+  );
+  await page.evaluate(() => {
+    window.__hits = [];
+    const note = (event) => window.__hits.push(event.target.closest(".lu-overlay") ? "scrim" : "page");
+    document.addEventListener("click", note, { capture: true, signal: AbortSignal.timeout(500) });
+  });
+  await page.mouse.dblclick(4, 4);
+  await page.waitForTimeout(EXIT);
+  check(JSON.stringify(await layers()) === "[false,false,false]", `modal: the backdrop closes it ${label}`);
+  const hits = (await page.evaluate(() => window.__hits)).join(" ");
+  check(hits === "scrim scrim", `modal: a double click reaches nothing under it ${label}`, hits);
+  check((await focusId(page)) === "modal-main", `modal: focus back after the backdrop ${label}`);
+
+  // Busy: held Escape and the backdrop wait, then the focus is on the button that took the old one's place.
+  await page.locator(testIdOf("modal-run")).click();
+  await page.waitForTimeout(EXIT);
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(60);
+  for (let i = 0; i < 6; i++) await page.keyboard.press("Escape");
+  await page.mouse.click(4, 4);
+  await page.waitForTimeout(120);
+  const busy = await page.evaluate(() => ({
+    step: document.querySelector('[data-testid="modal-run-body"]')?.dataset.step,
+    busy: document.querySelector(".lu-modal-panel")?.getAttribute("aria-busy"),
+    inside: document.activeElement?.closest(".lu-modal-panel") !== null,
+  }));
+  check(
+    busy.step === "running" && busy.busy === "true" && busy.inside,
+    `modal: busy keeps it open with the focus inside ${label}`,
+    JSON.stringify(busy),
+  );
+  await page.waitForTimeout(1700);
+  const done = await page.evaluate(() => document.activeElement?.textContent);
+  check(done === "Done", `modal: the next step takes the focus ${label}`, String(done));
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(EXIT);
+  check((await focusId(page)) === "modal-run", `modal: and gives it back ${label}`, String(await focusId(page)));
+
+  // Longer than the window: it scrolls to its end, 16px inside, and the page stays where it is.
+  const long = page.locator(testIdOf("modal-long"));
+  await long.scrollIntoViewIfNeeded();
+  await long.click();
+  await page.waitForTimeout(EXIT);
+  const mainAt = await page.evaluate(() => document.querySelector(".lab-main").scrollTop);
+  const panel = await readSurface(page, ".lu-modal-panel");
+  await page.mouse.move(panel.box.l + panel.box.w / 2, panel.box.t + panel.box.h / 2);
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 900);
+  await page.waitForTimeout(200);
+  const end = await page.evaluate(() => {
+    const el = document.querySelector(".lu-modal-panel");
+    return {
+      left: el.scrollHeight - el.clientHeight - el.scrollTop,
+      page: document.querySelector(".lab-main").scrollTop,
+      locked: document.body.style.overflow,
+    };
+  });
+  check(
+    end.left <= 1 && end.page === mainAt && end.locked === "hidden" && Math.min(panel.box.t, panel.box.b) >= 15.5,
+    `modal: a long one scrolls inside, the page does not ${label}`,
+    JSON.stringify({ ...end, mainAt, box: panel.box }),
+  );
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(EXIT);
+  check((await page.evaluate(() => document.body.getAttribute("style") ?? "")) === "", `modal: lock undone ${label}`);
+
+  await page.locator(testIdOf("modal-scoped")).scrollIntoViewIfNeeded();
+  await page.locator(testIdOf("modal-scoped")).click();
+  await page.waitForTimeout(EXIT);
+  const theme = await page.evaluate(() => window.__LEDGER_LAB__.getState().theme);
+  const scoped = await readSurface(page, ".lu-modal-panel");
+  check(
+    scoped.theme === (theme === "dark" ? "light" : "dark") && scoped.text >= 4.5,
+    `modal: wears the scope it opened from ${label}`,
+    JSON.stringify(scoped),
+  );
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(EXIT);
+
+  for (const [size, width] of [
+    ["sm", 360],
+    ["md", 480],
+    ["lg", 640],
+    ["xl", 880],
+    ["full", 99999],
+  ]) {
+    await openOverlays(page, "modal", { size });
+    await main.click();
+    await page.waitForTimeout(EXIT);
+    const at = await readSurface(page, ".lu-modal-panel");
+    const room = page.viewportSize().width - 32;
+    check(
+      Math.abs(at.box.w - Math.min(width, room)) <= 1 && Math.abs(at.box.l - at.box.r) <= 1 && !at.cut,
+      `modal: ${size} is as wide as it says ${label}`,
+      JSON.stringify(at.box),
+    );
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(EXIT);
+  }
+}
+
+async function checkDrawers(page, label) {
+  for (const side of ["right", "left"]) {
+    const what = `${side} ${label}`;
+    await openOverlays(page, "drawer", { side });
+    const split = page.locator(testIdOf("drawer-split"));
+    await split.scrollIntoViewIfNeeded();
+    // Inline: it slides in by its own width, and the list gives way step by step.
+    const widths = await split.evaluate(async (row) => {
+      const out = [];
+      const list = row.querySelector(".lab-ov-main");
+      const read = () => {
+        const drawer = row.querySelector(".lu-drawer-panel");
+        const r = row.getBoundingClientRect();
+        const d = drawer?.getBoundingClientRect();
+        out.push([
+          list.getBoundingClientRect().width,
+          d ? Math.max(0, Math.min(d.right, r.right) - Math.max(d.left, r.left)) : 0,
+          d?.width ?? 0,
+        ]);
+      };
+      read();
+      row.querySelector('[data-testid="drawer-open-burst"]').click();
+      const start = performance.now();
+      while (performance.now() - start < 260) {
+        await new Promise((next) => requestAnimationFrame(next));
+        read();
+      }
+      return out;
+    });
+    const last = widths.at(-1);
+    const between = widths.filter(([list]) => list < widths[0][0] - 2 && list > last[0] + 2).length;
+    check(between >= 2, `drawer: inline slides in, no jump ${what}`, `${between} steps, ${JSON.stringify(last)}`);
+    check(
+      widths.slice(1).every(([list, seen]) => Math.abs(list + seen - widths[0][0]) <= 1.5),
+      `drawer: the list and what shows of it fill the row at every step ${what}`,
+    );
+    check(
+      widths.filter(([, , w]) => w > 0).every(([, , w]) => Math.abs(w - last[2]) <= 0.5),
+      `drawer: its content never reflows on the way ${what}`,
+    );
+    check((await focusId(page)) === "drawer-open-burst", `drawer: inline leaves the focus alone ${what}`);
+
+    // A note, a scroll position and the focus survive the change to an overlay and back.
+    await page.locator(testIdOf("drawer-note")).fill("not saved yet");
+    await page.locator(testIdOf("drawer-body")).evaluate((el) => {
+      el.scrollTop = 60;
+      window.__note = document.querySelector('[data-testid="drawer-note"]');
+    });
+    const keeps = () =>
+      page.evaluate(() => {
+        const note = document.querySelector('[data-testid="drawer-note"]');
+        const panel = note?.closest(".lu-drawer-panel");
+        return {
+          same: note === window.__note && note.value === "not saved yet" && document.activeElement === note,
+          scroll: document.querySelector('[data-testid="drawer-body"]').scrollTop,
+          mounts: document.querySelector('[data-testid="drawer-mounts"]').textContent,
+          role: panel.getAttribute("role"),
+        };
+      });
+    const inline = await keeps();
+    await page.evaluate(() => window.__LEDGER_LAB__.setKnobs("drawer", { mode: "overlay" }));
+    await page.waitForTimeout(EXIT);
+    const over = await keeps();
+    const at = await readSurface(page, ".lu-drawer-panel");
+    const edge = side === "right" ? at.box.r : at.box.l;
+    check(
+      Math.abs(edge) <= 0.5 && Math.abs(at.box.t) <= 0.5 && Math.abs(at.box.b) <= 0.5 && at.topmost,
+      `drawer: the overlay fills its edge, above the top bar ${what}`,
+      JSON.stringify(at),
+    );
+    await page.evaluate(() => window.__LEDGER_LAB__.setKnobs("drawer", { mode: "inline" }));
+    await page.waitForTimeout(EXIT);
+    const again = await keeps();
+    check(
+      [inline, over, again].every((k) => k.same && k.mounts === "1") &&
+        over.role === "dialog" &&
+        again.role === "complementary" &&
+        inline.scroll > 0 &&
+        again.scroll === inline.scroll,
+      `drawer: note, focus and scroll survive a change of mode ${what}`,
+      JSON.stringify([inline, over, again]),
+    );
+    // Inline and without a scrim, another row fills the same drawer.
+    await page.locator(testIdOf("drawer-open-edge")).focus();
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(60);
+    const title = () => page.evaluate(() => document.getElementById("drawer-title")?.textContent);
+    check((await title()) === "n-uf Edge", `drawer: another row fills it ${what}`, String(await title()));
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(EXIT);
+    check((await page.locator(".lu-drawer-panel").count()) === 0, `drawer: Escape closes the inline one ${what}`);
+  }
+  await openOverlays(page, "drawer", { mode: "overlay", modal: false });
+  await page.locator(testIdOf("drawer-open-burst")).click();
+  await page.waitForTimeout(EXIT);
+  const free = await page.evaluate(() => {
+    const row = document.querySelector('[data-testid="drawer-open-edge"]');
+    const r = row.getBoundingClientRect();
+    return document.elementFromPoint(r.left + 4, r.top + r.height / 2) === row;
+  });
+  if (free) {
+    await page.locator(testIdOf("drawer-open-edge")).click();
+    await page.waitForTimeout(60);
+    const title = await page.evaluate(() => document.getElementById("drawer-title")?.textContent);
+    check(title === "n-uf Edge", `drawer: without a scrim the rows stay live ${label}`, String(title));
+    await page.locator(".lab-page-head h1").click({ position: { x: 4, y: 4 } });
+  } else {
+    await page.keyboard.press("Escape");
+  }
+  await page.waitForTimeout(EXIT);
+  check((await page.locator(".lu-drawer-panel").count()) === 0, `drawer: closes from outside ${label}`);
+}
+
+// The clipboard itself: written by the async API, and by the fallback on a page that has none, inside a modal too.
+async function checkClipboard(browser, base, errors) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
+  const reader = await context.newPage();
+  await reader.goto(`${base}/library`);
+  const read = async () => {
+    await reader.bringToFront();
+    return reader.evaluate(() => navigator.clipboard.readText());
+  };
+  const rows = "pool          spend\nn-uf Burst  $148.20\nn-uf Fleet   $71.04";
+  for (const kind of ["async clipboard", "fallback"]) {
+    const page = await context.newPage();
+    watch(page, errors);
+    await page.addInitScript(PAGE_HELPERS);
+    if (kind === "fallback") {
+      await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "clipboard", { get: () => undefined }));
+    }
+    await page.goto(`${base}/library/controls/copy-button`);
+    const button = page.locator('[data-specimen="copy-button"] .lu-copy').nth(1);
+    await button.focus();
+    await page.evaluate(() => {
+      const text = document.querySelector(".lab-note").firstChild;
+      getSelection().setBaseAndExtent(text, 3, text, 12);
+      document.querySelector(".lab-main").scrollTop = 30;
+      window.__said = [];
+      new MutationObserver(() => {
+        const region = document.querySelector("[data-lu-announcer]");
+        if (region?.textContent) window.__said.push(region.textContent, region.getAttribute("style"));
+      }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+    const state = () =>
+      page.evaluate(() => ({
+        focus: document.activeElement?.className,
+        text: getSelection().toString(),
+        scroll: document.querySelector(".lab-main").scrollTop,
+        fields: document.querySelectorAll("textarea").length,
+      }));
+    const before = await state();
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(120);
+    const after = await state();
+    const said = await page.evaluate(() => window.__said);
+    check(JSON.stringify(after) === JSON.stringify(before), `${kind}: page as it was`, JSON.stringify([before, after]));
+    check(said[0] === "Copied to clipboard" && said[1] === null, `${kind}: announced`, JSON.stringify(said));
+    const wrote = await read();
+    check(wrote === rows, `${kind}: lines and spaces arrive as they are`, JSON.stringify(wrote));
+
+    await page.bringToFront();
+    await go(page, "/library/controls/modal");
+    await page.locator(testIdOf("modal-run")).click();
+    await page.waitForTimeout(EXIT);
+    await page.locator(".lu-modal-panel .lu-copy").click();
+    await page.waitForTimeout(120);
+    const inModal = await page.evaluate(() => ({
+      copied: document.querySelector(".lu-modal-panel .lu-copy").hasAttribute("data-copied"),
+      focus: document.activeElement?.closest(".lu-copy") !== null,
+    }));
+    const command = await read();
+    check(
+      inModal.copied && inModal.focus && command === "nuf sweep pause",
+      `${kind}: works inside a modal`,
+      JSON.stringify({ ...inModal, command }),
+    );
+    // A write that fails shows nothing.
+    await page.bringToFront();
+    await go(page, "/library/controls/copy-button");
+    await page.evaluate(() => window.__LEDGER_LAB__.setKnobs("copy-button", { fails: true }));
+    await page.locator('[data-specimen="copy-button"] .lu-copy').first().click();
+    await page.waitForTimeout(80);
+    const failed = await page.evaluate(() => [
+      document.querySelector('[data-testid="copy-last"]').textContent,
+      document.querySelectorAll("[data-copied]").length,
+    ]);
+    check(failed[0] === "failed" && failed[1] === 0, `${kind}: a failed write says nothing`, JSON.stringify(failed));
+    await page.close();
+  }
+  await context.close();
+}
+
+// ---------- column widths ----------
+
+// Measuring moves no scroll position and leaves no style or class behind, and a grip starts where the column is drawn.
+async function checkColumnWidths(page, label) {
+  await go(page, "/library/blocks/column-widths");
+  await page.evaluate(() => window.__LEDGER_LAB__.resetKnobs());
+  await page.locator(testIdOf("cw-grid")).scrollIntoViewIfNeeded();
+  await page.waitForTimeout(120);
+  const least = await page.locator(testIdOf("cw-grid-least")).textContent();
+  check(/^\d+( \d+){4}$/.test(least), `widths: every column has a least ${label}`, least);
+
+  const state = () =>
+    page.evaluate(() => {
+      const grid = document.querySelector('[data-testid="cw-grid"]');
+      const wraps = [".lab-main", '[data-testid="cw-grid-wrap"]', '[data-testid="cw-fixed-wrap"]'];
+      return {
+        scroll: wraps.map((s) => [document.querySelector(s).scrollLeft, document.querySelector(s).scrollTop]),
+        styles: [grid, ...grid.querySelectorAll("*")].map((el) => el.getAttribute("style")).filter(Boolean),
+        classes: document.querySelectorAll('[class*="lu-tbl-measuring"]').length,
+        rects: window.__qa.rects('[data-testid="cw-grid"] [role="columnheader"], .lab-cw-fixed th'),
+      };
+    });
+  // As far as each box goes: a table that is narrower for a moment would clamp exactly this.
+  await page.evaluate(() => {
+    for (const s of ['[data-testid="cw-grid-wrap"]', ".lab-main"]) {
+      const box = document.querySelector(s);
+      box.scrollTo(box.scrollWidth, box.scrollHeight);
+    }
+  });
+  await page.waitForTimeout(80);
+  const { look } = await page.evaluate(() => window.__LEDGER_LAB__.getState());
+  const causes = {
+    "the event": () => page.evaluate(() => window.dispatchEvent(new Event("ledger-lab:remeasure"))),
+    "new content": () => page.evaluate(() => window.__LEDGER_LAB__.setKnobs("column-widths", { long: true })),
+    "old content": () => page.evaluate(() => window.__LEDGER_LAB__.setKnobs("column-widths", { long: false })),
+  };
+  const before = await state();
+  for (const [cause, act] of Object.entries(causes)) {
+    await act();
+    await page.waitForTimeout(120);
+    const after = await state();
+    check(
+      JSON.stringify(after.scroll) === JSON.stringify(before.scroll) && before.scroll[1][1] > 0,
+      `widths: ${cause} moves no scroll ${label}`,
+      JSON.stringify([before.scroll, after.scroll]),
+    );
+    check(
+      after.classes === 0 && after.styles.length === 1 && !/transition/.test(after.styles[0]),
+      `widths: ${cause} leaves no style behind ${label}`,
+      JSON.stringify([after.classes, after.styles]),
+    );
+    check(JSON.stringify(after.rects) === JSON.stringify(before.rects), `widths: ${cause} moves no column ${label}`);
+  }
+  // Another look is another font: measured again, back to the same numbers with the look.
+  await setState(page, { look: look === "s2-ink" ? "s2-paper" : "s2-ink" });
+  await page.waitForTimeout(120);
+  check((await state()).classes === 0, `widths: another look leaves nothing behind ${label}`);
+  await setState(page, { look });
+  await page.waitForTimeout(120);
+  const again = await page.locator(testIdOf("cw-grid-least")).textContent();
+  check(again === least, `widths: the same look, the same least ${label}`, `${least} / ${again}`);
+
+  // A press without a move, then a real drag: nothing jumps in either table.
+  for (const [table, col] of [
+    [".lab-cw-fixed", "job"],
+    [testIdOf("cw-grid"), "branch"],
+  ]) {
+    const head = page.locator(`${table} [data-lu-col="${col}"]`);
+    await head.scrollIntoViewIfNeeded();
+    const width = async () => (await head.boundingBox()).width;
+    const grip = await head.locator(".lu-grip").boundingBox();
+    const start = await width();
+    const [x, y] = [grip.x + grip.width / 2, grip.y + grip.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.waitForTimeout(40);
+    const pressed = await width();
+    await page.mouse.move(x + 1, y);
+    await page.waitForTimeout(40);
+    const moved = await width();
+    await page.mouse.move(x + 24, y, { steps: 4 });
+    await page.waitForTimeout(40);
+    const dragged = await width();
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await page.waitForTimeout(60);
+    check(
+      pressed === start && Math.abs(moved - start - 1) <= 1 && Math.abs(dragged - start - 24) <= 1,
+      `widths: a grip starts from the drawn width ${col} ${label}`,
+      JSON.stringify({ start, pressed, moved, dragged }),
+    );
+    check(Math.abs((await width()) - start) <= 0.5, `widths: Escape puts it back ${col} ${label}`);
+  }
+}
+
+// ---------- forced colors ----------
+
+// With system colors only: what a fill or a shadow said is said by an edge, in every component stylesheet.
+async function checkForcedColors(browser, base, errors) {
+  const shots = [];
+  for (const colorScheme of ["light", "dark"]) {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme, forcedColors: "active" });
+    watch(page, errors);
+    await page.addInitScript(PAGE_HELPERS);
+    await page.goto(`${base}/library/foundations/surfaces-shell`);
+    const label = `forced ${colorScheme}`;
+    const active = await page.evaluate(() => matchMedia("(forced-colors: active)").matches);
+    check(active, `forced colors are on ${colorScheme}`);
+    await setState(page, { look: "s2-paper", theme: colorScheme, profile: "expressive" });
+
+    /** One property of an element as painted, and which system colors it is. */
+    const read = (selector, property, pseudo = null) =>
+      page.evaluate(
+        ([s, name, part]) => {
+          const el = document.querySelector(s);
+          if (!el) return null;
+          const probe = document.body.appendChild(document.createElement("i"));
+          probe.style.forcedColorAdjust = "none";
+          const system = {};
+          const names = "Canvas CanvasText Highlight HighlightText ButtonText ButtonBorder GrayText Mark";
+          for (const key of names.split(" ")) {
+            probe.style.color = key;
+            system[key] = getComputedStyle(probe).color;
+          }
+          probe.remove();
+          const value = getComputedStyle(el, part).getPropertyValue(name);
+          return { value, is: Object.keys(system).filter((key) => system[key] === value) };
+        },
+        [selector, property, pseudo],
+      );
+    const isColor = async (what, selector, property, names, pseudo) => {
+      const at = await read(selector, property, pseudo);
+      const ok = at?.is.some((name) => names.includes(name));
+      check(ok, `${label}: ${what}`, JSON.stringify({ at, names }));
+    };
+    const isWidth = async (what, selector, property, px, pseudo) => {
+      const at = await read(selector, property, pseudo);
+      check(at?.value === `${px}px`, `${label}: ${what}`, JSON.stringify(at));
+    };
+    const shoot = async (name) => {
+      const file = join(OUT, `forced-${name}-${colorScheme}.png`);
+      mkdirSync(OUT, { recursive: true });
+      await page.screenshot({ path: file });
+      shots.push(file);
+    };
+
+    // surfaces.css: this look's panels have no border of their own.
+    await isWidth("a panel has an edge", ".lab-specimen", "border-top-width", 1);
+    await isColor("in the text color", ".lab-specimen", "border-top-color", ["CanvasText"]);
+    await shoot("surfaces");
+
+    // controls.css
+    await go(page, "/library/controls/segmented");
+    const on = '[data-specimen="segmented"] .lu-seg-opt[data-state="on"]';
+    await isColor("the chosen segment is filled", on, "background-color", ["Highlight"]);
+    await isColor("and its label reads on it", on, "color", ["HighlightText"]);
+    await page.evaluate(() => window.__LEDGER_LAB__.setKnobs("segmented", { invalid: true }));
+    await page.waitForTimeout(60);
+    const invalid = '[data-specimen="segmented"] .lu-seg[data-invalid]';
+    check((await read(invalid, "outline-style"))?.value === "dashed", `${label}: invalid is a dashed edge`);
+    await shoot("segmented");
+    await go(page, "/library/controls/checkbox");
+    const box = '[data-specimen="checkbox"] .lu-cb[data-state="checked"] .lu-cb-box';
+    await isColor("a checked box is filled", box, "background-color", ["Highlight"]);
+    await isColor("and its tick reads on it", `${box} path`, "stroke", ["HighlightText"]);
+    await page.evaluate(() => window.__LEDGER_LAB__.setKnobs("checkbox", { disabled: true }));
+    await page.waitForTimeout(160);
+    await isColor("a disabled one is gray", box, "background-color", ["GrayText"]);
+    await openOverlays(page, "copy-button", { disabled: true });
+    const copy = '[data-specimen="copy-button"] .lu-copy';
+    await isColor("a disabled button too", copy, "color", ["GrayText"]);
+
+    for (const [part, open, surface, edge, px] of [
+      ["popover", "popover-main", ".lu-popover", "border-top-width", 1],
+      ["modal", "modal-main", ".lu-modal-panel", "border-top-width", 2],
+      ["drawer", "drawer-page", ".lu-drawer-panel", "border-left-width", 2],
+    ]) {
+      await openOverlays(page, part);
+      await page.locator(testIdOf(open)).click();
+      await page.waitForTimeout(EXIT);
+      await isWidth(`${part} has a ${px}px edge`, surface, edge, px);
+      await isColor(`${part}'s edge is drawn`, surface, edge.replace("width", "color"), ["CanvasText"]);
+      if (part === "modal") {
+        const solid = '.lu-modal-panel .lu-btn[data-variant="solid"]';
+        await isWidth("the main button has a thicker edge", solid, "border-top-width", 2);
+        await page.keyboard.press("Tab");
+        const ring = await page.evaluate(() => {
+          const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(document.activeElement);
+          return { outlineStyle, outlineWidth, outlineColor };
+        });
+        const highlight = await read(".lu-modal-panel :focus", "outline-color");
+        check(
+          ring.outlineStyle === "solid" && ring.outlineWidth === "2px" && highlight?.is.includes("Highlight"),
+          `${label}: focus is a 2px highlight`,
+          JSON.stringify({ ring, highlight }),
+        );
+      }
+      await shoot(part);
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(EXIT);
+    }
+    await openTooltips(page);
+    await pointAt(page, testIdOf("tip-breakdown"));
+    await page.waitForTimeout(600);
+    await isColor("a tooltip has an edge", TIP, "border-top-color", ["CanvasText"]);
+    const swatch = await page.evaluate(
+      (s) => getComputedStyle(document.querySelector(`${s} .lu-tip-swatch`)).forcedColorAdjust,
+      TIP,
+    );
+    check(swatch === "none", `${label}: a swatch keeps its color`, swatch);
+    await shoot("tooltip");
+
+    // chrome.css, with a footer strip as an app writes one.
+    await go(page, "/library/chrome/env-badge");
+    await isWidth("a badge has an edge", ".lu-env-badge", "border-top-width", 1);
+    await page.evaluate(() => {
+      const foot = document.createElement("div");
+      foot.className = "lu-foot";
+      foot.innerHTML = '<span>Foot</span><span class="lu-foot-sep"></span><span class="lu-foot-end">End</span>';
+      document.querySelector(".lab-stage").append(foot);
+    });
+    await isColor("a footer strip has an edge", ".lu-foot", "border-top-color", ["CanvasText"]);
+    await isColor("and its separator shows", ".lu-foot-sep", "background-color", ["CanvasText"]);
+    await shoot("chrome");
+
+    // tiling.css
+    await openTilingChrome(page);
+    await isColor("a pane has an edge", `${BOARD} .lu-t-pane`, "border-top-color", ["CanvasText"], "::after");
+    await isColor("a pane's grip shows", `${BOARD} .lu-t-grip`, "color", ["ButtonText"]);
+    await shoot("tiling");
+
+    // blocks.css
+    await openTable(page);
+    await page.locator(`${TABLE} th[data-lu-col="spend"] .lab-dt-label`).click();
+    await page.waitForTimeout(160);
+    await isColor("a resize grip shows at rest", `${TABLE} .lu-grip`, "background-color", ["ButtonBorder"], "::after");
+    await isColor("the sorted column's glyph stands out", `${TABLE} .lu-sg[data-dir]`, "color", ["Highlight"]);
+    await shoot("table");
+    await page.close();
+  }
+  return shots;
+}
+
 async function checkZeroScroll(page, label) {
   const s = await page.evaluate(() => {
     const el = document.scrollingElement;
@@ -2984,6 +3809,16 @@ const DARK_SHOTS = [
   "tooltip-chart",
   "tooltip-rows",
   "tooltip-scopes",
+  "popover",
+  "popover-day",
+  "modal",
+  "modal-busy",
+  "modal-long",
+  "drawer-inline",
+  "drawer-overlay",
+  "drawer-page",
+  "copy-button",
+  "column-widths",
   "search-open",
   "env-badge",
   "tiling-chrome",
@@ -2996,8 +3831,8 @@ const DARK_SHOTS = [
   "skill",
 ];
 
-/** Tooltips, the look menu trigger and segmented option names, on a fresh page at every viewport. */
-async function checkTooltipViewports(browser, base, errors) {
+/** Tooltips, the look menu trigger, segmented option names, overlays and column widths at every viewport; then copying. */
+async function checkWidgets(browser, base, errors) {
   for (const [i, vp] of VIEWPORTS.entries()) {
     const at = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
     watch(at, errors);
@@ -3012,8 +3847,13 @@ async function checkTooltipViewports(browser, base, errors) {
     await checkTooltips(at, label);
     await checkLookTrigger(at, label);
     await checkSegmentedOptions(at, label);
+    await checkPopovers(at, label);
+    await checkModals(at, label);
+    await checkDrawers(at, label);
+    await checkColumnWidths(at, label);
     await at.close();
   }
+  await checkClipboard(browser, base, errors);
 }
 
 /** The shots with a `<shot>.json` beside them: boxes, styles, columns and overflow, for scripts/render-diff.mjs. */
@@ -3070,6 +3910,31 @@ async function screenshots(browser, base, errors) {
     { name: "tooltip-chart", path: TIP_PAGE, hover: testIdOf("tip-chart") },
     { name: "tooltip-rows", path: TIP_PAGE, hover: testIdOf("tip-part-1-pool") },
     { name: "tooltip-scopes", path: TIP_PAGE, hover: testIdOf("tip-scope-s2-air-dark") },
+    { name: "popover", path: "/library/controls/popover", open: testIdOf("popover-main") },
+    { name: "popover-day", path: "/library/controls/popover", open: '.lab-ov-bar[data-day="6"]' },
+    {
+      name: "modal",
+      path: "/library/controls/modal",
+      open: testIdOf("modal-main"),
+      next: testIdOf("modal-popover"),
+    },
+    {
+      name: "modal-busy",
+      path: "/library/controls/modal",
+      open: testIdOf("modal-run"),
+      next: ".lu-modal-panel :focus",
+    },
+    { name: "modal-long", path: "/library/controls/modal", open: testIdOf("modal-long") },
+    { name: "drawer-inline", path: "/library/controls/drawer", open: testIdOf("drawer-open-burst") },
+    {
+      name: "drawer-overlay",
+      path: "/library/controls/drawer",
+      knobs: ["drawer", { mode: "overlay" }],
+      open: testIdOf("drawer-open-burst"),
+    },
+    { name: "drawer-page", path: "/library/controls/drawer", open: testIdOf("drawer-page") },
+    { name: "copy-button", path: "/library/controls/copy-button", open: '[data-specimen="copy-button"] .lu-copy' },
+    { name: "column-widths", path: "/library/blocks/column-widths" },
     { name: "search-open", path: "/library/controls/select", open: ".lab-top .lab-search-btn", type: "se" },
     { name: "toolbar", path: "/library/explorations/toolbar-stability" },
     { name: "charts", path: "/library/explorations/charts" },
@@ -3096,7 +3961,10 @@ async function screenshots(browser, base, errors) {
       for (const spec of pages) {
         if (theme === "dark" && !DARK_SHOTS.includes(spec.name)) continue;
         await page.goto(`${base}${spec.path}`);
-        await page.evaluate(() => window.__LEDGER_LAB__.resetKnobs());
+        await page.evaluate((knobs) => {
+          window.__LEDGER_LAB__.resetKnobs();
+          if (knobs) window.__LEDGER_LAB__.setKnobs(...knobs);
+        }, spec.knobs);
         await setState(page, { look: "s2-paper", profile: "compact", ...spec.state, theme });
         if (spec.ready) await page.locator(spec.ready).waitFor({ timeout: 5000 });
         if (spec.click) {
@@ -3115,6 +3983,10 @@ async function screenshots(browser, base, errors) {
         if (spec.open) {
           await page.locator(spec.open).first().click();
           await page.waitForTimeout(260);
+          if (spec.next) {
+            await page.locator(spec.next).click();
+            await page.waitForTimeout(260);
+          }
           if (spec.type) {
             await page.keyboard.type(spec.type);
             await page.waitForTimeout(120);
@@ -3201,6 +4073,7 @@ try {
       await checkTableStability(page, `${state.look}/${state.theme}/${state.profile}`);
       await checkTooltipCards(page, `${state.look}/${state.theme}/${state.profile}`);
       await checkLookTrigger(page, `${state.look}/${state.theme}/${state.profile}`);
+      await checkOverlayStates(page, `${state.look}/${state.theme}/${state.profile}`);
     }
     const stabilityStates =
       MODE === "full"
@@ -3268,7 +4141,7 @@ try {
     await setState(page, { look: "s2-paper", theme: "light", profile: "compact" });
     await checkPopups(page, browser, base);
     await checkTooltipHosts(browser, base, errors);
-    if (runPart("widgets")) await checkTooltipViewports(browser, base, errors);
+    if (runPart("widgets")) await checkWidgets(browser, base, errors);
 
     for (const path of lab.paths) {
       await go(page, path);
@@ -3281,9 +4154,9 @@ try {
     await page.close();
   }
   // The widgets shard on its own; in the full suite the same checks run within core, above.
-  if (MODE !== "shots" && PART === "widgets") await checkTooltipViewports(browser, base, errors);
+  if (MODE !== "shots" && PART === "widgets") await checkWidgets(browser, base, errors);
   if (MODE === "shots" || runPart("shots")) {
-    shots = await screenshots(browser, base, errors);
+    shots = [...(await checkForcedColors(browser, base, errors)), ...(await screenshots(browser, base, errors))];
   }
   check(errors.length === 0, "no console or page errors", errors.slice(0, 5).join(" | "));
   console.log(`qa: ${passes.length} passed, ${failures.length} failed (${MODE}${PART === "all" ? "" : `/${PART}`})`);
