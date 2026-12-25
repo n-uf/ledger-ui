@@ -3363,6 +3363,8 @@ async function checkDrawers(page, label) {
         ]);
       };
       read();
+      // As a pointer does it: the focus first, then the click.
+      row.querySelector('[data-testid="drawer-open-burst"]').focus();
       row.querySelector('[data-testid="drawer-open-burst"]').click();
       const start = performance.now();
       while (performance.now() - start < 260) {
@@ -3695,6 +3697,12 @@ async function checkForcedColors(browser, base, errors) {
     await page.waitForTimeout(60);
     const invalid = '[data-specimen="segmented"] .lu-seg[data-invalid]';
     check((await read(invalid, "outline-style"))?.value === "dashed", `${label}: invalid is a dashed edge`);
+    const edge = await page.evaluate((s) => {
+      const qa = window.__qa;
+      const color = (el, name) => qa.parse(getComputedStyle(el).getPropertyValue(name));
+      return qa.ratio(color(document.querySelector(s), "outline-color"), color(document.body, "background-color"));
+    }, invalid);
+    check(edge >= 3, `${label}: and that edge reads at 3:1`, edge.toFixed(2));
     await shoot("segmented");
     await go(page, "/library/controls/checkbox");
     const box = '[data-specimen="checkbox"] .lu-cb[data-state="checked"] .lu-cb-box';
