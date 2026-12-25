@@ -2,7 +2,7 @@
 
 import { type MultiSelectionAction, TilingPaneAction } from "@n-uf/hypr-tiling";
 import type { ComponentPropsWithoutRef, ReactElement } from "react";
-import { cx } from "../../controls/parts.tsx";
+import { cx } from "../../internal/dom.ts";
 import { collapseControl, groupActionControl } from "./controls.ts";
 
 // ---------- icons ----------

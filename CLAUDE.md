@@ -6,8 +6,9 @@ pnpm monorepo: the library `@n-uf/ledger-ui` (`packages/ledger-ui`) and its show
 
 - No root `"."` export. Every layer is its own subpath (`./dates`, `./foundations`, `./controls`, `./chrome`,
   `./blocks`), so a later layer's dependencies never reach an app that uses an earlier one. Layers import one way:
-  `dates ← foundations ← controls ← chrome ← blocks`. `./chrome` and `./blocks` need React alone: from `controls` they
-  import only `parts.tsx`, which has no `react-dom` or `@n-uf/placement`.
+  `dates ← foundations ← controls ← chrome ← blocks`. What several layers share is in `src/internal/`, which no entry
+  exports. `./foundations`, `./chrome` and `./blocks` need React alone, so none of them imports from `controls`, which
+  brings `react-dom` and `@n-uf/placement`.
 - `./chrome/tiling` is a leaf: the only code that names `@n-uf/hypr-tiling` (an optional peer, `>=26.12.13`), and nothing
   else in the package imports it, `./chrome` and `./blocks` included. No other built file, `.d.ts` included, may name it.
 - Stylesheets are flat subpaths (`./tokens.css`, `./surfaces.css`, `./controls.css`, `./styles.css`, and the opt-in

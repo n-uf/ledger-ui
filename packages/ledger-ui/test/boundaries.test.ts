@@ -29,6 +29,8 @@ const CSS_FILES = [
 ];
 /** The layers in order: each may import the ones before it. */
 const LAYERS = ["dates", "foundations", "controls", "chrome", "blocks"] as const;
+/** What the layers share, under all of them. No entry exports it. */
+const INTERNAL = "internal";
 /** A leaf of the chrome layer with its own entry: the only code that may name the tiling package. */
 const TILING_ENTRY = "chrome/tiling";
 const TILING_PACKAGE = "@n-uf/hypr-tiling";
@@ -183,17 +185,18 @@ describe("source", () => {
   });
 
   // Rule 4.
-  it("layers depend one way: dates ← foundations ← controls ← chrome ← blocks", () => {
-    // From controls, chrome and blocks take only its small shared parts: anything else there brings react-dom and
-    // @n-uf/placement along, and those two layers promise to need React alone.
-    const allowed: Record<(typeof LAYERS)[number], RegExp> = {
+  it("layers depend one way: internal ← dates ← foundations ← controls ← chrome ← blocks", () => {
+    // Foundations, chrome and blocks take nothing from controls: it brings react-dom and @n-uf/placement along, and
+    // those layers promise to need React alone.
+    const allowed: Record<(typeof LAYERS)[number] | typeof INTERNAL, RegExp> = {
+      internal: /^(react|\.\/[^/]+)$/,
       dates: /^\.\/[^/]+$/,
-      foundations: /^(react|\.\/[^/]+)$/,
-      controls: /^(react|react-dom|@n-uf\/placement\/popup|\.\/[^/]+|\.\.\/(dates|foundations)\/[^/]+)$/,
-      chrome: /^(react|\.\/[^/]+|\.\.\/(dates|foundations)\/[^/]+|\.\.\/controls\/parts\.tsx)$/,
-      blocks: /^(react|\.\/[^/]+|\.\.\/(dates|foundations|chrome)\/[^/]+|\.\.\/controls\/parts\.tsx)$/,
+      foundations: /^(react|\.\/[^/]+|\.\.\/internal\/[^/]+)$/,
+      controls: /^(react|react-dom|@n-uf\/placement\/popup|\.\/[^/]+|\.\.\/(internal|dates|foundations)\/[^/]+)$/,
+      chrome: /^(react|\.\/[^/]+|\.\.\/(internal|dates|foundations)\/[^/]+)$/,
+      blocks: /^(react|\.\/[^/]+|\.\.\/(internal|dates|foundations|chrome)\/[^/]+)$/,
     };
-    for (const layer of LAYERS) {
+    for (const layer of [INTERNAL, ...LAYERS] as const) {
       const layerFiles = layerCode(layer).filter((file) => !tilingCode.includes(file));
       expect(layerFiles.length, layer).toBeGreaterThan(0);
       for (const file of layerFiles) {
@@ -203,13 +206,33 @@ describe("source", () => {
     for (const file of tilingCode) {
       for (const specifier of importsOf(file)) {
         expect(specifier, name(file)).toMatch(
-          /^(react|@n-uf\/hypr-tiling|\.\/[^/]+|\.\.\/[^/.]+\.tsx?|\.\.\/\.\.\/controls\/parts\.tsx)$/,
+          /^(react|@n-uf\/hypr-tiling|\.\/[^/]+|\.\.\/[^/.]+\.tsx?|\.\.\/\.\.\/internal\/dom\.ts)$/,
         );
       }
     }
-    expect(importsOf(join(pkgDir, "src/controls/parts.tsx"))).toEqual(["react"]);
-    // Every file of the package belongs to one of the five layers.
-    expect(libCode.length).toBe(LAYERS.reduce((sum, layer) => sum + layerCode(layer).length, 0));
+    expect(importsOf(join(pkgDir, "src/internal/dom.ts"))).toEqual([]);
+    expect(importsOf(join(pkgDir, "src/controls/parts.tsx"))).toEqual(["react", "../internal/dom.ts"]);
+    // Every file of the package belongs to one of the five layers, or to what they share.
+    const layered = [INTERNAL, ...LAYERS].reduce((sum, layer) => sum + layerCode(layer).length, 0);
+    expect(libCode.length).toBe(layered);
+  });
+
+  it("only controls reaches the overlay engine: nothing else imports it or @n-uf/placement", () => {
+    const others = [INTERNAL, "dates", "foundations", "chrome", "blocks"].flatMap(layerCode);
+    expect(others.length).toBeGreaterThan(10);
+    for (const file of others) {
+      for (const specifier of importsOf(file)) {
+        expect(specifier, name(file)).not.toMatch(/(^|\/)controls\/|^@n-uf\/placement/);
+        if (!tilingCode.includes(file)) expect(specifier, name(file)).not.toContain(TILING_PACKAGE);
+      }
+    }
+  });
+
+  it("keeps what the layers share private: no entry path, and no entry file that exports it", () => {
+    expect(JSON.stringify([manifest.exports, manifest.publishConfig.exports])).not.toContain("internal");
+    for (const layer of [...LAYERS, TILING_ENTRY]) {
+      expect(importsOf(join(pkgDir, "src", layer, "index.ts")).join("\n"), layer).not.toContain("internal/");
+    }
   });
 
   it("no entry re-exports another layer's", () => {
