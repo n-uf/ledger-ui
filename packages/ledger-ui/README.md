@@ -15,7 +15,7 @@ The package is ESM only and has no root entry. Import the part you need:
 |---|---|---|
 | `@n-uf/ledger-ui/dates` | ISO day and month math | nothing |
 | `@n-uf/ledger-ui/foundations` | The look and theme store | React 19 |
-| `@n-uf/ledger-ui/controls` | Popup engine, Checkbox, Segmented, Select, DateInput, MonthInput, LookMenu | React 19, `@n-uf/placement` |
+| `@n-uf/ledger-ui/controls` | Popup engine, Tooltip, Checkbox, Segmented, Select, DateInput, MonthInput, LookMenu | React 19, `@n-uf/placement` |
 | `@n-uf/ledger-ui/chrome` | EnvBadge | React 19 |
 | `@n-uf/ledger-ui/chrome/tiling` | The look, buttons and layout numbers of tiling panes | React 19, `@n-uf/hypr-tiling` |
 | `@n-uf/ledger-ui/blocks` | Data tables: column fitting, sort and width store, resize grip | React 19 |
@@ -84,6 +84,53 @@ import { getLookBootScript } from "@n-uf/ledger-ui/foundations";
 
 const script = getLookBootScript({ lookKey: "myapp-look", themeKey: "myapp-theme" });
 ```
+
+## Tooltips
+
+`Tooltip` gives any one element a tooltip and adds nothing around it: a button, a table row or cell, an SVG group.
+`TooltipBreakdown` is content for it: rows of swatch, label, value and detail.
+
+```tsx
+import { Tooltip, TooltipBreakdown } from "@n-uf/ledger-ui/controls";
+
+<Tooltip content="Downloads the month as CSV.">
+  <button type="button">Export</button>
+</Tooltip>;
+
+<Tooltip
+  content={
+    <TooltipBreakdown
+      heading="Dec 21"
+      meta="$219.24"
+      rows={[
+        { swatch: "var(--teal)", label: "Fixed", value: "$148.20", detail: "68%" },
+        { swatch: { background: stripes, borderColor: "var(--usage-edge)" }, label: "Usage", value: "$71.04" },
+      ]}
+      note="Estimated"
+    />
+  }
+>
+  <tr tabIndex={0}>…</tr>
+</Tooltip>;
+```
+
+- The first opens after 350ms, the next one at once; keyboard focus opens it at once too. Touch never does, so say
+  nothing in a tooltip that the page does not say elsewhere. Text only: links and buttons belong in a popup.
+- Take the element's `title` away, or the browser shows a second tooltip. Development builds warn about it.
+- Triggers can sit inside a trigger, such as charts in a row: the innermost one shows, and crossing a gap between two
+  never flashes the row's.
+- On a chart, leave the child out and control it: `open`, `anchorRect={{ x, y, width: 0, height: 0 }}` in viewport
+  coordinates, and `anchorRef` for the element whose look it takes. The pointer passes through such a tooltip.
+- `side`, `align`, `offset`, `maxWidth`, `interactive`, `disabled` and `group` (`createTooltipGroup`, for other timing)
+  are optional. Empty `content` turns it off. `useTooltip` is the same without the component.
+- Escape closes a tooltip before the popup it is in. A popup that opens closes the tooltips outside it.
+
+## Segmented and look menu
+
+- A `Segmented` option takes an `aria-label` for a short label ("7d", "Last 7 days") and `optionProps` for its button:
+  `data-*` hooks, a class, handlers. What the kit sets itself (role, state, focus order, click) cannot be replaced.
+- `LookMenu` takes `trigger="icon"` for a square palette button (give it a `title`), and a `footer` for an app's own
+  settings under the theme switch.
 
 ## Data tables
 
