@@ -3704,6 +3704,48 @@ async function checkForcedColors(browser, base, errors) {
     }, invalid);
     check(edge >= 3, `${label}: and that edge reads at 3:1`, edge.toFixed(2));
     await shoot("segmented");
+    await go(page, "/library/controls/select");
+    const selectTrigger = page.locator('[data-specimen="select"] .lu-sel').first();
+    await selectTrigger.click();
+    await page.waitForTimeout(60);
+    // Pick the first option (which carries a note), then reopen so it is both selected and active.
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(EXIT);
+    await selectTrigger.click();
+    await page.waitForTimeout(60);
+    const activeOpt = ".lu-sel-opt[data-active]";
+    await isColor("the active select option is filled", activeOpt, "background-color", ["Highlight"]);
+    await isColor("and its label reads on it", activeOpt, "color", ["HighlightText"]);
+    await isColor("and its check reads on it", `${activeOpt} .lu-sel-check`, "color", ["HighlightText"]);
+    await isColor("and its note reads on it", `${activeOpt} .lu-sel-note`, "color", ["HighlightText"]);
+    const optContrast = await page.evaluate((s) => {
+      const qa = window.__qa;
+      const opt = document.querySelector(s);
+      const checkEl = opt?.querySelector(".lu-sel-check");
+      const noteEl = opt?.querySelector(".lu-sel-note");
+      if (!opt || !checkEl || !noteEl) return null;
+      const bg = qa.parse(getComputedStyle(opt).backgroundColor);
+      const text = getComputedStyle(opt).color;
+      const checkColor = getComputedStyle(checkEl).color;
+      const noteColor = getComputedStyle(noteEl).color;
+      return {
+        matches: checkColor === text && noteColor === text,
+        textRatio: qa.ratio(qa.parse(text), bg),
+        checkRatio: qa.ratio(qa.parse(checkColor), bg),
+        noteRatio: qa.ratio(qa.parse(noteColor), bg),
+      };
+    }, activeOpt);
+    check(
+      optContrast?.matches &&
+        optContrast.textRatio >= 4.5 &&
+        optContrast.checkRatio >= 3 &&
+        optContrast.noteRatio >= 4.5,
+      `${label}: active select option text, check and note match HighlightText and read on Highlight`,
+      JSON.stringify(optContrast),
+    );
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(EXIT);
     await go(page, "/library/controls/checkbox");
     const box = '[data-specimen="checkbox"] .lu-cb[data-state="checked"] .lu-cb-box';
     await isColor("a checked box is filled", box, "background-color", ["Highlight"]);
