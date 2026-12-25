@@ -20,17 +20,23 @@ const EPS = 0.02;
 describe("placeTooltipRect", () => {
   const side = fc.constantFrom("top" as const, "bottom" as const, "left" as const, "right" as const);
   const align = fc.constantFrom("start" as const, "center" as const, "end" as const);
+  /** `fc.double` alone picks among all doubles, nearly all of them next to 0: an anchor in mid-page would be 1 in 2000. */
+  const between = (min: number, max: number) =>
+    fc.oneof(
+      { weight: 3, arbitrary: fc.integer({ min: 0, max: 1000 }).map((n) => min + ((max - min) * n) / 1000) },
+      { weight: 1, arbitrary: fc.double({ min, max, noNaN: true }) },
+    );
   const scene = fc
     .record({
       width: fc.integer({ min: 1, max: 420 }),
       height: fc.integer({ min: 1, max: 320 }),
       spareX: fc.integer({ min: 0, max: 1200 }),
       spareY: fc.integer({ min: 0, max: 900 }),
-      anchorWidth: fc.oneof(fc.constant(0), fc.double({ min: 0, max: 500, noNaN: true })),
-      anchorHeight: fc.oneof(fc.constant(0), fc.double({ min: 0, max: 200, noNaN: true })),
-      atX: fc.double({ min: -0.1, max: 1.1, noNaN: true }),
-      atY: fc.double({ min: -0.1, max: 1.1, noNaN: true }),
-      offset: fc.double({ min: 0, max: 24, noNaN: true }),
+      anchorWidth: fc.oneof(fc.constant(0), between(0, 500)),
+      anchorHeight: fc.oneof(fc.constant(0), between(0, 200)),
+      atX: between(-0.1, 1.1),
+      atY: between(-0.1, 1.1),
+      offset: between(0, 24),
       side,
       align,
     })
@@ -123,9 +129,14 @@ describe("placeTooltipRect", () => {
         align: "center",
       });
       expect(placeTooltipRect({ ...high, y: 700 }, size, viewport, { side })).toMatchObject({ y: 604, side: "top" });
-      // A point it would cover counts too, though the two share no area.
+      // A point it would cover counts too, though the two share no area, and so does one that its edge would run through.
       const point = { x: 195, y: 200, width: 0, height: 0 };
-      expect(placeTooltipRect(point, size, viewport, { side })).toMatchObject({ x: 55, y: 206, side: "bottom" });
+      for (const align of ["start", "center", "end"] as const) {
+        for (const offset of [0, 6, 14]) {
+          const at = placeTooltipRect(point, size, viewport, { side, align, offset });
+          expect(at).toMatchObject({ x: 55, y: 200 + offset, side: "bottom" });
+        }
+      }
     }
     // One side fits: it stays beside the anchor.
     const edge = { x: 10, y: 200, width: 40, height: 24 };
@@ -146,9 +157,15 @@ describe("placeTooltipRect", () => {
         const fitsAcross = Math.max(free.top, free.bottom) >= size.height + offset;
         fc.pre(besides || fitsAcross);
         const p = placeTooltipRect(anchor, size, viewport, { side, align, offset });
+        // End against end, not the length they share: that is 0 for a point, wherever it lies. Beside a flat anchor, an
+        // edge along it counts as over it; below or above, that edge is where an offset of 0 belongs.
+        const flat = anchor.height === 0 && (p.side === "left" || p.side === "right");
+        const slack = flat ? -EPS / 2 : 2 * EPS;
         const over =
-          Math.min(p.x + p.width, anchor.x + anchor.width) - Math.max(p.x, anchor.x) > 2 * EPS &&
-          Math.min(p.y + p.height, anchor.y + anchor.height) - Math.max(p.y, anchor.y) > 2 * EPS;
+          p.x + p.width > anchor.x + 2 * EPS &&
+          anchor.x + anchor.width > p.x + 2 * EPS &&
+          p.y + p.height > anchor.y + slack &&
+          anchor.y + anchor.height > p.y + slack;
         expect(over).toBe(false);
       }),
       { numRuns: 1000 },
