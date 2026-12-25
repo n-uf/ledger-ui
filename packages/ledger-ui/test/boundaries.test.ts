@@ -124,6 +124,7 @@ describe("third-party names", () => {
     ...files("{packages,apps}/*/src/**/*.{ts,tsx,css}"),
     ...files("skills/ledger-ui/SKILL.md"),
     ...files("scripts/qa.mjs"),
+    ...files("docs/**/*.md"),
   ];
   const VENDOR = /\b(github|blacksmith|amazon web services|aws|docker|anthropic|openai)\b/i;
   const OCTOCAT = "M12 .297c-6.63";
@@ -139,6 +140,25 @@ describe("third-party names", () => {
       expect(VENDOR.exec(text)?.[0], `${name(file)}: vendor name`).toBeUndefined();
       expect(text.includes(OCTOCAT), `${name(file)}: logo path`).toBe(false);
       expect(BOAT.exec(text)?.[0], `${name(file)}: boat`).toBeUndefined();
+    }
+  });
+});
+
+describe("architecture doc", () => {
+  const archFile = join(repo, "docs/architecture.md");
+
+  it("exists, defines the canonical terms, and cites only repo-relative paths that exist on disk", () => {
+    expect(existsSync(archFile), "docs/architecture.md").toBe(true);
+    const text = readFileSync(archFile, "utf8");
+    for (const term of ["Tier", "Layer", "CSS layer"]) {
+      expect(text, `canonical term ${term}`).toContain(term);
+    }
+    const cited = [
+      ...text.matchAll(/`((?:packages|apps|scripts|skills|test|docs)\/[A-Za-z0-9._/-]+\.(?:ts|tsx|css|mjs|json|md))`/g),
+    ].map((m) => m[1]!);
+    expect(cited.length).toBeGreaterThan(10);
+    for (const rel of new Set(cited)) {
+      expect(existsSync(join(repo, rel)), `cited path ${rel}`).toBe(true);
     }
   });
 });

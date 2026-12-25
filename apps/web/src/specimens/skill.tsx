@@ -50,16 +50,16 @@ const CARDS: readonly Card[] = [
   {
     id: "design",
     title: "Design & extend",
-    when: "A change touches tokens, layers, control rules or look parity.",
+    when: "A change touches tokens, Layers, CSS layers, control rules or Look parity (canonical guide: docs/architecture.md).",
     steps: [
-      "Five kit layers: Foundations, Controls, Chrome, Blocks, Patterns; motion, placement and tiling stay in their own packages.",
-      "59 tokens across 5 Looks × 2 Themes × 2 Profiles; compact is the base, expressive is additive.",
+      "Tier 0–1 engines (@n-uf/motion, @n-uf/placement, @n-uf/docking, @n-uf/hypr-tiling) own mechanics; Tier 2 (@n-uf/ledger-ui) has five internal Layers: Foundations, Controls, Chrome, Blocks, Patterns.",
+      "59 tokens across 5 Looks × 2 Themes × 2 Profiles; compact is the base, expressive is additive; every rule sits in its 7-band CSS layer (@layer ledger.*).",
       "Geometry never moves more than 0.5px: reserve widths, keep weights and borders constant.",
       "Tooltip timing and nesting live in one pure reducer; order, containment, Escape and focus of every overlay live in overlay-stack.ts, and Escape asks tooltips first.",
       "What forced colors take away (fills, shadows) an edge in a system color says, in all six component sheets.",
       "A pattern has no inline style: geometry in SVG attributes, cut by a <clipPath> and never a nested <svg>, tones in patterns.css, every tone at 3:1 on every zone.",
       "Match nuf-ui: bare --paper chrome, calm --panel-line panes, 26px pane headers, 4.5:1 text and 3:1 edge contrast.",
-      "Missing element? Build app-locally on kit tokens first; promote only domain-free elements shared across apps.",
+      "Missing element? Build local in Tier 3 on kit tokens first; promote under the Rule of Two and docs/architecture.md gates.",
     ],
   },
   {
@@ -67,11 +67,11 @@ const CARDS: readonly Card[] = [
     title: "Develop & verify",
     when: "A new control, block or pattern is being built.",
     steps: [
-      "Pure logic first, then the React control with ARIA and keyboard, and its CSS inside @layer ledger.*.",
-      "Unit and property tests, boundaries.test.ts and pack-smoke guard the package contract.",
+      "Pure logic first, then the React control with ARIA and keyboard, and its CSS inside the right CSS layer (@layer ledger.*).",
+      "Executable Guards (unit/property tests, boundaries.test.ts, pack-smoke) enforce the Layer DAG and docs/architecture.md invariants.",
       "Add the /library entry and a live specimen; drive it through window.__LEDGER_LAB__.",
       "Run scripts/qa.mjs (20 states, 4 viewports), read the screenshots, then review across model families.",
-      "Before release, pass the consumer gate: scripts/render-diff.mjs compares each app's rendering before and after; then release by CalVer.",
+      "Before release, pass the consumer Gate: scripts/render-diff.mjs compares each app's rendering before and after; then release by CalVer.",
     ],
   },
 ];
