@@ -186,4 +186,52 @@
     text-transform: var(--lu-lbl-case);
     white-space: nowrap;
   }
+
+  /* For screen readers only. The live region of `announce()` has this class. */
+  .lu-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /*
+   * Forced colors (Windows high contrast) drop fills and shadows and repaint every color that is not a system color, so
+   * edges and states are drawn with system colors here.
+   */
+  @media (forced-colors: active) {
+    :focus-visible,
+    .lu-btn:focus-visible {
+      outline: 2px solid Highlight;
+      outline-offset: 2px;
+    }
+
+    .lu-panel,
+    .lu-chip,
+    .lu-chip[data-tone] {
+      border: 1px solid CanvasText;
+    }
+
+    .lu-btn,
+    .lu-btn[data-variant] {
+      border: 1px solid ButtonBorder;
+    }
+
+    /* The fill that marks the main action is gone: a thicker edge does it. */
+    .lu-btn[data-variant="solid"] {
+      border: 2px solid ButtonText;
+    }
+
+    .lu-btn:disabled,
+    .lu-btn[data-variant]:disabled {
+      border-color: GrayText;
+      color: GrayText;
+      opacity: 1;
+    }
+  }
 }
