@@ -17,18 +17,19 @@ const layerCode = (layer: string) => code.filter((file) => file.startsWith(join(
 const datesCode = layerCode("dates");
 const styles = files("packages/ledger-ui/src/styles/*.css");
 const LAYER_LINE =
-  "@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks;";
+  "@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks, ledger.patterns;";
 const CSS_FILES = [
   "blocks.css",
   "chrome.css",
   "controls.css",
+  "patterns.css",
   "styles.css",
   "surfaces.css",
   "tiling.css",
   "tokens.css",
 ];
-/** The layers in order: each may import the ones before it. */
-const LAYERS = ["dates", "foundations", "controls", "chrome", "blocks"] as const;
+/** The layers in order: each may import some of the ones before it, never one after it. */
+const LAYERS = ["dates", "foundations", "controls", "chrome", "blocks", "patterns"] as const;
 /** What the layers share, under all of them. No entry exports it. */
 const INTERNAL = "internal";
 /** A leaf of the chrome layer with its own entry: the only code that may name the tiling package. */
@@ -36,6 +37,10 @@ const TILING_ENTRY = "chrome/tiling";
 const TILING_PACKAGE = "@n-uf/hypr-tiling";
 const MOTION_PACKAGE = "@n-uf/motion";
 const tilingCode = layerCode(TILING_ENTRY);
+/** The one file of the patterns layer with its own entry: numbers only, for a server, a worker or a test. */
+const MATH_ENTRY = "patterns/math";
+const mathFile = join(pkgDir, "src/patterns/math.ts");
+const patternsCode = layerCode("patterns");
 const dist = join(pkgDir, "dist");
 
 /** Every module a file names: static and dynamic imports, re-exports and bare imports. */
@@ -70,10 +75,18 @@ describe("package manifest", () => {
     expect(JSON.stringify(manifest.publishConfig)).not.toContain("@n-uf/source");
   });
 
-  it("exports the five layers, the tiling leaf and the seven flat stylesheets, nothing else", () => {
-    const entries = [...LAYERS, TILING_ENTRY, ...CSS_FILES];
+  it("exports the six layers, the tiling leaf, the patterns math and the eight flat stylesheets, nothing else", () => {
+    const entries = [...LAYERS, TILING_ENTRY, MATH_ENTRY, ...CSS_FILES];
     expect(Object.keys(layers).sort()).toEqual(entries.map((file) => `./${file}`).sort());
     expect(manifest.scripts.build).toContain("cp src/styles/*.css dist/styles/");
+  });
+
+  it("type-checks ./dates and ./patterns/math without the DOM library", () => {
+    for (const config of ["tsconfig.dates.json", "tsconfig.patterns-math.json"]) {
+      expect(manifest.scripts.types).toContain(`tsc -p ${config}`);
+      expect(readFileSync(join(pkgDir, config), "utf8")).toContain('"lib": ["ES2023"]');
+    }
+    expect(readFileSync(join(pkgDir, "tsconfig.patterns-math.json"), "utf8")).toContain('["src/patterns/math.ts"]');
   });
 
   it("asks for the tiling package only as an optional peer, so an app without panes never installs it", () => {
@@ -144,7 +157,9 @@ describe("source", () => {
     }
     // The app imports stylesheets itself: that is the contract, not an exception.
     expect(importsOf(join(repo, "apps/web/src/main.tsx"))).toEqual(
-      expect.arrayContaining(["styles", "chrome", "tiling", "blocks"].map((sheet) => `@n-uf/ledger-ui/${sheet}.css`)),
+      expect.arrayContaining(
+        ["styles", "chrome", "tiling", "blocks", "patterns"].map((sheet) => `@n-uf/ledger-ui/${sheet}.css`),
+      ),
     );
   });
 
@@ -185,9 +200,9 @@ describe("source", () => {
   });
 
   // Rule 4.
-  it("layers depend one way: internal ← dates ← foundations ← controls ← chrome ← blocks", () => {
+  it("layers depend one way: internal ← dates ← foundations ← controls ← chrome ← blocks, controls ← patterns", () => {
     // Foundations, chrome and blocks take nothing from controls: it brings react-dom and @n-uf/placement along, and
-    // those layers promise to need React alone.
+    // those layers promise to need React alone. Patterns do, for the tooltip, and take nothing from chrome or blocks.
     const allowed: Record<(typeof LAYERS)[number] | typeof INTERNAL, RegExp> = {
       internal: /^(react|\.\/[^/]+)$/,
       dates: /^\.\/[^/]+$/,
@@ -195,6 +210,7 @@ describe("source", () => {
       controls: /^(react|react-dom|@n-uf\/placement\/popup|\.\/[^/]+|\.\.\/(internal|dates|foundations)\/[^/]+)$/,
       chrome: /^(react|\.\/[^/]+|\.\.\/(internal|dates|foundations)\/[^/]+)$/,
       blocks: /^(react|\.\/[^/]+|\.\.\/(internal|dates|foundations|chrome)\/[^/]+)$/,
+      patterns: /^(react|\.\/[^/]+|\.\.\/(foundations|controls)\/[^/]+|\.\.\/internal\/dom\.ts)$/,
     };
     for (const layer of [INTERNAL, ...LAYERS] as const) {
       const layerFiles = layerCode(layer).filter((file) => !tilingCode.includes(file));
@@ -212,12 +228,58 @@ describe("source", () => {
     }
     expect(importsOf(join(pkgDir, "src/internal/dom.ts"))).toEqual([]);
     expect(importsOf(join(pkgDir, "src/controls/parts.tsx"))).toEqual(["react", "../internal/dom.ts"]);
-    // Every file of the package belongs to one of the five layers, or to what they share.
+    // Every file of the package belongs to one of the six layers, or to what they share.
     const layered = [INTERNAL, ...LAYERS].reduce((sum, layer) => sum + layerCode(layer).length, 0);
     expect(libCode.length).toBe(layered);
   });
 
-  it("only controls reaches the overlay engine: nothing else imports it or @n-uf/placement", () => {
+  it("has no import cycle, in the patterns or anywhere else in the package", () => {
+    const localImports = (file: string) =>
+      importsOf(file)
+        .filter((specifier) => specifier.startsWith("."))
+        .map((specifier) => resolve(dirname(file), specifier));
+    const done = new Set<string>();
+    const visit = (file: string, path: readonly string[]): void => {
+      expect(path, `cycle: ${[...path, file].map(name).join(" → ")}`).not.toContain(file);
+      if (done.has(file)) return;
+      for (const target of localImports(file)) visit(target, [...path, file]);
+      done.add(file);
+    };
+    for (const file of libCode) visit(file, []);
+    expect(done.size).toBe(libCode.length);
+    // Nothing under the patterns knows them: an app without charts never loads one.
+    for (const file of libCode.filter((f) => !patternsCode.includes(f))) {
+      for (const target of localImports(file)) expect(patternsCode, name(file)).not.toContain(target);
+    }
+  });
+
+  it("patterns take the tooltip and the announcer from the layers below, and no other package but React", () => {
+    expect(patternsCode.length).toBeGreaterThan(5);
+    const packages = new Set(patternsCode.flatMap(importsOf).filter((specifier) => !specifier.startsWith(".")));
+    expect([...packages]).toEqual(["react"]);
+    for (const file of patternsCode) {
+      const text = readFileSync(file, "utf8");
+      for (const other of [TILING_PACKAGE, MOTION_PACKAGE]) expect(text, name(file)).not.toContain(other);
+      expect(importsOf(file).join("\n"), name(file)).not.toMatch(/\/(chrome|blocks)\//);
+    }
+  });
+
+  it("keeps ./patterns/math free of every import, React and the DOM", () => {
+    expect(importsOf(mathFile)).toEqual([]);
+    const text = withoutComments(readFileSync(mathFile, "utf8"));
+    expect(text).not.toMatch(/\b(import|require)\b/);
+    expect(text).not.toMatch(/\b(react|document|window|navigator|HTMLElement|SVGElement|DOMRect|performance)\b/i);
+  });
+
+  // A server's HTML with a `style` attribute is blocked under `default-src 'self'`: geometry goes in SVG attributes.
+  it("writes no inline style and no style element in the patterns", () => {
+    for (const file of patternsCode) {
+      const text = withoutComments(readFileSync(file, "utf8"));
+      expect(text, name(file)).not.toMatch(/\bstyle\s*[=:]|<style\b|["']style["']|\.style\b|\bCSSProperties\b/);
+    }
+  });
+
+  it("only controls reaches the overlay engine: nothing under it imports it, and nothing else @n-uf/placement", () => {
     const others = [INTERNAL, "dates", "foundations", "chrome", "blocks"].flatMap(layerCode);
     expect(others.length).toBeGreaterThan(10);
     for (const file of others) {
@@ -250,6 +312,10 @@ describe("source", () => {
     for (const entry of [...LAYERS, TILING_ENTRY]) {
       expect(built, entry).toContain(join(entry, "index.js"));
       expect(built, entry).toContain(join(entry, "index.d.ts"));
+    }
+    for (const type of ["js", "d.ts"]) {
+      expect(built).toContain(`${MATH_ENTRY}.${type}`);
+      expect(importsOf(join(dist, `${MATH_ENTRY}.${type}`)), type).toEqual([]);
     }
     for (const file of built.filter((f) => !f.startsWith(join(TILING_ENTRY, "/")))) {
       expect(readFileSync(join(dist, file), "utf8"), `dist/${file}`).not.toContain(TILING_PACKAGE);
@@ -306,11 +372,13 @@ function topLevel(css: string): { prelude: string; block: boolean }[] {
 }
 
 describe("stylesheets", () => {
-  it("are the seven flat files", () => {
+  it("are the eight flat files", () => {
     expect(styles.map((file) => file.split("/").pop()).sort()).toEqual(CSS_FILES);
   });
 
-  it("each open with the layer order and keep every rule inside a ledger.* layer", () => {
+  it("each open with the same seven layers in order and keep every rule inside one of them", () => {
+    expect(styles).toHaveLength(8);
+    expect(LAYER_LINE.match(/ledger\.\w+/g)).toHaveLength(7);
     for (const file of styles) {
       const css = readFileSync(file, "utf8");
       expect(css.split("\n")[0], name(file)).toBe(LAYER_LINE);
@@ -318,17 +386,25 @@ describe("stylesheets", () => {
       expect(statements[0]).toEqual({ prelude: LAYER_LINE.slice(0, -1), block: false });
       for (const { prelude, block } of statements.slice(1)) {
         if (block)
-          expect(prelude, name(file)).toMatch(/^@layer ledger\.(tokens|profiles|surfaces|controls|chrome|blocks)$/);
+          expect(prelude, name(file)).toMatch(
+            /^@layer ledger\.(tokens|profiles|surfaces|controls|chrome|blocks|patterns)$/,
+          );
         else expect(prelude, name(file)).toMatch(/^@import "\.\/(tokens|surfaces|controls)\.css"$/);
       }
     }
   });
 
-  it("keep chrome, tiling and blocks in their own layers, and move only by the motion tokens", () => {
+  it("use !important only in blocks.css, where a host's own rule must not skew a measurement", () => {
+    const loud = styles.filter((file) => withoutComments(readFileSync(file, "utf8")).includes("!important"));
+    expect(loud.map(name)).toEqual(["packages/ledger-ui/src/styles/blocks.css"]);
+  });
+
+  it("keep chrome, tiling, blocks and patterns in their own layers, and move only by the motion tokens", () => {
     for (const [sheet, layer] of [
       ["chrome", "chrome"],
       ["tiling", "chrome"],
       ["blocks", "blocks"],
+      ["patterns", "patterns"],
     ]) {
       const css = readFileSync(join(pkgDir, `src/styles/${sheet}.css`), "utf8");
       expect(topLevel(css).slice(1), sheet).toEqual([{ prelude: `@layer ledger.${layer}`, block: true }]);
@@ -355,8 +431,9 @@ describe("stylesheets", () => {
     }
   });
 
-  it("styles.css imports tokens, surfaces and controls, in cascade order, and leaves the opt-in three out", () => {
+  it("styles.css imports tokens, surfaces and controls, in cascade order, and leaves the opt-in four out", () => {
     const css = readFileSync(join(pkgDir, "src/styles/styles.css"), "utf8");
+    expect(css.match(/@import/g)).toHaveLength(3);
     expect([...css.matchAll(/@import "\.\/([a-z]+)\.css"/g)].map((m) => m[1])).toEqual([
       "tokens",
       "surfaces",

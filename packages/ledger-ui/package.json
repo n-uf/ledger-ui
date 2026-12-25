@@ -61,6 +61,16 @@
       "types": "./dist/blocks/index.d.ts",
       "import": "./dist/blocks/index.js"
     },
+    "./patterns/math": {
+      "@n-uf/source": "./src/patterns/math.ts",
+      "types": "./dist/patterns/math.d.ts",
+      "import": "./dist/patterns/math.js"
+    },
+    "./patterns": {
+      "@n-uf/source": "./src/patterns/index.ts",
+      "types": "./dist/patterns/index.d.ts",
+      "import": "./dist/patterns/index.js"
+    },
     "./tokens.css": {
       "@n-uf/source": "./src/styles/tokens.css",
       "default": "./dist/styles/tokens.css"
@@ -88,6 +98,10 @@
     "./blocks.css": {
       "@n-uf/source": "./src/styles/blocks.css",
       "default": "./dist/styles/blocks.css"
+    },
+    "./patterns.css": {
+      "@n-uf/source": "./src/styles/patterns.css",
+      "default": "./dist/styles/patterns.css"
     },
     "./package.json": "./package.json"
   },
@@ -118,6 +132,14 @@
         "types": "./dist/blocks/index.d.ts",
         "import": "./dist/blocks/index.js"
       },
+      "./patterns/math": {
+        "types": "./dist/patterns/math.d.ts",
+        "import": "./dist/patterns/math.js"
+      },
+      "./patterns": {
+        "types": "./dist/patterns/index.d.ts",
+        "import": "./dist/patterns/index.js"
+      },
       "./tokens.css": {
         "default": "./dist/styles/tokens.css"
       },
@@ -139,12 +161,15 @@
       "./blocks.css": {
         "default": "./dist/styles/blocks.css"
       },
+      "./patterns.css": {
+        "default": "./dist/styles/patterns.css"
+      },
       "./package.json": "./package.json"
     }
   },
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json && mkdir -p dist/styles && cp src/styles/*.css dist/styles/",
-    "types": "tsc -p tsconfig.json && tsc -p tsconfig.dates.json",
+    "types": "tsc -p tsconfig.json && tsc -p tsconfig.dates.json && tsc -p tsconfig.patterns-math.json --noEmit",
     "prepack": "pnpm build"
   },
   "peerDependencies": {
