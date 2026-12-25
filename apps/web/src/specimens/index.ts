@@ -14,6 +14,7 @@ import {
 import { DarkRedContrast, ToolbarStability } from "./explorations.tsx";
 import { LookProfiles, SurfacesShell, TokensMatrix, Typography } from "./foundations.tsx";
 import { SkillSpecimen } from "./skill.tsx";
+import { TooltipSpecimen } from "./tooltip.tsx";
 
 /** The live specimen of the agent skill page (/library/skill), which is not a catalogue part. */
 export const SKILL_SPECIMEN: ComponentType = SkillSpecimen;
@@ -31,6 +32,7 @@ export const SPECIMENS: Readonly<Record<string, ComponentType>> = {
   "foundations/surfaces-shell": SurfacesShell,
   "foundations/typography": Typography,
   "controls/popup": PopupSpecimen,
+  "controls/tooltip": TooltipSpecimen,
   "controls/checkbox": CheckboxSpecimen,
   "controls/segmented": SegmentedSpecimen,
   "controls/select": SelectSpecimen,
