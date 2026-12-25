@@ -2,9 +2,9 @@
 
 import { type ReactElement, type ReactNode, type Ref, useId, useRef } from "react";
 import { Tooltip } from "../controls/Tooltip.tsx";
-import { ariaOf, type ControlAriaProps, cx } from "../internal/dom.ts";
+import { ariaOf, type ControlAriaProps, cx, dataPropsOf } from "../internal/dom.ts";
 import { clamp, columnBandLayout, hitIndexAtX, semanticKeys, stackedColumnHeights } from "./math.ts";
-import { createFills, type FillPattern, type PatternTone, percent, svgIdBase } from "./svg.ts";
+import { chartDefs, createFills, type FillPattern, type PatternTone, percent, svgIdBase } from "./svg.ts";
 import { useChartScrub } from "./useChartScrub.ts";
 import { useBothRefs, useElementWidth, useOwnRef } from "./useElementWidth.ts";
 
@@ -42,6 +42,8 @@ export interface SparkBarBucket {
 }
 
 export interface SparkBarsProps extends ControlAriaProps {
+  /** For the chart's own element. */
+  readonly [key: `data-${string}`]: string | number | boolean | undefined;
   readonly buckets: readonly SparkBarBucket[];
   /** The amount a full bar stands for. Default, and at least: the largest bucket. */
   readonly max?: number;
@@ -53,6 +55,11 @@ export interface SparkBarsProps extends ControlAriaProps {
   readonly barRadius?: number;
   /** The least height of a bar that holds anything, px. Default: 2. */
   readonly minBarPx?: number;
+  /**
+   * The height of a quiet tick on the baseline for a `value` of exactly 0, px. Default: 0, which draws none. A bucket with
+   * no `value` stays empty: nothing is known of it.
+   */
+  readonly zeroBarPx?: number;
   /** The least height of each part of a bar, where the bar has the room, px. Default: 2. */
   readonly minSegmentPx?: number;
   /** The height kept under the bars for `ticks`, whether there are any or not, px. Default: 0, which draws none. */
@@ -87,6 +94,7 @@ export function SparkBars(props: SparkBarsProps): ReactElement {
   const radius = orZero(barRadius);
   const tickBand = Math.min(orZero(props.tickBandPx ?? 0), height);
   const plotH = Math.max(0, height - (tickBand > 0 ? tickBand + TICK_GAP : 0));
+  const zeroBar = Math.min(orZero(props.zeroBarPx ?? 0), plotH);
   const interactive = Boolean(renderTooltip || onActiveIndexChange) && buckets.length > 0;
 
   const dividers = new Set(buckets.flatMap((bucket, i) => (bucket.dividerBefore && i > 0 ? [i] : [])));
@@ -101,7 +109,10 @@ export function SparkBars(props: SparkBarsProps): ReactElement {
     "bar",
     buckets.map((bucket) => bucket.id),
   );
-  const { defs, paints } = createFills(svgIdBase(useId()), buckets.flatMap(partsOf));
+  const idBase = svgIdBase(useId());
+  const { defs, paints } = createFills(idBase, buckets.flatMap(partsOf));
+  /** One for all the bars: the top part of each runs on past the baseline. */
+  const plotClip = `${idBase}-c0`;
   /** Laid out in px, drawn in shares: a server's HTML and a resized pane are right before the next measurement. */
   const across = (px: number): string => percent(px / width);
 
@@ -130,11 +141,16 @@ export function SparkBars(props: SparkBarsProps): ReactElement {
       // An image takes no arrow keys from a screen reader; an application passes them on.
       role={interactive ? "application" : named ? "img" : undefined}
       className={cx("lu-spark", className)}
+      {...dataPropsOf(props)}
       {...ariaOf(props)}
       {...(interactive ? surfaceProps : {})}
     >
       <svg className="lu-chart" width="100%" height={height} aria-hidden="true" focusable="false">
-        {defs}
+        {chartDefs(defs, [
+          <clipPath key="plot" id={plotClip}>
+            <rect x={0} y={0} width="100%" height={plotH} />
+          </clipPath>,
+        ])}
         {interactive && cursor ? (
           <rect
             className="lu-spark-cursor"
@@ -164,9 +180,10 @@ export function SparkBars(props: SparkBarsProps): ReactElement {
               <rect
                 key={partKeys[k]}
                 className={cx("lu-fill", part.className)}
-                // Not below its viewport by a rounding error, which would cut a hair off the top.
-                y={Math.max(0, column.height - below)}
-                width="100%"
+                x={across(band.x)}
+                width={across(band.width)}
+                // Not above the plot by a rounding error, which would cut a hair off the top.
+                y={Math.max(0, plotH - below)}
                 // The top one runs on under the next: only its upper corners show as round.
                 height={isTop ? h + radius : h}
                 rx={isTop ? radius : 0}
@@ -195,17 +212,20 @@ export function SparkBars(props: SparkBarsProps): ReactElement {
                   strokeWidth={1}
                 />
               ) : null}
-              <svg
-                className="lu-seg-vp lu-spark-bar"
-                x={across(band.x)}
-                y={plotH - column.height}
-                width={across(band.width)}
-                height={column.height}
-                aria-hidden="true"
-              >
+              <g className="lu-spark-bar" clipPath={`url(#${plotClip})`}>
                 {/* Top first, so the parts under it cover where it runs on. */}
                 {shapes.toReversed()}
-              </svg>
+                {zeroBar > 0 && !bucket.segments && bucket.value === 0 ? (
+                  <rect
+                    className="lu-fill lu-spark-zero"
+                    data-tone="muted"
+                    x={across(band.x)}
+                    width={across(band.width)}
+                    y={plotH - zeroBar}
+                    height={zeroBar}
+                  />
+                ) : null}
+              </g>
               {ticks.map((tick, k) => (
                 <rect
                   key={tickKeys[k]}

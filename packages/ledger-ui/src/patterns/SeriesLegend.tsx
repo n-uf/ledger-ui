@@ -1,11 +1,14 @@
 "use client";
 
 import { type MouseEvent, type ReactElement, type ReactNode, type Ref, useId } from "react";
-import { ariaOf, type ControlAriaProps, cx } from "../internal/dom.ts";
+import { Tooltip } from "../controls/Tooltip.tsx";
+import { ariaOf, type ControlAriaProps, cx, dataPropsOf } from "../internal/dom.ts";
 import { toggleLegendSeries } from "./math.ts";
-import { createFills, type FillPattern, type PatternTone, svgIdBase } from "./svg.ts";
+import { chartDefs, createFills, type FillPattern, type PatternTone, svgIdBase } from "./svg.ts";
 
 export interface SeriesSwatchProps {
+  /** For the swatch's own element. What the kit sets itself (`data-kind`, `data-muted`) wins. */
+  readonly [key: `data-${string}`]: string | number | boolean | undefined;
   /** Drawn like the mark it names. Default: "rect". */
   readonly kind?: "rect" | "hatch" | "stripe" | "line" | "dashed";
   readonly tone?: PatternTone;
@@ -31,6 +34,7 @@ export function SeriesSwatch(props: SeriesSwatchProps): ReactElement {
   return (
     <svg
       className={cx("lu-swatch", className)}
+      {...dataPropsOf(props)}
       data-kind={kind}
       data-muted={muted ? "" : undefined}
       width={10}
@@ -38,7 +42,7 @@ export function SeriesSwatch(props: SeriesSwatchProps): ReactElement {
       aria-hidden="true"
       focusable="false"
     >
-      {defs}
+      {chartDefs(defs)}
       <g className="lu-swatch-ink">
         {kind === "dashed" ? (
           <>
@@ -57,6 +61,8 @@ export function SeriesSwatch(props: SeriesSwatchProps): ReactElement {
 }
 
 export interface SeriesLegendItem {
+  /** For the item's own element. What the kit sets itself (`data-hidden`) wins. */
+  readonly [key: `data-${string}`]: string | number | boolean | undefined;
   readonly id: string;
   readonly label: ReactNode;
   /** A figure after the label, with tabular digits. */
@@ -65,10 +71,14 @@ export interface SeriesLegendItem {
   readonly tone?: PatternTone;
   readonly color?: string;
   readonly stripeColor?: string;
+  /** On hover, and on keyboard focus where the item is a button. One that comes and goes is null while there is none. */
+  readonly tooltip?: ReactNode;
   readonly className?: string;
 }
 
 export interface SeriesLegendProps extends ControlAriaProps {
+  /** For the legend's own element. What the kit sets itself (`data-dense`) wins. */
+  readonly [key: `data-${string}`]: string | number | boolean | undefined;
   readonly items: readonly SeriesLegendItem[];
   readonly hidden?: ReadonlySet<string>;
   /**
@@ -105,6 +115,7 @@ export function SeriesLegend(props: SeriesLegendProps): ReactElement {
       ref={ref}
       role={onHiddenChange || named ? "group" : undefined}
       className={cx("lu-legend", className)}
+      {...dataPropsOf(props)}
       data-dense={dense ? "" : undefined}
       {...ariaOf(props)}
     >
@@ -127,9 +138,10 @@ export function SeriesLegend(props: SeriesLegendProps): ReactElement {
         );
         const shared = {
           className: cx("lu-legend-item", item.className),
+          ...dataPropsOf(item),
           "data-hidden": off ? "" : undefined,
         };
-        return onHiddenChange ? (
+        const element = onHiddenChange ? (
           <button
             key={item.id}
             type="button"
@@ -143,6 +155,14 @@ export function SeriesLegend(props: SeriesLegendProps): ReactElement {
           <span key={item.id} {...shared}>
             {content}
           </span>
+        );
+        // Null keeps the wrapper, so the button stays the same element and keeps the focus.
+        return item.tooltip === undefined ? (
+          element
+        ) : (
+          <Tooltip key={item.id} content={item.tooltip}>
+            {element}
+          </Tooltip>
         );
       })}
     </div>

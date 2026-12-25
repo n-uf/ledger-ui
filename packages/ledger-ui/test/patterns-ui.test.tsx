@@ -94,6 +94,19 @@ const one = (selector: string, from: ParentNode = container): Element => {
   return el;
 };
 const attr = (el: Element, name: string): number => Number.parseFloat(el.getAttribute(name) ?? "NaN");
+/** The rect of the `<clipPath>` that cuts an element. */
+const clipOf = (el: Element): Element => {
+  const id = /^url\(#([A-Za-z0-9_-]+)\)$/.exec(el.getAttribute("clip-path") ?? "")?.[1];
+  return one(`[id="${id}"] > rect`);
+};
+/** What is seen of a stretch of a bar, in percent of the chart: its clip, which the painted shape has to cover. */
+const spanOf = (el: Element): { x: number; width: number; end: number } => {
+  const clip = clipOf(el);
+  const [x, width] = [attr(clip, "x"), attr(clip, "width")];
+  expect(attr(el, "x")).toBeLessThanOrEqual(x + 1e-3);
+  expect(attr(el, "x") + attr(el, "width")).toBeGreaterThanOrEqual(x + width - 1e-3);
+  return { x, width, end: x + width };
+};
 
 function key(el: Element, name: string, init: KeyboardEventInit = {}): KeyboardEvent {
   const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...init });
@@ -182,7 +195,9 @@ const elements: Readonly<Record<string, fc.Arbitrary<ReactElement>>> = {
         { maxLength: 5 },
       ),
       capShare: maybe(shareOf),
-      overflow: maybe(fc.record({ share: figure, tone: fc.constantFrom("warn", "danger"), pattern })),
+      overflow: maybe(fc.record({ share: figure, tone: maybe(tone), color: maybe(color), pattern })),
+      overflowGapPx: maybe(fc.oneof(px, fc.constantFrom(-1, Number.NaN, Number.POSITIVE_INFINITY))),
+      heightPx: maybe(fc.oneof(px, fc.constantFrom(-1, Number.NaN, Number.POSITIVE_INFINITY))),
       minFillPx: px,
       stale: fc.boolean(),
     })
@@ -201,6 +216,7 @@ const elements: Readonly<Record<string, fc.Arbitrary<ReactElement>>> = {
       gapPx: px,
       barRadius: px,
       minBarPx: px,
+      zeroBarPx: maybe(fc.oneof(px, fc.constantFrom(-1, Number.NaN, Number.POSITIVE_INFINITY))),
       minSegmentPx: px,
       tickBandPx: px,
       renderTooltip: maybe(fc.constant(() => "tip")),
@@ -219,7 +235,7 @@ const elements: Readonly<Record<string, fc.Arbitrary<ReactElement>>> = {
     .record({
       items: fc.constant([
         { id: "a", label: "A", swatchKind: "hatch" as const },
-        { id: "b", label: "B", value: "5", swatchKind: "stripe" as const, color: "var(--cat-0)" },
+        { id: "b", label: "B", value: "5", swatchKind: "stripe" as const, color: "var(--cat-0)", tooltip: "Five" },
       ]),
       hidden: fc.subarray(["a", "b"]).map((ids) => new Set(ids)),
       dense: fc.boolean(),
@@ -245,21 +261,32 @@ describe("markup for a strict content security policy", () => {
         expect(html).not.toMatch(INLINE_STYLE);
         expect(html).not.toMatch(/="[^"]*(NaN|Infinity|undefined)[^"]*"/);
         expect(html).not.toMatch(/ (?:width|height|rx)="-/);
-        expect(html).not.toMatch(/clip-?path/i);
+        // Chromium cannot animate the width of a nested <svg>. A mark's has one that never changes, and moves by its x.
+        const page = document.createElement("div");
+        page.innerHTML = html;
+        expect(all(".lu-chart svg:not(.lu-mark)", page)).toHaveLength(0);
+        for (const mark of all(".lu-chart svg", page)) expect(mark.getAttribute("width")).toBe("1");
       }),
       { numRuns: 80 },
     );
   });
 
-  it("gives every pattern an id of its own that url() can name", () => {
+  it("gives every pattern and clip an id of its own that url() can name", () => {
     const many = fc.array(fc.oneof(...Object.values(elements)), { minLength: 2, maxLength: 5 });
     fc.assert(
       fc.property(many, (list) => {
         const html = renderToString(h("div", null, ...list));
-        const ids = [...html.matchAll(/<pattern id="([^"]*)"/g)].map((m) => m[1]!);
+        const named = [...html.matchAll(/<(pattern|clipPath) id="([^"]*)"/g)];
+        const ids = named.map((m) => m[2]!);
         for (const own of ids) expect(own).toMatch(/^[A-Za-z0-9_-]+$/);
         expect(new Set(ids).size).toBe(ids.length);
-        for (const [, used] of html.matchAll(/url\(#([^)]*)\)/g)) expect(ids).toContain(used);
+        for (const [, attribute, used] of html.matchAll(/ ([a-z-]+)="url\(#([^)]*)\)"/g)) {
+          const target = named.find((m) => m[2] === used);
+          expect(target?.[1], used).toBe(attribute === "clip-path" ? "clipPath" : "pattern");
+        }
+        // Each inside a <defs>, where nothing is drawn.
+        const drawn = html.replace(/<defs>.*?<\/defs>/gs, "");
+        expect(drawn).not.toMatch(/<pattern|<clipPath/);
         expect(html.match(/<pattern /g)?.length ?? 0).toBe(html.match(/patternUnits="userSpaceOnUse"/g)?.length ?? 0);
       }),
       { numRuns: 80 },
@@ -300,12 +327,69 @@ describe("markup for a strict content security policy", () => {
   });
 });
 
+// ---------- the app's own hooks ----------
+
+describe("data-* and ref", () => {
+  const hook = { "data-testid": "own", "data-app-row": 7 };
+  /** Every component with the app's attributes, and one of the kit's own that the app must not replace. */
+  const hooked: Readonly<Record<string, readonly [ReactElement, string, string | null]>> = {
+    ZonedMeter: [<ZonedMeter key="k" segments={[]} {...hook} data-stale="app" />, "data-stale", null],
+    MeterGroup: [
+      <MeterGroup key="k" {...hook}>
+        x
+      </MeterGroup>,
+      "",
+      null,
+    ],
+    MeterRow: [<MeterRow key="k" label="Row" meter={null} {...hook} />, "", null],
+    StackedBar: [<StackedBar key="k" segments={[]} {...hook} data-size="app" />, "data-size", "sm"],
+    SparkBars: [<SparkBars key="k" buckets={[]} {...hook} />, "", null],
+    KpiGrid: [
+      <KpiGrid key="k" {...hook}>
+        x
+      </KpiGrid>,
+      "",
+      null,
+    ],
+    KpiCard: [<KpiCard key="k" label="Spent" value="$1" {...hook} />, "", null],
+    SeriesLegend: [<SeriesLegend key="k" items={[]} dense {...hook} data-dense="app" />, "data-dense", ""],
+    SeriesSwatch: [<SeriesSwatch key="k" {...hook} data-kind="app" />, "data-kind", "rect"],
+  };
+
+  it("covers every component the entry exports", () => {
+    expect(Object.keys(hooked).sort()).toEqual(Object.keys(elements).sort());
+  });
+
+  it.each(Object.keys(hooked))("%s puts data-* on its own element, under the kit's", (name) => {
+    const [element, own, value] = hooked[name]!;
+    render(element);
+    const el = one('[data-testid="own"]');
+    expect(el).toBe(container.firstElementChild);
+    expect(el.getAttribute("data-app-row")).toBe("7");
+    if (own) expect(el.getAttribute(own)).toBe(value);
+  });
+
+  it("gives the group, the row and the grid a ref", () => {
+    const refs = [vi.fn(), vi.fn(), vi.fn()] as const;
+    render(
+      <KpiGrid ref={refs[0]}>
+        <MeterGroup ref={refs[1]}>
+          <MeterRow ref={refs[2]} label="Row" meter={null} />
+        </MeterGroup>
+      </KpiGrid>,
+    );
+    for (const [i, selector] of [".lu-kpis", ".lu-meters", ".lu-meter-row"].entries()) {
+      expect(refs[i]).toHaveBeenCalledWith(one(selector));
+    }
+  });
+});
+
 // ---------- family 4 ----------
 
 describe("identity while figures change", () => {
   const rects = (from: ParentNode): Element[] => all(".lu-meter-fills > .lu-seg-vp", from);
 
-  it("keeps every fill's element through value, tone and empty changes, cut by a nested viewport", () => {
+  it("keeps every fill's element and its clip through value, tone, edge and empty changes", () => {
     pageWidth = 400;
     const at = (used: number, projected: number, danger: boolean): ReactElement => (
       <ZonedMeter
@@ -318,19 +402,32 @@ describe("identity while figures change", () => {
     );
     render(at(0.2, 0.5, false));
     const before = rects(container);
+    const clips = before.map(clipOf);
     expect(before).toHaveLength(2);
-    for (const vp of before) expect(vp.tagName.toLowerCase()).toBe("svg");
-    for (const [used, projected, danger] of [
-      [0.6, 0.9, true],
-      [0, 0, false],
-      [1, 1, true],
+    for (const shape of [...before, ...clips]) expect(shape.tagName.toLowerCase()).toBe("rect");
+    for (const [used, projected, danger, edges] of [
+      [0.6, 0.9, true, ["start", "end"]],
+      [0, 0, false, ["mid", "mid"]],
+      // One fill alone, where there were two: the long rect of a round start is cut while it shrinks.
+      [1, 1, true, ["only", "mid"]],
     ] as const) {
       render(at(used, projected, danger));
-      expect(rects(container)).toEqual(before);
+      for (const [i, el] of rects(container).entries()) {
+        expect(el).toBe(before[i]);
+        expect(clipOf(el)).toBe(clips[i]);
+      }
+      expect(before.map((el) => el.getAttribute("data-edge"))).toEqual(edges);
+      expect(before.map((el) => spanOf(el).width)[0]).toBeCloseTo(used * 100, 0);
     }
-    expect(css).toMatch(
-      /\.lu-seg-vp \{[^}]*overflow: hidden;[^}]*\bx var\(--lu-dur-med\)[^}]*\bwidth var\(--lu-dur-med\)/,
-    );
+  });
+
+  it("moves both the shapes and their clips by CSS, x and width", () => {
+    for (const name of ["lu-seg-vp", "lu-seg-clip"]) {
+      const rule = new RegExp(`\\n  \\.${name} \\{[^}]*\\bx var\\(--lu-dur-med\\)[^}]*\\bwidth var\\(--lu-dur-med\\)`);
+      expect(css, name).toMatch(rule);
+    }
+    // A stretch is a .lu-fill as well: the last of two rules as specific has the say over `transition`.
+    expect(css.indexOf("\n  .lu-seg-vp {")).toBeGreaterThan(css.indexOf("\n  .lu-fill {"));
   });
 
   it("rounds only the ends of a run of touching fills", () => {
@@ -345,15 +442,18 @@ describe("identity while figures change", () => {
         ]}
       />,
     );
-    const shapes = rects(container).map((vp) => one("rect", vp));
-    expect(rects(container).map((vp) => vp.getAttribute("data-edge"))).toEqual(["start", "mid", "end"]);
+    const shapes = rects(container);
+    expect(shapes.map((shape) => shape.getAttribute("data-edge"))).toEqual(["start", "mid", "end"]);
     expect(shapes.map((shape) => shape.getAttribute("rx"))).toEqual(["4", "0", "4"]);
-    // Twice as wide as its viewport, so the other end of the pill is cut off.
+    // Half a pixel of 400 goes on under the next. A round end is on a rect a whole chart longer, and the clip cuts that off.
     expect(shapes.map((shape) => [shape.getAttribute("x"), shape.getAttribute("width")])).toEqual([
-      ["0", "200%"],
-      ["0", "100%"],
-      ["-100%", "200%"],
+      ["0%", "120.125%"],
+      ["20%", "20.125%"],
+      ["-60%", "120%"],
     ]);
+    const spans = shapes.map(spanOf);
+    expect(spans.map(({ x }) => x)).toEqual([0, 20, 40]);
+    expect(spans.map(({ width }) => width)).toEqual([20.125, 20.125, 20]);
   });
 
   it("widens a small fill to minFillPx of the measured track, never less for more", () => {
@@ -399,7 +499,7 @@ describe("identity while figures change", () => {
               minSegmentPx={minSegmentPx}
             />,
           );
-          const spans = all(".lu-seg-vp").map((vp) => ({ x: attr(vp, "x"), end: attr(vp, "x") + attr(vp, "width") }));
+          const spans = all(".lu-seg-vp").map(spanOf);
           const drawn = spans.filter((_, i) => Number.isFinite(values[i]) && values[i]! > 0);
           expect(spans).toHaveLength(values.length);
           for (const [i, span] of spans.entries()) {
@@ -476,8 +576,8 @@ describe("ZonedMeter", () => {
           segments={[{ id: "used", x1: 1 }]}
         />,
       );
-      const vp = one("svg:has(> .lu-meter-past)");
-      return { start: attr(vp, "x"), width: attr(vp, "width") };
+      const { x, width } = spanOf(one(".lu-meter-past"));
+      return { start: x, width };
     };
     expect(past(0.25).start).toBeCloseTo(66.6667, 3);
     expect(past(0.25).width).toBeCloseTo(16.6667, 3);
@@ -486,8 +586,159 @@ describe("ZonedMeter", () => {
     expect((past(1e-6).width / 100) * 300).toBeCloseTo(5, 1);
     expect(attr(one(".lu-meter-gap"), "x")).toBeCloseTo(66.6667, 3);
     expect(one(".lu-meter-cap > .lu-seg-vp").getAttribute("data-edge")).toBe("start");
+    // The cap's end has an edge of its own, for forced colors.
+    expect(attr(one(".lu-meter-cap-edge"), "x1")).toBeCloseTo(66.6667, 3);
     expect(past(0).width).toBe(0);
     expect(all(".lu-meter-gap")).toHaveLength(0);
+  });
+
+  it("lays the track, zones and fills out on the whole width, so a new capShare moves them with their transitions", () => {
+    pageWidth = 400;
+    const at = (capShare?: number): ReactElement => (
+      <ZonedMeter
+        aria-label="Used"
+        capShare={capShare}
+        zones={[
+          { id: "calm", widthShare: 0.5 },
+          { id: "near", widthShare: 0.5, tone: "warn" },
+        ]}
+        segments={[{ id: "used", x1: 0.5 }]}
+        marks={[{ id: "other", at: 0.5, kind: "ghost" }]}
+      />
+    );
+    render(at());
+    const shapes = all(".lu-meter-cap .lu-seg-vp");
+    const widths = (): number[] => shapes.map((shape) => spanOf(shape).width);
+    expect(widths()).toEqual([100, 50, 50, 50]);
+    expect(all(".lu-meter-cap-edge")).toHaveLength(0);
+    render(at(0.8));
+    expect(all(".lu-meter-cap .lu-seg-vp")).toEqual(shapes);
+    expect(widths()).toEqual([80, 40, 40, 40]);
+    // The outline of a ghost is cut at its reading.
+    const span = one(".lu-mark-span");
+    expect(attr(clipOf(span), "width")).toBe(40);
+    expect(all(".lu-mark-ink", span).map((line) => [line.getAttribute("x2"), attr(line, "y1")])).toEqual([
+      ["100%", 0.5],
+      ["100%", 7.5],
+    ]);
+    // Not a number is not a cap of nothing.
+    render(at(Number.NaN));
+    expect(widths()).toEqual([100, 50, 50, 50]);
+  });
+
+  it("draws a cap of nothing as no track, and what goes over it from the left", () => {
+    pageWidth = 200;
+    const at = (overflow?: { share: number }): ReactElement => (
+      <ZonedMeter
+        aria-label="Used"
+        capShare={0}
+        overflow={overflow}
+        zones={[{ id: "calm", widthShare: 1 }]}
+        segments={[{ id: "used", x1: 1 }]}
+        marks={[
+          { id: "today", at: 0.5, kind: "elapsed" },
+          { id: "other", at: 0.5, kind: "ghost" },
+        ]}
+      />
+    );
+    for (const [overflow, width] of [
+      [undefined, 0],
+      [{ share: 0 }, 0],
+      [{ share: Number.NaN }, 0],
+      [{ share: 0.4 }, 40],
+      [{ share: 1e-6 }, 1.5],
+      [{ share: 7 }, 100],
+      [{ share: Number.POSITIVE_INFINITY }, 100],
+    ] as const) {
+      render(at(overflow));
+      expect(one(".lu-chart").outerHTML).not.toMatch(/NaN|Infinity/);
+      expect(renderToString(at(overflow))).not.toMatch(/NaN|Infinity/);
+      expect(all(".lu-track, .lu-zone, .lu-meter-gap, .lu-meter-cap-edge")).toHaveLength(0);
+      const shapes = all(".lu-seg-vp");
+      expect(shapes).toHaveLength(1);
+      expect([shapes[0]!.getAttribute("data-edge"), spanOf(shapes[0]!)]).toEqual(["only", { x: 0, width, end: width }]);
+    }
+  });
+
+  it("takes a height, which its caps and marks follow, and 8px without one", () => {
+    const at = (heightPx?: number): Element => {
+      render(
+        <ZonedMeter
+          aria-label="Used"
+          heightPx={heightPx}
+          segments={[{ id: "used", x1: 0.5 }]}
+          marks={[
+            { id: "today", at: 0.5, kind: "elapsed" },
+            { id: "other", at: 0.7, kind: "ghost" },
+          ]}
+        />,
+      );
+      return one(".lu-chart");
+    };
+    for (const [asked, height] of [
+      [undefined, 8],
+      [6, 6],
+      [0, 8],
+      [-4, 8],
+      [Number.NaN, 8],
+      [Number.POSITIVE_INFINITY, 8],
+    ] as const) {
+      const chart = at(asked);
+      expect(attr(chart, "height"), `${asked}`).toBe(height);
+      expect(attr(one(".lu-track"), "rx")).toBe(height / 2);
+      const today = one('[data-kind="elapsed"] > .lu-mark-ink');
+      expect([attr(today, "y1"), attr(today, "y2")]).toEqual([-3, height + 3]);
+      expect(all(".lu-mark-span > line").map((line) => attr(line, "y1"))).toEqual([0.5, height - 0.5]);
+    }
+    // The element is as high as the drawing.
+    expect(/\n {2}\.lu-meter \{([^}]*)\}/.exec(css)?.[1]).not.toMatch(/height/);
+  });
+
+  it("draws overflow in any tone or color, a danger hatch without one", () => {
+    const fill = (overflow: Record<string, unknown>): (string | null)[] => {
+      render(
+        <ZonedMeter aria-label="Used" capShare={0.5} overflow={{ share: 0.2, ...overflow }} segments={[]} marks={[]} />,
+      );
+      const past = one(".lu-meter-past");
+      const id = /^url\(#(.+)\)$/.exec(past.getAttribute("fill") ?? "")?.[1];
+      const painted = id ? one(`[id="${id}"] > rect`) : past;
+      return [id ? "hatch" : "solid", painted.getAttribute("data-tone"), painted.getAttribute("fill")];
+    };
+    expect(fill({})).toEqual(["hatch", "danger", null]);
+    expect(fill({ tone: "neutral", pattern: "solid" })).toEqual(["solid", "neutral", null]);
+    expect(fill({ tone: "accent" })).toEqual(["hatch", "accent", null]);
+    expect(fill({ color: "var(--cat-3)" })).toEqual(["hatch", null, "var(--cat-3)"]);
+    expect(fill({ color: "#123456", pattern: "solid", tone: "ok" })).toEqual(["solid", null, "#123456"]);
+  });
+
+  it("keeps overflowGapPx from the stylesheet's own gap", () => {
+    pageWidth = 100;
+    const gap = (overflowGapPx?: number): [number, boolean, number] => {
+      render(
+        <ZonedMeter
+          aria-label="Used"
+          capShare={0.5}
+          overflow={{ share: 1e-6 }}
+          overflowGapPx={overflowGapPx}
+          segments={[]}
+        />,
+      );
+      const el = one(".lu-meter-gap");
+      return [attr(el, "width"), el.hasAttribute("data-custom-gap"), spanOf(one(".lu-meter-past")).width];
+    };
+    expect(gap()).toEqual([2, false, 5]);
+    expect(gap(6)).toEqual([6, true, 9]);
+    expect(gap(0)).toEqual([0, true, 3]);
+    for (const bad of [-1, Number.NaN, Number.POSITIVE_INFINITY]) expect(gap(bad)).toEqual([2, false, 5]);
+    // Never past the end of the chart.
+    expect(gap(80)).toEqual([50, true, 50]);
+    expect(css).toMatch(/\.lu-meter-gap:not\(\[data-custom-gap\]\) \{\s*width: var\(--lu-meter-gap, 2px\);/);
+    expect(/\n {2}\.lu-meter-gap \{([^}]*)\}/.exec(css)?.[1]).not.toMatch(/width/);
+  });
+
+  it("puts a mark's class on its line", () => {
+    render(<ZonedMeter aria-label="Used" segments={[]} marks={[{ id: "a", at: 0.5, className: "app-now" }]} />);
+    expect(one(".app-now").getAttribute("class")).toBe("lu-mark app-now");
   });
 
   it("says stale with paint alone", () => {
@@ -592,6 +843,41 @@ describe("SeriesLegend", () => {
         /(^|[\s;])(font|width|height|padding|margin|border|gap|letter-spacing)[\w-]*:/,
       );
     }
+  });
+
+  it("puts data-* and a tooltip on an item's own element, which stays while its tooltip is null", () => {
+    const legend = (tooltip: string | null | undefined): ReactElement => (
+      <SeriesLegend
+        items={[{ id: "a", label: "Alpha", "data-testid": "alpha", "data-hidden": "app", tooltip }, items[1]!]}
+        onHiddenChange={() => {}}
+      />
+    );
+    render(legend("Seven days"));
+    const button = one('[data-testid="alpha"]');
+    expect(button.tagName).toBe("BUTTON");
+    // The kit's own attribute says what the kit means.
+    expect(button.hasAttribute("data-hidden")).toBe(false);
+    expect([...one(".lu-legend").children].map((el) => el.tagName)).toEqual(["BUTTON", "BUTTON"]);
+    const tip = (): string | undefined =>
+      document.querySelector('[role="tooltip"]:not([data-state="closing"])')?.textContent ?? undefined;
+    const hover = (type: "pointerover" | "pointerout"): void => {
+      act(() => {
+        button.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, pointerType: "mouse", relatedTarget: document.body }),
+        );
+        vi.advanceTimersByTime(2000);
+      });
+    };
+    expect(tip()).toBeUndefined();
+    hover("pointerover");
+    expect(tip()).toBe("Seven days");
+    expect(button.getAttribute("aria-describedby")).toBeTruthy();
+    hover("pointerout");
+    expect(tip()).toBeUndefined();
+    render(legend(null));
+    expect(one('[data-testid="alpha"]')).toBe(button);
+    hover("pointerover");
+    expect(tip()).toBeUndefined();
   });
 
   it("has a swatch that fits a tooltip's breakdown", () => {
@@ -709,9 +995,18 @@ describe("SparkBars", () => {
       for (const tick of ticks) expect([attr(tick, "y"), attr(tick, "height")]).toEqual([29, 3]);
       // Side by side, as wide as the bar together.
       const width = ticks.slice(0, count).reduce((sum, tick) => sum + attr(tick, "width"), 0);
-      expect(width).toBeCloseTo(attr(all(".lu-spark-bar")[0]!, "width"), 2);
+      expect(width).toBeCloseTo(attr(one(".lu-spark-bar > .lu-fill"), "width"), 2);
     }
-    for (const bar of all(".lu-spark-bar")) expect(attr(bar, "y") + attr(bar, "height")).toBeLessThanOrEqual(28 + 1e-9);
+    // Every bar is cut at the baseline, 28px down: its top part runs on past it.
+    for (const bar of all(".lu-spark-bar")) {
+      expect(["x", "y", "width", "height"].map((name) => clipOf(bar).getAttribute(name))).toEqual([
+        "0",
+        "0",
+        "100%",
+        "28",
+      ]);
+    }
+    expect(all("clipPath")).toHaveLength(1);
     render(chart(2, 0));
     expect(all(".lu-spark-tick")).toHaveLength(0);
   });
@@ -720,12 +1015,39 @@ describe("SparkBars", () => {
     pageWidth = 120;
     render(<SparkBars aria-label="Days" buckets={days} />);
     const bars = all(".lu-spark-bar");
-    expect(bars.map((bar) => attr(bar, "height"))).toEqual([16, 0, 32, 4]);
+    const heights = bars.map((bar) => 32 - Math.min(...all("rect", bar).map((rect) => attr(rect, "y"))));
+    expect(heights).toEqual([16, 0, 32, 4]);
+    expect(attr(one("rect", bars[1]!), "height")).toBe(0);
     // The top part is painted first and runs on under the next, so only its upper corners are round.
     const [over, inside] = all("rect", bars[2]!);
     expect([attr(over!, "y"), attr(over!, "height"), attr(over!, "rx")]).toEqual([0, 8 + 1.5, 1.5]);
     expect([attr(inside!, "y"), attr(inside!, "height"), attr(inside!, "rx")]).toEqual([8, 24, 0]);
     expect(all(".lu-spark-divider")).toHaveLength(1);
+  });
+
+  it("draws zeroBarPx for a value of exactly 0, not for one that is missing or for segments", () => {
+    pageWidth = 120;
+    const mixed: readonly SparkBarBucket[] = [
+      { id: "zero", value: 0 },
+      { id: "missing" },
+      { id: "parts", value: 0, segments: [{ id: "a", value: 0 }] },
+      { id: "bad", value: Number.NaN },
+      { id: "some", value: 5 },
+    ];
+    const ticks = (zeroBarPx?: number): number[][] => {
+      render(<SparkBars aria-label="Days" height={32} zeroBarPx={zeroBarPx} buckets={mixed} />);
+      return all(".lu-spark-zero").map((el) => {
+        const bar = el.parentElement!;
+        expect(bar).toBe(all(".lu-spark-bar")[0]);
+        expect(el.getAttribute("data-tone")).toBe("muted");
+        expect(el.getAttribute("width")).toBe(one("rect", bar).getAttribute("width"));
+        return [attr(el, "y"), attr(el, "height")];
+      });
+    };
+    for (const none of [undefined, 0, -2, Number.NaN]) expect(ticks(none)).toEqual([]);
+    expect(ticks(1)).toEqual([[31, 1]]);
+    // Never higher than the plot.
+    expect(ticks(90)).toEqual([[0, 32]]);
   });
 
   it("answers the pointer everywhere across the plot, over an empty day too", () => {
@@ -1013,6 +1335,19 @@ describe("patterns.css", () => {
     expect(forced).toMatch(/\.lu-kpi-detail\[data-scroll-more\] \{\s*mask-image: none;/);
     expect(forced).toMatch(/\.lu-chart,\s*\.lu-swatch \{\s*forced-color-adjust: none;/);
     expect(forced).toMatch(/\.lu-mark-halo \{\s*stroke: Canvas;/);
+    // The end of the cap has an edge there and nowhere else, and only a hidden series has a line through its name.
+    expect(plain).toMatch(/\.lu-meter-cap-edge \{\s*stroke: transparent;/);
+    expect(forced).toMatch(/\.lu-meter-cap-edge \{\s*stroke: CanvasText;/);
+    expect(forced).toMatch(
+      /\.lu-legend-item:not\(\[data-hidden\]\) \.lu-legend-label \{\s*text-decoration-line: none;/,
+    );
+  });
+
+  it("asks for no width of its own, leaves a footer's share bar its width, and gives a figure its own line", () => {
+    expect(bare).toMatch(/\.lu-bar,\s*\.lu-meter,\s*\.lu-spark \{\s*contain: inline-size;/);
+    expect(/\n {2}\.lu-bar \{([^}]*)\}/.exec(bare)?.[1]).not.toMatch(/width/);
+    expect(bare).toMatch(/\.lu-bar:where\(:not\(\.lu-basis-bar\)\) \{\s*width: 100%;/);
+    expect(bare).toMatch(/\.lu-meter-label,\s*\.lu-meter-figure \{\s*display: inline-flex;\s*align-items: center;/);
   });
 
   it("gives each bar the height its round caps are drawn for", () => {

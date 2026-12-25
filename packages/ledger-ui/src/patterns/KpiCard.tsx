@@ -1,20 +1,28 @@
 "use client";
 
 import { type ReactElement, type ReactNode, type Ref, useEffect, useId, useRef, useState } from "react";
-import { ariaOf, type ControlAriaProps, cx } from "../internal/dom.ts";
+import { ariaOf, type ControlAriaProps, cx, dataPropsOf } from "../internal/dom.ts";
 import { useIsoLayoutEffect } from "./useElementWidth.ts";
 
 export interface KpiGridProps {
+  readonly [key: `data-${string}`]: string | number | boolean | undefined;
   readonly children: ReactNode;
   readonly className?: string;
+  readonly ref?: Ref<HTMLDivElement>;
 }
 
 /** Cards side by side, each at least `--lu-kpi-min` wide (default: 180px), with their rows on common lines. */
-export function KpiGrid({ children, className }: KpiGridProps): ReactElement {
-  return <div className={cx("lu-kpis", className)}>{children}</div>;
+export function KpiGrid(props: KpiGridProps): ReactElement {
+  const { children, className, ref } = props;
+  return (
+    <div ref={ref} className={cx("lu-kpis", className)} {...dataPropsOf(props)}>
+      {children}
+    </div>
+  );
 }
 
 export interface KpiCardProps extends ControlAriaProps {
+  readonly [key: `data-${string}`]: string | number | boolean | undefined;
   readonly label: ReactNode;
   /** Quiet, on the label's line: a unit, a period. */
   readonly meta?: ReactNode;
@@ -78,7 +86,7 @@ export function KpiCard(props: KpiCardProps): ReactElement {
   const { label, meta, value, visual, children, detailLabel, className, ref } = props;
   const labelId = useId();
   return (
-    <section ref={ref} className={cx("lu-kpi", className)} {...ariaOf(props)}>
+    <section ref={ref} className={cx("lu-kpi", className)} {...dataPropsOf(props)} {...ariaOf(props)}>
       <div className="lu-kpi-head">
         <span id={labelId} className="lu-kpi-label">
           {label}

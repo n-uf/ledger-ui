@@ -527,16 +527,21 @@ export const wrong = () => useTableFit<"a">({ order: ["z"], neverDrop: [] });
 import {
   type KpiCardProps,
   KpiCard,
+  type KpiGridProps,
   type MeterFill,
+  type MeterGroupProps,
   type MeterMark,
   MeterRow,
+  type MeterRowProps,
   type MeterZone,
   type PatternTone,
   type SeriesLegendItem,
   type SeriesLegendProps,
   SeriesSwatch,
+  type SeriesSwatchProps,
   type SparkBarBucket,
   type SparkBarsProps,
+  type StackedBarProps,
   type StackedBarSegment,
   toggleLegendSeries,
   type UseChartScrubResult,
@@ -559,6 +564,29 @@ export const bands: ColumnBand[] = columnBandLayout(3, 90, { dividerBefore: new 
 export const useScrub = (): UseChartScrubResult => useChartScrub({ count: 3, getLocalRect: (i): MathRect | null => bands[i] ? { ...bands[i], y: 0, height: 8 } : null });
 export const useWidth = (): number => useElementWidth(anchorRef);
 export const parts: [typeof KpiCard, typeof MeterRow, typeof SeriesSwatch] = [KpiCard, MeterRow, SeriesSwatch];
+export const lowMeter: ZonedMeterProps = {
+  segments: fills,
+  capShare: 0,
+  heightPx: 6,
+  overflowGapPx: 1,
+  overflow: { share: 0.1, tone: "neutral", color: "var(--app-over)", pattern: "solid" },
+  marks: [{ id: "today", at: 0.4, className: "app-today" }],
+  "data-testid": "cap",
+};
+export const zeroSpark: SparkBarsProps = { buckets, zeroBarPx: 1, "data-testid": "days" };
+export const ownBar: StackedBarProps = { segments, "data-testid": "mix" };
+export const ownCard: KpiCardProps = { ...kpi, "data-testid": "spend" };
+export const ownSwatch: SeriesSwatchProps = { kind: "line", "data-testid": "key" };
+const divRef: { current: HTMLDivElement | null } = { current: null };
+export const kpiGrid: KpiGridProps = { children: null, ref: divRef, "data-testid": "grid" };
+export const meterGroup: MeterGroupProps = { children: null, ref: divRef, "data-testid": "group" };
+export const meterRow: MeterRowProps = { label: "Cap", meter: null, ref: divRef, "data-testid": "row" };
+export const hookedLegend: SeriesLegendProps = {
+  items: [{ id: "a", label: "A", tooltip: "Seven days", "data-testid": "a" }],
+  "data-testid": "legend",
+};
+// @ts-expect-error data-* takes text, a number or a flag
+export const noHook: KpiGridProps = { children: null, "data-app": {} };
 // @ts-expect-error a tone that does not exist
 export const noPatternTone: PatternTone = "loud";
 // @ts-expect-error a mark has a place

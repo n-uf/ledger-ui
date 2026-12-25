@@ -44,8 +44,9 @@ describe("pattern pages", () => {
     const daily = render(SPECIMENS["patterns/spark-bars"]!)
       .split('data-testid="sp-daily"')[1]!
       .split("data-testid")[0]!;
-    expect(count(daily, /class="lu-seg-vp lu-spark-bar"/g)).toBe(30);
-    expect(count(daily, /<svg class="lu-seg-vp lu-spark-bar"[^>]* height="0"/g)).toBe(1);
+    const bars = [...daily.matchAll(/<g class="lu-spark-bar"[^>]*>(.*?)<\/g>/g)].map((m) => m[1]!);
+    expect(bars).toHaveLength(30);
+    expect(bars.filter((bar) => count(bar, /<rect /g) === count(bar, / height="0"/g))).toHaveLength(1);
     expect(count(daily, /data-muted=""/g)).toBe(2);
     expect(count(daily, /lu-spark-divider/g)).toBe(1);
   });
