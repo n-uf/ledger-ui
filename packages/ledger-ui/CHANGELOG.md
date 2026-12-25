@@ -6,6 +6,27 @@ This package uses calendar-aligned versioning (`YY.M.R`), which cannot signal a 
 active development, and any release may include breaking changes. Read the per-release notes below before upgrading: the
 version number alone does not flag them.
 
+## 26.12.3 — 2026-12-25
+
+- **Tooltips** (new, in `@n-uf/ledger-ui/controls`):
+  - `Tooltip` gives any one element a tooltip without a wrapper (table rows and cells and SVG groups included), and
+    `useTooltip` does the same as a hook. Hover opens it after 350ms and the next one at once, keyboard focus opens it at
+    once, touch never does. Triggers can nest, and Escape closes a tooltip before the popup it is in.
+  - `TooltipBreakdown` is content for figures: rows of swatch, label, value and detail. A long value wraps and leaves the
+    label its room, and `textContent` keeps the cells of a row apart with a space.
+  - `createTooltipGroup` and the `group` prop (its type is `TooltipGroupHandle`) give a set of triggers its own timing.
+  - `side="left"` and `side="right"` go below or above when neither side has the room, as on a phone, instead of covering
+    the trigger.
+  - `hasOpenTooltipFor` and `tooltipAnchorOf` are for a popover or modal of an app's own that listens on `window` in the
+    capture phase: let the tooltip take Escape first, and count a press on its card as one on its anchor.
+  - `placeTooltipRect`, `tooltipGroupReducer`, `tooltipGroupDeadline` and `resolveDeepestTrigger` are the pure rules
+    behind them. Tokens: `--lu-tip-*` and `--lu-z-tooltip`.
+- **`Segmented`**: an option takes an `aria-label` for a short label, and `optionProps` for `data-*` attributes, a class
+  or handlers on its button.
+- **`LookMenu`**: `trigger="icon"` is a square palette button (give it a `title`), and `footer` holds an app's own settings
+  under the theme switch.
+- **`EnvBadge`** passes every other span attribute and handler on to its pill, so it can be a `Tooltip`'s child.
+
 ## 26.12.2 — 2026-12-22
 
 - **`@n-uf/ledger-ui/chrome`** and `./chrome.css` (new, opt-in): `EnvBadge`, the solid pill that names an environment, in
