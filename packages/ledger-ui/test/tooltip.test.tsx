@@ -17,7 +17,8 @@ import fc from "fast-check";
 import { act, type ReactElement, type ReactNode, StrictMode, useRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { dismissActiveTooltip, getPopupDepthFor, registerTooltipDismisser } from "../src/controls/popup.tsx";
+import { dismissActiveTooltip, registerTooltipDismisser } from "../src/controls/overlay.ts";
+import { overlaySurfaceZIndex, overlayTooltipZIndex } from "../src/controls/overlay-stack.ts";
 
 let container: HTMLElement;
 let root: Root | undefined;
@@ -122,11 +123,6 @@ function Pop(props: { id: string; children?: ReactNode }): ReactElement {
     </>
   );
 }
-
-const zOf = (el: HTMLElement): number => {
-  const m = /calc\(var\(--lu-z-(\w+), (\d+)\) \+ (\d+)\)/.exec(el.style.zIndex);
-  return Number(m?.[2]) + Number(m?.[3]);
-};
 
 // ---------- triggers ----------
 
@@ -691,10 +687,11 @@ describe("Tooltip and popups", () => {
         expect(tips()).toEqual(["Inner"]);
         expect(popups()).toHaveLength(depth);
 
-        const pop = $(`#p${depth}-pop`);
-        expect(getPopupDepthFor($("#inner"))).toBe(depth);
-        expect(zOf(pop)).toBe(200 + depth - 1);
-        expect(zOf($('[role="tooltip"]'))).toBe(300 + depth);
+        // One slot per popup, and the tooltip above the highest: overlay-stack.test.ts says what the slots are worth.
+        for (const [i, id] of all.entries()) {
+          expect($(`#${id}-pop`).style.zIndex).toBe(overlaySurfaceZIndex(i + 1));
+        }
+        expect($('[role="tooltip"]').style.zIndex).toBe(overlayTooltipZIndex(depth));
 
         const inner = $<HTMLButtonElement>("#inner");
         press(inner);

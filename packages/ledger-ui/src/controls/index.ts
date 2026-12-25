@@ -7,6 +7,7 @@ export {
 } from "./calendar.ts";
 export { DateInput, type DateInputProps, MonthInput, type MonthInputProps } from "./DateInput.tsx";
 export { LookMenu, type LookMenuProps } from "./LookMenu.tsx";
+export { hasOpenPopupFor, hasOpenTooltipFor, isInsidePopupFor, tooltipAnchorOf } from "./overlay.ts";
 export type { ControlAriaProps, ControlSize } from "./parts.tsx";
 export {
   classifyPickerDraft,
@@ -16,18 +17,14 @@ export {
   type PickerDraftStep,
   stepPickerDraft,
 } from "./picker-draft.ts";
+export { type UsePopupOptions, type UsePopupResult, usePopup } from "./popup.tsx";
 export {
-  hasOpenPopupFor,
-  hasOpenTooltipFor,
-  isInsidePopupFor,
-  tooltipAnchorOf,
-  type UsePopupOptions,
-  type UsePopupResult,
-  usePopup,
-} from "./popup.tsx";
-export {
+  isRectClipped,
+  type OutsidePointerInput,
+  type PlacePopupOptions,
   type PopupAlign,
   type PopupNodeSnapshot,
+  type PopupOffset,
   type PopupPlacement,
   type PopupPresenceState,
   type PopupRect,
@@ -35,6 +32,7 @@ export {
   placePopupRect,
   resolvePopupEscape,
   resolvePopupOutsidePointer,
+  shouldIgnoreOutsidePointer,
   VIEWPORT_MARGIN,
 } from "./popup-model.ts";
 export { nextSegmentedIndex, Segmented, type SegmentedOption, type SegmentedProps } from "./Segmented.tsx";
