@@ -2757,8 +2757,10 @@ async function checkTooltipHosts(browser, base, errors) {
         [tip, ...tip.querySelectorAll("*")].map((el) => {
           const { color, font, padding, margin, display, backgroundColor, borderTopColor } = getComputedStyle(el);
           const box = window.__qa.rect(el);
-          const at = [box.x - from.x, box.y - from.y, box.w, box.h].map((v) => v.toFixed(1));
-          return { name: el.className, color, font, padding, margin, display, backgroundColor, borderTopColor, at };
+          // A row is display: contents and has no box; its cells do.
+          const at = display === "contents" ? [] : [box.x - from.x, box.y - from.y, box.w, box.h];
+          const style = { color, font, padding, margin, display, backgroundColor, borderTopColor };
+          return { name: el.className, ...style, at: at.map((v) => v.toFixed(1)) };
         }),
       );
     }, TIP);
