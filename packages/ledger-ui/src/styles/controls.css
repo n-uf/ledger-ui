@@ -1,4 +1,4 @@
-@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks;
+@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks, ledger.patterns;
 
 /*
  * @n-uf/ledger-ui controls. Geometry is invariant: no state (hover, focus, open, checked, dirty, invalid, a longer

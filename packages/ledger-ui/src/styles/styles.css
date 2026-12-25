@@ -1,4 +1,4 @@
-@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks;
+@layer ledger.tokens, ledger.profiles, ledger.surfaces, ledger.controls, ledger.chrome, ledger.blocks, ledger.patterns;
 
 /* Everything @n-uf/ledger-ui styles: tokens, surfaces and controls, each in its own ledger.* layer. */
 @import "./tokens.css";
