@@ -1366,13 +1366,16 @@
       box-shadow: 0 0 0 1.5px Canvas;
     }
 
-    /* A color can't say "invalid" here: a dashed edge does. It is an outline, so that the box keeps its size. */
+    /*
+     * A color can't say "invalid" here: a dashed edge does. It is an outline, so that the box keeps its size. Not in Mark,
+     * which is a background: yellow on white in the light themes.
+     */
     .lu-cb[data-invalid] .lu-cb-box,
     .lu-seg[data-invalid],
     .lu-sel[data-invalid],
     .lu-date[data-invalid],
     .lu-date[data-invalid-draft] {
-      outline: 2px dashed Mark;
+      outline: 2px dashed Highlight;
       outline-offset: 1px;
     }
 
