@@ -1,10 +1,18 @@
 export { Checkbox, type CheckboxProps } from "./Checkbox.tsx";
+export { CopyButton, type CopyButtonProps, FlashLabel, type FlashLabelProps } from "./CopyButton.tsx";
 export {
   resolveDateGridFocus,
   resolveMonthGridFocus,
   syncDateFocusToMonth,
   syncMonthFocusToYear,
 } from "./calendar.ts";
+export {
+  COPY_FLASH_MS,
+  copyTextToClipboard,
+  type UseCopyFlashOptions,
+  type UseCopyFlashResult,
+  useCopyFlash,
+} from "./copy.ts";
 export { DateInput, type DateInputProps, MonthInput, type MonthInputProps } from "./DateInput.tsx";
 export { Drawer, type DrawerMode, type DrawerProps, type DrawerSide } from "./Drawer.tsx";
 export { LookMenu, type LookMenuProps } from "./LookMenu.tsx";
