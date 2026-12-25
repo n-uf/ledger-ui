@@ -36,32 +36,47 @@ const EXPECTED = {
     "LOOK_IDS",
     "LOOK_PROFILE_IDS",
     "LookProvider",
+    "PHONE_MAX_WIDTH_PX",
     "THEME_IDS",
+    "announce",
     "applyInitialLook",
+    "clearAnnouncement",
     "createLookStore",
     "getLookBootScript",
     "isLookId",
     "isLookProfileId",
+    "isPlainLeftClick",
     "isThemeId",
+    "linkClick",
     "useLook",
+    "useMediaQuery",
+    "usePhone",
   ],
   "./controls": [
+    "COPY_FLASH_MS",
     "Checkbox",
+    "CopyButton",
     "DEFAULT_TOOLTIP_TIMING",
     "DateInput",
+    "Drawer",
+    "FlashLabel",
     "LookMenu",
+    "Modal",
     "MonthInput",
+    "Popover",
     "Segmented",
     "Select",
     "Tooltip",
     "TooltipBreakdown",
     "VIEWPORT_MARGIN",
     "classifyPickerDraft",
+    "copyTextToClipboard",
     "createTooltipGroup",
     "findTypeaheadOptionIndex",
     "hasOpenPopupFor",
     "hasOpenTooltipFor",
     "isInsidePopupFor",
+    "isRectClipped",
     "nextEnabledOptionIndex",
     "nextSegmentedIndex",
     "placePopupRect",
@@ -71,12 +86,14 @@ const EXPECTED = {
     "resolveMonthGridFocus",
     "resolvePopupEscape",
     "resolvePopupOutsidePointer",
+    "shouldIgnoreOutsidePointer",
     "stepPickerDraft",
     "syncDateFocusToMonth",
     "syncMonthFocusToYear",
     "tooltipAnchorOf",
     "tooltipGroupDeadline",
     "tooltipGroupReducer",
+    "useCopyFlash",
     "usePopup",
     "useTooltip",
   ],
@@ -97,6 +114,8 @@ const EXPECTED = {
     "sortDirectionSign",
     "sortHeadProps",
     "sortIndicator",
+    "useGridColMetrics",
+    "useHeadWidths",
     "useTableControls",
     "useTableFit",
   ],
@@ -177,6 +196,37 @@ assert.match(
   renderToStaticMarkup(createElement(controls.LookMenu, { look: "s2-ice", theme: "light", trigger: "icon", title: "Look", footer: "More" })),
   /data-trigger="icon" title="Look"/,
 );
+// The overlays: a body portal is nothing on a server, a drawer in its row is there from the start.
+const overlay = { open: true, onClose() {}, "aria-label": "Details" };
+assert.equal(renderToStaticMarkup(createElement(controls.Modal, overlay, "Body")), "");
+assert.equal(renderToStaticMarkup(createElement(controls.Popover, overlay, "Body")), "");
+assert.equal(renderToStaticMarkup(createElement(controls.Drawer, overlay, "Body")), "");
+assert.match(
+  renderToStaticMarkup(createElement(controls.Drawer, { ...overlay, mode: "inline" }, "Body")),
+  /role="complementary".*data-side="right" data-mode="inline".*aria-label="Details".*Body/,
+);
+assert.equal(controls.COPY_FLASH_MS, 1500);
+assert.equal(await controls.copyTextToClipboard("x"), false);
+assert.match(
+  renderToStaticMarkup(createElement(controls.CopyButton, { text: "x", icon: "i" })),
+  /lu-btn lu-copy.*lu-copy-icon.*lu-flash-label">Copy<.*lu-flash-copied" aria-hidden="true">✓ Copied</,
+);
+assert.match(renderToStaticMarkup(createElement(controls.FlashLabel, { label: "A", copied: true })), /data-copied=""/);
+const area = { x: 0, y: 0, width: 100, height: 100 };
+assert.equal(controls.isRectClipped({ x: 90, y: 0, width: 20, height: 20 }, [area]), false);
+assert.equal(controls.isRectClipped({ x: 100, y: 0, width: 20, height: 20 }, [area]), true);
+const press = { openedAt: 0, openedEventTimeStamp: 0, openingPointerId: 1, eventTimeStamp: 5, now: 5, eventPointerId: 1, openGraceMs: 700, anchorRect: area };
+assert.equal(controls.shouldIgnoreOutsidePointer({ ...press, clientPoint: { x: 110, y: 50 } }), true);
+assert.equal(controls.shouldIgnoreOutsidePointer({ ...press, clientPoint: { x: 120, y: 50 } }), false);
+assert.equal(controls.placePopupRect({ x: 40, y: 50, width: 20, height: 10 }, { width: 10, height: 10 }, area, "center", { preferSide: "top", offset: 0 }).x, 45);
+const foundations = await import("${NAME}/foundations");
+assert.equal(foundations.PHONE_MAX_WIDTH_PX, 760);
+foundations.announce("nobody hears this");
+foundations.clearAnnouncement();
+const plain = { button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, defaultPrevented: false };
+assert.deepEqual([foundations.isPlainLeftClick(plain), foundations.isPlainLeftClick({ ...plain, metaKey: true })], [true, false]);
+const Phone = () => String(foundations.usePhone(undefined, true)) + foundations.useMediaQuery("(hover: hover)");
+assert.equal(renderToStaticMarkup(createElement(Phone)), "truefalse");
 const { EnvBadge } = await import("${NAME}/chrome");
 assert.equal(
   renderToStaticMarkup(createElement(EnvBadge, { tone: "live" })),
@@ -188,6 +238,9 @@ const tables = blocks.createTableStore();
 tables.commitWidth("t", "a", 200);
 assert.equal(tables.getSnapshot("t").widths.a, 200);
 assert.match(renderToStaticMarkup(createElement(blocks.ResetColumnsButton, { store: tables, tableId: "t" })), /lu-tbl-reset-slot/);
+const ref = { current: null };
+const Widths = () => JSON.stringify([blocks.useHeadWidths(ref, ref, ["a"]), blocks.useGridColMetrics(ref, ref, [{ key: "a", cssVar: "--a" }], "[r]")]);
+assert.equal(renderToStaticMarkup(createElement(Widths)).replaceAll("&quot;", '"'), '[{},{"current":{},"least":{}}]');
 const { readFileSync } = await import("node:fs");
 const { fileURLToPath } = await import("node:url");
 for (const sheet of ${JSON.stringify(STYLESHEETS)}) {
@@ -265,6 +318,63 @@ export const useTip = (): UseTooltipResult => useTooltip({ group, side: "bottom"
 export const noRow: TooltipBreakdownRow = { label: "A", tone: "loud" };
 // @ts-expect-error the kit's own prop
 export const noOption: SegmentedOption = { value: "a", label: "A", optionProps: { role: "tab" } };
+import {
+  CopyButton,
+  type CopyButtonProps,
+  copyTextToClipboard,
+  Drawer,
+  type DrawerMode,
+  type DrawerProps,
+  type DrawerSide,
+  FlashLabel,
+  type FlashLabelProps,
+  isRectClipped,
+  Modal,
+  type ModalProps,
+  type ModalSize,
+  Popover,
+  type PopoverProps,
+  type PopupAlign,
+  type PopupRect,
+  shouldIgnoreOutsidePointer,
+  type UseCopyFlashOptions,
+  type UseCopyFlashResult,
+  type UsePopupOptions,
+  useCopyFlash,
+} from "${NAME}/controls";
+const anchorRef: { current: HTMLButtonElement | null } = { current: null };
+const onClose = () => {};
+export const popupOptions: UsePopupOptions = { open: true, onClose, popupRef: { current: null }, getAnchorRect: (): PopupRect | null => null, preferSide: "top", offset: { x: 1 }, openGraceMs: 700, outsideIgnore: (target: Node) => target.isConnected };
+export const centered: PopupAlign = "center";
+export const popover: PopoverProps = { open: true, onClose, anchorRef, align: centered, autoFocus: anchorRef, focusKey: 1, role: "menu", children: "x" };
+export const size: ModalSize = "xl";
+export const modal: ModalProps = { open: true, onClose, size, busy: true, initialFocusRef: anchorRef, "aria-label": "Run", children: "x" };
+export const side: DrawerSide = "left";
+export const mode: DrawerMode = "inline";
+export const drawer: DrawerProps = { open: true, onClose, side, mode, portal: false, modal: false, children: "x" };
+export const overlays: [typeof Popover, typeof Modal, typeof Drawer] = [Popover, Modal, Drawer];
+export const copyButton: CopyButtonProps = { text: () => "x", icon: "i", onCopy: (ok: boolean) => void ok, ref: anchorRef };
+export const flashLabel: FlashLabelProps = { label: "Copy", copied: false, align: "start" };
+export const copying: [typeof CopyButton, typeof FlashLabel] = [CopyButton, FlashLabel];
+export const copyOptions: UseCopyFlashOptions = { writeText: async () => {}, announce: (message: string) => void message };
+export const useFlash = (): UseCopyFlashResult => useCopyFlash(copyOptions);
+export const wrote: Promise<boolean> = copyTextToClipboard("x");
+export const clipped: boolean = isRectClipped({ x: 0, y: 0, width: 1, height: 1 }, []);
+export const ignored: (input: Parameters<typeof shouldIgnoreOutsidePointer>[0]) => boolean = shouldIgnoreOutsidePointer;
+// @ts-expect-error a size that does not exist
+export const noSize: ModalSize = "huge";
+// @ts-expect-error a modal has to be told how it closes
+export const noModal: ModalProps = { open: true, children: "x" };
+import { type AnnounceOptions, announce, linkClick, PHONE_MAX_WIDTH_PX, useMediaQuery, usePhone } from "${NAME}/foundations";
+export const phoneWidth: 760 = PHONE_MAX_WIDTH_PX;
+export const spoken: AnnounceOptions = { politeness: "assertive", clearAfterMs: 500 };
+export const say = (): void => announce("Saved", spoken);
+export const onLink = linkClick((href: string) => void href);
+export const useNarrow = (): boolean => usePhone() || useMediaQuery("(max-width: 1320px)");
+import { type ColWidths, type GridColMetrics, type GridColMetricSpec, useGridColMetrics, useHeadWidths } from "${NAME}/blocks";
+const cols: readonly GridColMetricSpec<"a" | "b">[] = [{ key: "a", cssVar: "--a" }, { key: "b", minWidth: 60 }];
+export const useDrawn = (): ColWidths<"a" | "b"> => useHeadWidths(anchorRef, anchorRef, ["a", "b"], { measureKey: 3 });
+export const useMetrics = (): GridColMetrics<"a" | "b"> => useGridColMetrics(anchorRef, anchorRef, cols, "[data-row]", [1, "x"], { remeasureEvent: ["a", "b"] });
 import { EnvBadge, type EnvBadgeProps, type EnvBadgeTone } from "${NAME}/chrome";
 export const tone: EnvBadgeTone = "preview";
 export const badge: EnvBadgeProps = { tone, title: "Sample data", tabIndex: 0, onPointerEnter: () => {} };
