@@ -226,7 +226,9 @@ function walk(parents: readonly (number | null)[], steps: readonly { step: Step;
   let t = 0;
   let at: number | "tooltip" | null = null;
   const seen: Seen[] = [{ t: 0, id: null }];
-  const dismissed: number[] = [];
+  // Indices into `seen` of the empty entries a dismissal happened in. Not times: a warm reopen and a dismissal can
+  // share a millisecond, and only their order tells them apart.
+  const dismissed = new Set<number>();
 
   const note = (time: number): void => {
     const id = shown(state);
@@ -279,7 +281,7 @@ function walk(parents: readonly (number | null)[], steps: readonly { step: Step;
       else if (step.kind === "press") send({ type: "pointer-down", id: String(at ?? 0), t });
       else send({ type: "popup-open", t, shouldDismissActive: true });
       expect(state).toEqual({ phase: "idle" });
-      dismissed.push(t);
+      dismissed.add(seen.length - 1);
       // Still over the same trigger, the pointer says nothing until it leaves.
       if (at === "tooltip") at = null;
     }
@@ -287,29 +289,79 @@ function walk(parents: readonly (number | null)[], steps: readonly { step: Step;
   return { seen, dismissed, isAncestor };
 }
 
+/** Every change of the tooltip in a walk was one the group may make. */
+function expectLawfulChanges({ seen, dismissed, isAncestor }: ReturnType<typeof walk>): void {
+  for (let i = 1; i < seen.length; i++) {
+    const now = seen[i]!;
+    if (now.id === null) continue;
+    const before = seen[i - 1]!;
+    if (before.id !== null) {
+      // Handed over with no gap: never to a trigger around the one that was open.
+      expect(isAncestor(Number(now.id), Number(before.id))).toBe(false);
+      continue;
+    }
+    const previous = i >= 2 ? seen[i - 2]! : null;
+    const idleFor = now.t - before.t;
+    const wasDismissed = previous === null || dismissed.has(i - 1);
+    // Opened from nothing: inside the warm window, or after a whole cold delay.
+    if (wasDismissed || idleFor > warmWindowMs) expect(idleFor).toBeGreaterThanOrEqual(openDelayMs);
+  }
+}
+
 describe("tooltipGroupReducer", () => {
   it("on any path over nested triggers: a cold hover waits, a warm one does not, and a gap never flashes the row", () => {
     fc.assert(
       fc.property(tree, path, (parents, steps) => {
-        const { seen, isAncestor, dismissed } = walk(parents, steps);
-        for (let i = 1; i < seen.length; i++) {
-          const now = seen[i]!;
-          if (now.id === null) continue;
-          const before = seen[i - 1]!;
-          if (before.id !== null) {
-            // Handed over with no gap: never to a trigger around the one that was open.
-            expect(isAncestor(Number(now.id), Number(before.id))).toBe(false);
-            continue;
-          }
-          const previous = i >= 2 ? seen[i - 2]! : null;
-          const idleFor = now.t - before.t;
-          const wasDismissed = previous === null || dismissed.some((at) => at >= before.t && at <= now.t);
-          // Opened from nothing: inside the warm window, or after a whole cold delay.
-          if (wasDismissed || idleFor > warmWindowMs) expect(idleFor).toBeGreaterThanOrEqual(openDelayMs);
-        }
+        expectLawfulChanges(walk(parents, steps));
       }),
       { numRuns: 1500 },
     );
+  });
+
+  it("an Escape in the same millisecond as a warm reopen does not make that reopen a cold one", () => {
+    const move: Step = { kind: "move", to: 0 };
+    const reopened = walk(
+      [null],
+      [
+        { step: move, dt: 0 },
+        { step: move, dt: 40 },
+        { step: { kind: "leave" }, dt: 310 },
+        { step: move, dt: 120 },
+        { step: { kind: "escape" }, dt: 0 },
+      ],
+    );
+    expect(reopened.seen).toEqual([
+      { t: 0, id: null },
+      { t: 350, id: "0" },
+      { t: 470, id: null },
+      { t: 470, id: "0" },
+      { t: 470, id: null },
+    ]);
+    expect([...reopened.dismissed]).toEqual([4]);
+    expectLawfulChanges(reopened);
+
+    // The other order: dismissed first, so the same trigger waits the whole cold delay.
+    const afterEscape = walk(
+      [null],
+      [
+        { step: move, dt: 0 },
+        { step: { kind: "leave" }, dt: 400 },
+        { step: { kind: "escape" }, dt: 0 },
+        { step: move, dt: 0 },
+        { step: { kind: "wait" }, dt: openDelayMs },
+      ],
+    );
+    expect(afterEscape.seen).toEqual([
+      { t: 0, id: null },
+      { t: 350, id: "0" },
+      { t: 400, id: null },
+      { t: 400 + openDelayMs, id: "0" },
+    ]);
+    expect([...afterEscape.dismissed]).toEqual([2]);
+    expectLawfulChanges(afterEscape);
+    // And the oracle would refuse a warm reopen there.
+    const early = afterEscape.seen.with(3, { t: 400, id: "0" });
+    expect(() => expectLawfulChanges({ ...afterEscape, seen: early })).toThrow();
   });
 
   it("child to the trigger around it: the grace, then the cold delay, and nothing in between", () => {
