@@ -6,6 +6,34 @@ This package uses calendar-aligned versioning (`YY.M.R`), which cannot signal a 
 active development, and any release may include breaking changes. Read the per-release notes below before upgrading: the
 version number alone does not flag them.
 
+## 26.12.4 — 2026-12-25
+
+- **Overlays** (new, in `@n-uf/ledger-ui/controls`):
+  - `Popover` hangs links, buttons or a small form from an anchor, `Modal` is a dialog over the page, and `Drawer` is a
+    panel at the page's edge or a column beside its content, which can change from one to the other while it is open.
+  - They stand in one stack (`OverlayStack`, internal) with popups and tooltips: what opened last is on top, one Escape
+    closes one layer, a tooltip first, and focus goes back where it came from. An app needs no Escape listener, focus trap
+    or `z-index` of its own.
+  - An overlay on its way out uses up Escape for as long as its exit takes (`--lu-dur-exit`), so a held key never closes
+    what is under it. A test that presses Escape twice waits for the first overlay to leave.
+  - `Popover` takes an `id` for `aria-controls`, a `portalContainer`, and a `remeasureEvent`: events on `window` that place
+    it again. `Popover`, `Modal`, `Drawer` and `CopyButton` put `data-*` props on their own element, where the kit's
+    `data-state` and the like win.
+  - `usePopup` also takes `align="center"`, `preferSide`, `offset`, `getAnchorElement`, `getAnchorRect`,
+    `closeOnAnchorLost`, `outsideIgnore`, `openGraceMs` and `remeasureEvent`, and returns `placed`.
+- **Copying** (new, in `@n-uf/ledger-ui/controls`): `CopyButton` says "✓ Copied" in its own width and tells screen readers.
+  `useCopyFlash`, `FlashLabel` and `copyTextToClipboard`, which also works on plain HTTP, are its parts.
+- **`@n-uf/ledger-ui/foundations`**: `useMediaQuery` and `usePhone`, both safe on a server; `announce` and
+  `clearAnnouncement` for screen readers; `linkClick` and `isPlainLeftClick` for links an app handles itself.
+- **`chrome.css`**: `.lu-foot`, `.lu-foot-sep` and `.lu-foot-end` for a footer strip, and `.lu-basis-bar` for its share bar.
+- **`@n-uf/ledger-ui/blocks`**: `useHeadWidths` gives the width each header cell is drawn at, and `useGridColMetrics` the
+  same for a table of CSS Grid rows, with the least width each column needs.
+- **High contrast**: with `forced-colors: active` all five component stylesheets (`surfaces.css`, `controls.css`,
+  `chrome.css`, `tiling.css`, `blocks.css`) draw in system colors what a fill or a shadow says otherwise. An app's unlayered
+  rule that takes a border away also takes it away there: see the README.
+- **Tooltips**: one that slides sideways onto a flat trigger goes below or above it instead, and one with an `anchorRect`
+  of `null` waits for a rect rather than hanging from `anchorRef`.
+
 ## 26.12.3 — 2026-12-25
 
 - **Tooltips** (new, in `@n-uf/ledger-ui/controls`):
