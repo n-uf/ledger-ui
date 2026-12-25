@@ -11,7 +11,7 @@ import {
   Select,
 } from "@n-uf/ledger-ui/controls";
 import { createLookStore } from "@n-uf/ledger-ui/foundations";
-import { act, type ReactElement, useState } from "react";
+import { act, type ReactElement, type ReactNode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -611,6 +611,67 @@ describe("LookMenu", () => {
     const button = $(".lu-look-btn")!;
     expect(button.getAttribute("aria-labelledby")).toBe("look-label");
     expect(button.hasAttribute("aria-label")).toBe(false);
+  });
+
+  it("the icon trigger holds only the icon, the same for every look, with a name and a title", () => {
+    const draw = (look: "s2-ice" | "s2-cool", theme: "light" | "dark"): HTMLElement => {
+      render(
+        <LookMenu
+          look={look}
+          theme={theme}
+          setLook={() => {}}
+          setTheme={() => {}}
+          trigger="icon"
+          title="Look and theme"
+        />,
+      );
+      return $(".lu-look-btn")!;
+    };
+    const button = draw("s2-ice", "dark");
+    expect(button.getAttribute("data-trigger")).toBe("icon");
+    expect(button.getAttribute("title")).toBe("Look and theme");
+    expect(button.getAttribute("aria-label")).toBe("Look: Ice, Dim");
+    expect(button.textContent).toBe("");
+    const inside = button.innerHTML;
+    expect(draw("s2-cool", "light").innerHTML).toBe(inside);
+    expect(button.getAttribute("aria-label")).toBe("Look: Cool hairline, Light");
+    click(button);
+    expect(button.innerHTML).toBe(inside);
+    expect($('[role="dialog"]')).not.toBeNull();
+    // The default trigger is as it was.
+    render(<LookMenu look="s2-ice" theme="dark" setLook={() => {}} setTheme={() => {}} />);
+    expect($(".lu-look-btn")?.hasAttribute("data-trigger")).toBe(false);
+    expect($(".lu-look-btn")?.hasAttribute("title")).toBe(false);
+  });
+
+  it("a footer sits under the theme switch, inside the dialog's Tab cycle, links included", () => {
+    const store = createLookStore({ syncDocument: false, storage: null });
+    const draw = (footer?: ReactNode): HTMLElement => {
+      render(<LookMenu store={store} open footer={footer} />);
+      return $('[role="dialog"]')!;
+    };
+    expect(draw().querySelector(".lu-look-footer")).toBeNull();
+    expect(draw(false).querySelector(".lu-look-footer")).toBeNull();
+    const dialog = draw(
+      <>
+        <input type="checkbox" id="dense" />
+        <a href="/looks" id="link">
+          All looks
+        </a>
+      </>,
+    );
+    expect(dialog.lastElementChild?.className).toBe("lu-look-footer");
+    const select = dialog.querySelector<HTMLElement>('[role="combobox"]')!;
+    const link = $<HTMLElement>("#link")!;
+    link.focus();
+    expect(key(link, "Tab").defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(select);
+    expect(key(select, "Tab", { shiftKey: true }).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(link);
+    // In between the browser moves the focus itself.
+    const dense = $<HTMLElement>("#dense")!;
+    dense.focus();
+    expect(key(dense, "Tab").defaultPrevented).toBe(false);
   });
 
   it("an outside press closes the menu and its open child together", () => {

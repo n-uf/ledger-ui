@@ -835,4 +835,30 @@
     text-transform: var(--lu-lbl-case);
     white-space: nowrap;
   }
+
+  /* The compact trigger: a square as tall as every other control, the same in every look, theme and state. */
+  .lu-look-btn[data-trigger="icon"] {
+    justify-content: center;
+    width: var(--lu-ctl-h);
+    padding: 0;
+    color: var(--ink2);
+  }
+
+  .lu-look-btn[data-trigger="icon"]:hover,
+  .lu-look-btn[data-trigger="icon"][data-state="open"] {
+    color: var(--ink);
+  }
+
+  .lu-look-btn[data-trigger="icon"] svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+  }
+
+  .lu-look-footer {
+    grid-column: 1 / -1;
+    min-width: 0;
+    padding-top: 10px;
+    border-top: 1px solid var(--hair);
+  }
 }

@@ -83,6 +83,23 @@ export function CrossIcon(): ReactElement {
   );
 }
 
+export function PaletteIcon(): ReactElement {
+  return (
+    <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false">
+      <path
+        d="M7 1.5a5.5 5.5 0 1 0 0 11c.9 0 1.35-.6 1.35-1.25 0-.9-.75-1.1-.75-1.9 0-.6.45-1.05 1.1-1.05h1.5c1.4 0 2.3-.95 2.3-2.2C12.5 3.4 10 1.5 7 1.5Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+      <circle cx="4.1" cy="7.2" r=".9" fill="currentColor" />
+      <circle cx="5.6" cy="4.4" r=".9" fill="currentColor" />
+      <circle cx="8.8" cy="4.3" r=".9" fill="currentColor" />
+    </svg>
+  );
+}
+
 export function ArrowIcon({ dir }: { dir: "left" | "right" }): ReactElement {
   return (
     <svg viewBox="0 0 10 10" aria-hidden="true" focusable="false">
@@ -103,7 +120,7 @@ export function focusablesIn(root: HTMLElement | null): HTMLElement[] {
   if (!root) return [];
   return [
     ...root.querySelectorAll<HTMLElement>(
-      'button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])',
     ),
   ].filter((el) => el.tabIndex >= 0);
 }
