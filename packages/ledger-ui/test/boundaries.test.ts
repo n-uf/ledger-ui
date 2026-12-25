@@ -32,6 +32,7 @@ const LAYERS = ["dates", "foundations", "controls", "chrome", "blocks"] as const
 /** A leaf of the chrome layer with its own entry: the only code that may name the tiling package. */
 const TILING_ENTRY = "chrome/tiling";
 const TILING_PACKAGE = "@n-uf/hypr-tiling";
+const MOTION_PACKAGE = "@n-uf/motion";
 const tilingCode = layerCode(TILING_ENTRY);
 const dist = join(pkgDir, "dist");
 
@@ -81,6 +82,13 @@ describe("package manifest", () => {
       expect(manifest, field).not.toHaveProperty(field);
     }
     expect(readFileSync(join(repo, "package.json"), "utf8")).not.toContain(TILING_PACKAGE);
+  });
+
+  it("does not depend on the motion package: the tooltip group's timing is the kit's own", () => {
+    for (const field of ["dependencies", "peerDependencies", "optionalDependencies", "devDependencies"]) {
+      expect(Object.keys(manifest[field] ?? {}), field).not.toContain(MOTION_PACKAGE);
+    }
+    for (const file of libCode) expect(importsOf(file).join("\n"), name(file)).not.toContain(MOTION_PACKAGE);
   });
 
   it("accepts next year's calendar versions and points at no registry but npmjs", () => {
@@ -231,6 +239,13 @@ describe("source", () => {
       const text = withoutComments(readFileSync(file, "utf8"));
       expect(text, name(file)).not.toMatch(/createElement\(\s*["']style["']|<style[\s>]|adoptedStyleSheets|insertRule/);
     }
+  });
+
+  it("keeps the tooltip model free of React, the DOM and the clock", () => {
+    const file = join(pkgDir, "src/controls/tooltip-model.ts");
+    expect(importsOf(file)).toEqual(["@n-uf/placement/popup", "./popup-model.ts"]);
+    const text = withoutComments(readFileSync(file, "utf8"));
+    expect(text).not.toMatch(/\b(document|window|HTMLElement|setTimeout|performance|Date)\b/);
   });
 
   it("keeps ./dates free of React, the DOM and the other layers", () => {
@@ -386,6 +401,23 @@ describe("stylesheets", () => {
       expect(names).toContain(token);
     }
     expect(names).toEqual(expect.arrayContaining(["--lu-grip", ...env]));
+    // The tooltip's tokens, declared once: every look and theme derives them, none sets its own.
+    const tip = {
+      "--lu-tip-bg": "var(--panel)",
+      "--lu-tip-line": "color-mix(in srgb, var(--mute) 80%, var(--hair2))",
+      "--lu-tip-ink": "var(--ink)",
+      "--lu-tip-mute": "var(--mute)",
+      "--lu-tip-accent": "var(--blue)",
+      "--lu-tip-warn": "var(--orange-ink)",
+      "--lu-tip-danger": "var(--red)",
+      "--lu-tip-shadow": "0 2px 6px color-mix(in srgb, var(--shadow) 55%, transparent), 0 12px 28px -8px var(--shadow)",
+      "--lu-tip-max-w": "320px",
+      "--lu-z-tooltip": "300",
+    };
+    for (const [token, value] of Object.entries(tip)) {
+      expect(base, token).toContain(`    ${token}: ${value};\n`);
+      expect(css.split(`${token}:`), token).toHaveLength(2);
+    }
     expect(base).toMatch(/--lu-z-popup: 200;/);
     expect(base).toMatch(/--lu-ease: cubic-bezier\(0\.2, 0, 0, 1\);/);
     const dark = /\[data-ledger-scope\]\[data-theme="dark"\]\s*\{([\s\S]*?)\}/.exec(css)?.[1] ?? "";

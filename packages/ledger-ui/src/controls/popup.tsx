@@ -109,15 +109,77 @@ function requestClose(entries: readonly PopupEntry[], viaEscape: boolean): void 
   }, 0);
 }
 
-function contains(el: Element | null, target: unknown): boolean {
+export function contains(el: Element | null, target: unknown): boolean {
   return el !== null && target instanceof Node && el.contains(target);
 }
 
 /** The deepest open popup whose element holds `target`. */
 function popupHolding(target: unknown): string | null {
+  const node = tooltipAnchorOf(target) ?? target;
   let hit: string | null = null;
-  for (const entry of registry.values()) if (contains(entry.popup(), target)) hit = entry.id;
+  for (const entry of registry.values()) if (contains(entry.popup(), node)) hit = entry.id;
   return hit;
+}
+
+// ---------- tooltips ----------
+//
+// Tooltips are not popups: no focus, no outside press, one per group. They meet the tree in four places, all here, so
+// neither side depends on whose listener was added first.
+
+type PopupOpenListener = (popupId: string, popupEl: HTMLElement | null) => void;
+
+/** A tooltip on screen, as the popup tree needs to know it. */
+export interface TooltipDismisser {
+  /** Closes the tooltip. False when there was nothing to close. */
+  readonly dismiss: () => boolean;
+  /** The tooltip's element and what it hangs from: a press on the tooltip counts as one on its anchor. */
+  readonly surface?: () => Element | null;
+  readonly anchor?: () => Element | null;
+}
+
+const popupOpenListeners = new Set<PopupOpenListener>();
+const tooltipDismissers = new Set<TooltipDismisser>();
+
+/** Calls `cb` each time a popup opens, in the commit that opens it. Returns the unsubscribe function. */
+export function subscribePopupOpen(cb: PopupOpenListener): () => void {
+  popupOpenListeners.add(cb);
+  return () => {
+    popupOpenListeners.delete(cb);
+  };
+}
+
+/** How many open popups hold `node`: 0 outside every popup, 1 in a root popup, 2 in its child. */
+export function getPopupDepthFor(node: Node | null): number {
+  const id = popupHolding(node);
+  return id === null ? 0 : depthIn(id) + 1;
+}
+
+/**
+ * Registers a tooltip while it shows. The one Escape listener below asks tooltips before popups, the newest first.
+ * Returns the function that takes it out again.
+ */
+export function registerTooltipDismisser(dismisser: TooltipDismisser | (() => boolean)): () => void {
+  const entry: TooltipDismisser = typeof dismisser === "function" ? { dismiss: dismisser } : dismisser;
+  tooltipDismissers.add(entry);
+  syncListeners();
+  return () => {
+    tooltipDismissers.delete(entry);
+    syncListeners();
+  };
+}
+
+/** Closes the newest tooltip on screen. False when there is none. */
+export function dismissActiveTooltip(): boolean {
+  for (const entry of [...tooltipDismissers].reverse()) if (entry.dismiss()) return true;
+  return false;
+}
+
+/** The anchor of the tooltip that holds `target`, or null when no tooltip does. */
+function tooltipAnchorOf(target: unknown): Element | null {
+  for (const entry of tooltipDismissers) {
+    if (contains(entry.surface?.() ?? null, target)) return entry.anchor?.() ?? null;
+  }
+  return null;
 }
 
 function anchorHolding(target: unknown): string | null {
@@ -128,6 +190,12 @@ function anchorHolding(target: unknown): string | null {
 
 function onKeyDown(event: KeyboardEvent): void {
   if (event.key === "Escape") {
+    // A tooltip goes first, whichever opened first, and the focus stays where it is.
+    if (dismissActiveTooltip()) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const id = resolvePopupEscape(snapshots());
     const entry = id === null ? undefined : registry.get(id);
     if (!entry) return;
@@ -159,11 +227,12 @@ function onPointerDown(event: PointerEvent): void {
 
 function syncListeners(): void {
   if (typeof document === "undefined") return;
-  if (registry.size > 0 && !listening) {
+  const needed = registry.size > 0 || tooltipDismissers.size > 0;
+  if (needed && !listening) {
     document.addEventListener("keydown", onKeyDown, true);
     document.addEventListener("pointerdown", onPointerDown, true);
     listening = true;
-  } else if (registry.size === 0 && listening) {
+  } else if (!needed && listening) {
     document.removeEventListener("keydown", onKeyDown, true);
     document.removeEventListener("pointerdown", onPointerDown, true);
     listening = false;
@@ -188,6 +257,7 @@ export function isInsidePopupFor(owner: Node | null, target: EventTarget | null)
     const anchor = entry.anchor();
     if (anchor && (anchor === owner || owner.contains(anchor))) roots.add(entry.id);
   }
+  const node = tooltipAnchorOf(target) ?? target;
   for (const entry of registry.values()) {
     let current: string | null = entry.id;
     let inTree = false;
@@ -198,12 +268,25 @@ export function isInsidePopupFor(owner: Node | null, target: EventTarget | null)
       }
       current = registry.get(current)?.parentId ?? null;
     }
-    if (inTree && contains(entry.popup(), target)) return true;
+    if (inTree && contains(entry.popup(), node)) return true;
   }
   return false;
 }
 
 const SCOPE_ATTRIBUTES = ["data-ledger-scope", "data-look", "data-theme", "data-look-profile"] as const;
+
+/** The `[data-ledger-scope]` attributes a portal in `container` needs to look as `anchor` does. */
+export function scopeAttributesFor(anchor: Element | null, container: Element): Record<string, string> {
+  const attributes: Record<string, string> = {};
+  const scope = anchor?.closest("[data-ledger-scope]");
+  if (scope && !container.closest("[data-ledger-scope]")?.isSameNode(scope)) {
+    for (const name of SCOPE_ATTRIBUTES) {
+      const value = scope.getAttribute(name);
+      if (value !== null) attributes[name] = value;
+    }
+  }
+  return attributes;
+}
 
 function reducedMotion(): boolean {
   try {
@@ -214,7 +297,7 @@ function reducedMotion(): boolean {
 }
 
 /** Whether `el` has no running transition to wait for: reduced motion, or durations that are all zero or missing. */
-function settlesAtOnce(el: HTMLElement | null): boolean {
+export function settlesAtOnce(el: HTMLElement | null): boolean {
   if (!el || reducedMotion()) return true;
   let durations = "";
   try {
@@ -226,9 +309,9 @@ function settlesAtOnce(el: HTMLElement | null): boolean {
   return durations.split(",").every((part) => Number.parseFloat(part) === 0 || Number.isNaN(Number.parseFloat(part)));
 }
 
-const EXIT_FALLBACK_MS = 180;
+export const EXIT_FALLBACK_MS = 180;
 
-const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+export const useIsoLayoutEffect: typeof useLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 type Phase = "closed" | PopupPresenceState;
 
@@ -240,7 +323,7 @@ interface Position {
   readonly minWidth: number | undefined;
 }
 
-function roundToDevice(value: number): number {
+export function roundToDevice(value: number): number {
   const ratio = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
   return Math.round(value * ratio) / ratio;
 }
@@ -326,6 +409,7 @@ export function usePopup(options: UsePopupOptions): UsePopupResult {
     registry.set(id, entry);
     setDepth(parentDepth + 1);
     syncListeners();
+    for (const listener of [...popupOpenListeners]) listener(id, entry.popup());
     return () => {
       if (registry.get(id) === entry) registry.delete(id);
       syncListeners();
@@ -414,16 +498,8 @@ export function usePopup(options: UsePopupOptions): UsePopupResult {
     const anchor = anchorRef.current;
     const custom = options.portalContainer;
     const container = (typeof custom === "function" ? (anchor ? custom(anchor) : null) : custom) ?? document.body;
-    const scope = anchor?.closest("[data-ledger-scope]");
-    const attributes: Record<string, string> = {};
-    if (scope && !container.closest("[data-ledger-scope]")?.isSameNode(scope)) {
-      for (const name of SCOPE_ATTRIBUTES) {
-        const value = scope.getAttribute(name);
-        if (value !== null) attributes[name] = value;
-      }
-    }
     return createPortal(
-      <div className="lu-pop-layer" data-lu-popup={id} {...attributes}>
+      <div className="lu-pop-layer" data-lu-popup={id} {...scopeAttributesFor(anchor, container)}>
         {children}
       </div>,
       container,
