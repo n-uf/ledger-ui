@@ -1,6 +1,6 @@
 ---
 name: ledger-ui
-description: Use @n-uf/ledger-ui, the shared look, theme and control kit for dense ledger and console apps in React. Trigger when an app installs, imports, themes or upgrades @n-uf/ledger-ui (subpaths ./dates, ./foundations, ./controls, ./chrome, ./chrome/tiling, ./blocks, ./tokens.css, ./surfaces.css, ./controls.css, ./styles.css, ./chrome.css, ./tiling.css, ./blocks.css), when it needs the look store (createLookStore, LookProvider, useLook, applyInitialLook, getLookBootScript), the five Looks, Light and Dim, the compact or expressive profile, [data-ledger-scope] previews, popups, tooltips (Tooltip, TooltipBreakdown, useTooltip) or a title= attribute to replace, Select, Segmented, Checkbox, DateInput, MonthInput, LookMenu or EnvBadge, @n-uf/hypr-tiling panes in the kit's look (createTilingTheme, PaneButtons, tilingConfigFor), or a data table that fits, sorts or resizes its columns (useTableFit, useTableControls, createTableStore); when designing or extending the kit (tokens, .lu-* classes, layers, invariant control geometry, nuf-ui or Spendboard parity); or when developing, testing, verifying and releasing a new kit element (qa.mjs, the /library showcase, CalVer releases).
+description: Use @n-uf/ledger-ui, the shared look, theme and control kit for dense ledger and console apps in React. Trigger when an app installs, imports, themes or upgrades @n-uf/ledger-ui (subpaths ./dates, ./foundations, ./controls, ./chrome, ./chrome/tiling, ./blocks, ./tokens.css, ./surfaces.css, ./controls.css, ./styles.css, ./chrome.css, ./tiling.css, ./blocks.css), when it needs the look store (createLookStore, LookProvider, useLook, applyInitialLook, getLookBootScript), the five Looks, Light and Dim, the compact or expressive profile, [data-ledger-scope] previews, popups, tooltips (Tooltip, TooltipBreakdown, useTooltip) or a title= attribute to replace, a Popover, Modal, dialog or Drawer, an Escape handler or focus trap to retire, a CopyButton or "Copied" label, usePhone, announce or linkClick, Select, Segmented, Checkbox, DateInput, MonthInput, LookMenu or EnvBadge, @n-uf/hypr-tiling panes in the kit's look (createTilingTheme, PaneButtons, tilingConfigFor), or a data table that fits, sorts or resizes its columns (useTableFit, useTableControls, createTableStore, useHeadWidths, useGridColMetrics); when designing or extending the kit (tokens, .lu-* classes, layers, invariant control geometry, nuf-ui or Spendboard parity); or when developing, testing, verifying and releasing a new kit element (qa.mjs, the /library showcase, CalVer releases).
 ---
 
 # @n-uf/ledger-ui
@@ -26,11 +26,11 @@ pnpm add @n-uf/ledger-ui @n-uf/placement react react-dom   # pin the exact versi
 | Import | What it has | Needs |
 |---|---|---|
 | `@n-uf/ledger-ui/dates` | Pure ISO day and month math (`isValidIsoDate`, `shiftIsoDate`, `shiftMonth`, `monthGrid`) | nothing |
-| `@n-uf/ledger-ui/foundations` | Look store, `LookProvider`, `useLook`, `applyInitialLook`, `getLookBootScript` | React 19 |
-| `@n-uf/ledger-ui/controls` | `usePopup`, `Tooltip`, `TooltipBreakdown`, `useTooltip`, `Checkbox`, `Segmented`, `Select`, `DateInput`, `MonthInput`, `LookMenu` | React 19, `@n-uf/placement` |
+| `@n-uf/ledger-ui/foundations` | Look store, `LookProvider`, `useLook`, `applyInitialLook`, `getLookBootScript`; `usePhone`, `useMediaQuery`, `announce`, `linkClick` | React 19 |
+| `@n-uf/ledger-ui/controls` | `usePopup`, `Popover`, `Modal`, `Drawer`, `CopyButton`, `FlashLabel`, `useCopyFlash`, `Tooltip`, `TooltipBreakdown`, `useTooltip`, `Checkbox`, `Segmented`, `Select`, `DateInput`, `MonthInput`, `LookMenu` | React 19, `@n-uf/placement` |
 | `@n-uf/ledger-ui/chrome` | `EnvBadge` (`tone`: `proto`, `preview`, `live`; any span attribute or handler) | React 19 |
 | `@n-uf/ledger-ui/chrome/tiling` | `createTilingTheme`, `createTilingStripTheme`, `tilingVars`, `tilingInteraction`, `tilingConfigFor`, `PaneButtons`, `PaneGrip` | React 19, `@n-uf/hypr-tiling` (optional peer) |
-| `@n-uf/ledger-ui/blocks` | Data tables: `useTableFit`, `createTableStore`, `useTableControls`, `ResizeGrip`, `SortGlyph`, `ResetColumnsButton`, `measureGridColLeast` | React 19 |
+| `@n-uf/ledger-ui/blocks` | Data tables: `useTableFit`, `createTableStore`, `useTableControls`, `ResizeGrip`, `SortGlyph`, `ResetColumnsButton`, `useHeadWidths`, `useGridColMetrics`, `measureGridColLeast` | React 19 |
 | `@n-uf/ledger-ui/{tokens,surfaces,controls,styles}.css` | Flat stylesheets; `styles.css` is all three | nothing |
 | `@n-uf/ledger-ui/{chrome,tiling,blocks}.css` | Opt-in: import each beside its subpath; `styles.css` never includes them | `tokens.css` |
 
@@ -100,6 +100,33 @@ and flex children keep their place. `<TooltipBreakdown heading meta rows note>` 
   `hasOpenTooltipFor()` (or `hasOpenTooltipFor(element)`), and on a press test `tooltipAnchorOf(event.target) ?? event.target`.
 - `--lu-tip-*` are the tokens and `--lu-z-tooltip: 300` the layer. An app with its own tooltip colors deletes them.
 
+**Popovers, modals, drawers.** Every overlay of the kit stands in one stack, so an app has no Escape listener, focus
+trap, scrim or `z-index` of its own. Take those out when you move one over.
+
+- `<Popover anchorRef>` for links, buttons and small forms; `usePopup` when you draw the element yourself. `align`,
+  `preferSide`, `offset`, `matchWidth`. It goes once its anchor is out of sight (`closeOnAnchorLost`, off in `usePopup`).
+- One popover for a whole chart: `getAnchorElement={() => barOf(day)}`, `focusKey={day}`, and `outsideIgnore` for the
+  bars. A press on another bar then moves it. For a point, `getAnchorRect`. After a long press set `openGraceMs`.
+- `<Modal size="sm|md|lg|xl|full">` draws the panel only: lay out head, body and buttons inside. While something runs
+  pass `busy`, and a `focusKey` that changes with each step: a disabled or removed button loses the focus to the page.
+- `<Drawer mode={narrow ? "overlay" : "inline"} portal={false}>` keeps its fields, focus and scroll when the window
+  changes the mode. Put it in a flex row with `overflow: clip`, set `--lu-drawer-w` (`100%` in a grid column of its own),
+  and have no `transform` above it. The overlay is fixed to the window; to keep it under the app's bar give it
+  `position: absolute` in your own CSS. For a list whose rows fill the drawer: `modal={false}` and `outsideIgnore`.
+- Inline it is no overlay: it takes no focus, and closes on an Escape that nothing else has used, wherever the focus is.
+- Opening moves the focus in and closing moves it back, at once and only if it was inside. Pass `focusReturnRef` when the
+  opener is gone by then. Render with `open`, not `{open && …}`, to keep the exit.
+- `hasOpenPopupFor` and `isInsidePopupFor` still say whether a popup belongs to an element, as a row that commits on blur
+  needs.
+
+**Copying.** `<CopyButton text label onCopy>` says "✓ Copied" in its own width and announces it; a failed write says
+nothing, so tell the user from `onCopy`. For an app's own pill: `useCopyFlash()` with `<FlashLabel label copied />`. Both use
+`copyTextToClipboard`, which falls back to a copy command on plain HTTP and inside a modal.
+
+**Small helpers.** `usePhone()` (760px or less) and `useMediaQuery(query)` replace `matchMedia` hooks, `announce(message)` a
+live region of your own (the kit's is `[data-lu-announcer]`), and `linkClick(navigate)` the modifier-key checks on links.
+`chrome.css` has `.lu-foot`, `.lu-foot-sep`, `.lu-foot-end` and `.lu-basis-bar` for a footer strip and its share bar.
+
 **Segmented options and the look menu.** An option's `aria-label` names a short label and `optionProps` adds `data-*`, a
 class or handlers to its button; the kit's own props win. `LookMenu` has `trigger="icon"` with a `title`, and `footer` for
 the app's own settings, which join the dialog's Tab cycle.
@@ -123,6 +150,10 @@ the app's own settings, which join the dialog's Tab cycle.
   on a focusable separator (axe-core `aria-required-attr`), so pass `currentWidth` where you have it.
 - `ResetColumnsButton` takes an optional `title` (rendered only while the button is visible). `SortGlyph` takes an
   optional `hintDir`: `"desc"` hints the first-click direction of a figure or date column.
+- A fixed table without `useTableFit`: `useHeadWidths(headRef, roomRef, keys)` for `currentWidth`, as cells are wider than
+  their `<col>` where the browser shares out the room. Leave one column without a width, or every drag stretches them all.
+  A table of CSS Grid rows: `useGridColMetrics(tableRef, headRef, cols, rowSelector, contentDeps)` for `currentWidth` and
+  `minWidth`; `contentDeps` lists what the words in the cells follow.
 - A dense `useTableFit` table in a half-width pane can overlay `.lu-sg` inside the existing `th` padding with unlayered
   CSS, which wins over `@layer ledger.blocks`: no width tax and no shift.
 - `useTableFit` and `measureGridColLeast` measure correctly under a host's reduced-motion rule such as
@@ -172,13 +203,28 @@ neighbours by more than 0.5px: reserve width for label swaps (`Copy` / `Copied`)
 constant, keep `Segmented` segments equal width, never put volatile counts inside left-aligned buttons, and put
 contextual banners below controls.
 
-**Popups.** `usePopup` keeps one presence tree: Escape closes the leaf only, an outside press closes every popup whose subtree does not hold the target, the
-viewport clamps the box, scope attributes are mirrored into the portal, `--lu-z-popup: 200` stacks above the app, and
-`prefers-reduced-motion: reduce` zeroes the motion tokens. Every visible transition is animated with the motion tokens.
+**Overlays.** `controls/overlay-stack.ts` is the one place that knows which overlay is on top, which one opened from which,
+what an Escape closes, where focus goes and when the page's scroll is locked. `controls/overlay.ts` is its React half
+(`useOverlay`) with the page's other listeners: a press outside, Tab, focus leaving a trap. A new overlay uses that hook
+and `usePresence`; it never adds a listener, a `z-index` or a timer of its own.
+
+- Slots: the scrim is at `--lu-z-popup` (200) `+ 2n`, the surface one above it, tooltips above the highest slot and never
+  under `--lu-z-tooltip` (300). A slot can rise while an overlay is open, so read it from `useOverlay`.
+- Escape goes to the top overlay only. One that is busy or on its way out swallows it, so a held key closes one layer.
+- An overlay leaves the stack when its element leaves the page, not when `open` turns false.
+- `role="dialog"` in a portal, never `<dialog>.showModal()`: that silences live regions and covers the kit's popups.
+- The viewport clamps the box, scope attributes are mirrored into the portal, and `prefers-reduced-motion: reduce` zeroes
+  the motion tokens. Every visible transition is animated with those tokens.
+
+**Shared helpers.** `src/internal/` holds what several layers need (`cx`, Tab stops, clipping, presence). No entry exports
+it, and foundations, chrome and blocks never import from `controls`.
+
+**Forced colors.** Each component sheet ends with a `@media (forced-colors: active)` block. Whatever a fill, a shadow or a
+color says must also be said there by an edge in a system color, at the widths the element already has. No `!important`.
 
 **Tooltips.** `tooltip-model.ts` holds the timing and nesting rules as a pure reducer: change a rule there, with its
-property test, never in the component. Tooltips are not popups, but Escape for both goes through the one listener in
-`popup.tsx`, which asks tooltips first; adding a second listener brings back the registration-order bug. The edge is
+property test, never in the component. Tooltips are not in the overlay stack, but its one Escape listener asks them
+first; adding a second listener brings back the registration-order bug. The edge is
 `--lu-tip-line` (80% `--mute`, 20% `--hair2`), at least 3.5:1 on `--panel` and `--paper`: `--lu-ctl-line` is far below 3:1.
 
 **Tiling integration.** Tiling panes come from `@n-uf/hypr-tiling` (docs and demos: https://hypr-tiling.n-uf.com/); the
@@ -235,8 +281,10 @@ Contrast: 4.5:1 for text, 3:1 for interactive edges, in every Look × Theme × P
    `apps/web/src/specimens/`) with knobs on `window.__LEDGER_LAB__` (`setState`, `setKnobs`, `applyPreset`, `navigate`).
 5. **Verify headless**: `node scripts/qa.mjs` builds the showcase into `apps/web/dist-qa`, serves it on port 5446 and
    checks contrast and scope fidelity in all 20 Look × Theme × Profile states, control stability (≤ 0.5px), the popup
-   tree, tooltips with a real pointer and a real touch, the zero-scroll shell and zero console errors, with screenshots at 1440×900, 1024×768, 1280×560 and 390×844 in
-   `/tmp/ledger-ui-qa/`. Look at the screenshots; passing checks do not establish visual quality.
+   tree, tooltips with a real pointer and a real touch, popovers, modals, drawers and the clipboard with real keys, what
+   measuring a table leaves behind, forced colors, the zero-scroll shell and zero console errors, with screenshots at
+   1440×900, 1024×768, 1280×560 and 390×844 in `/tmp/ledger-ui-qa/`. `QA_PORT` and `OUT_DIR` move both, for a run beside
+   another checkout's. Look at the screenshots; passing checks do not establish visual quality.
 6. **Consumer render-diff gate** (mandatory before publishing anything a consuming app renders):
    - Capture baselines BEFORE editing consumer code, from frozen deterministic fixtures, never live moving data (e.g.
      Spendboard `board:busy`, `nuf-ui` `--fixture`).
