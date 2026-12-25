@@ -47,27 +47,36 @@ const EXPECTED = {
   ],
   "./controls": [
     "Checkbox",
+    "DEFAULT_TOOLTIP_TIMING",
     "DateInput",
     "LookMenu",
     "MonthInput",
     "Segmented",
     "Select",
+    "Tooltip",
+    "TooltipBreakdown",
     "VIEWPORT_MARGIN",
     "classifyPickerDraft",
+    "createTooltipGroup",
     "findTypeaheadOptionIndex",
     "hasOpenPopupFor",
     "isInsidePopupFor",
     "nextEnabledOptionIndex",
     "nextSegmentedIndex",
     "placePopupRect",
+    "placeTooltipRect",
     "resolveDateGridFocus",
+    "resolveDeepestTrigger",
     "resolveMonthGridFocus",
     "resolvePopupEscape",
     "resolvePopupOutsidePointer",
     "stepPickerDraft",
     "syncDateFocusToMonth",
     "syncMonthFocusToYear",
+    "tooltipGroupDeadline",
+    "tooltipGroupReducer",
     "usePopup",
+    "useTooltip",
   ],
   "./chrome": ["ENV_BADGE_TONES", "EnvBadge"],
   "./blocks": [
@@ -148,6 +157,24 @@ assert.equal(controls.syncDateFocusToMonth("2026-01-31", 2026, 2), "2026-02-28")
 assert.deepEqual(controls.classifyPickerDraft("2026-13", { value: "", valid: () => false }), { text: "2026-13", valid: false, dirty: true });
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
+assert.deepEqual(controls.DEFAULT_TOOLTIP_TIMING, { openDelayMs: 350, closeGraceMs: 120, warmWindowMs: 300 });
+assert.deepEqual(controls.createTooltipGroup({ openDelayMs: 0 }).config, { openDelayMs: 0, closeGraceMs: 120, warmWindowMs: 300 });
+assert.equal(controls.placeTooltipRect({ x: 50, y: 10, width: 0, height: 0 }, { width: 20, height: 20 }, { width: 100, height: 100 }).side, "bottom");
+// A closed tooltip is its child and nothing else, on a server too.
+assert.equal(
+  renderToStaticMarkup(createElement(controls.Tooltip, { content: "Text" }, createElement("button", { type: "button" }, "Go"))),
+  '<button type="button">Go</button>',
+);
+assert.match(
+  renderToStaticMarkup(createElement(controls.TooltipBreakdown, { heading: "Day", rows: [{ swatch: "red", label: "A", value: "1", tone: "warn" }], note: "Note" })),
+  /lu-tip-head.*lu-tip-row-warn.*lu-tip-swatch.*lu-tip-value.*lu-tip-note/,
+);
+const segmented = { value: "7", onChange() {}, options: [{ value: "7", label: "7d", "aria-label": "Week", optionProps: { "data-range": 7, className: "x" } }] };
+assert.match(renderToStaticMarkup(createElement(controls.Segmented, segmented)), /data-range="7".*class="lu-seg-opt x".*aria-label="Week"/);
+assert.match(
+  renderToStaticMarkup(createElement(controls.LookMenu, { look: "s2-ice", theme: "light", trigger: "icon", title: "Look", footer: "More" })),
+  /data-trigger="icon" title="Look"/,
+);
 const { EnvBadge } = await import("${NAME}/chrome");
 assert.equal(
   renderToStaticMarkup(createElement(EnvBadge, { tone: "live" })),
@@ -208,6 +235,34 @@ export const select: typeof Select = Select;
 export const placed: PopupPlacement = placePopupRect({ x: 0, y: 0, width: 10, height: 10 }, { width: 5, height: 5 }, { width: 100, height: 100 });
 import type { DateInputProps, PickerDraftState } from "${NAME}/controls";
 export const onDraftChange: DateInputProps["onDraftChange"] = (draft: PickerDraftState) => void draft.valid;
+import {
+  createTooltipGroup,
+  type LookMenuProps,
+  placeTooltipRect,
+  type SegmentedOption,
+  Tooltip,
+  type TooltipBreakdownRow,
+  type TooltipGroupHandle,
+  type TooltipGroupState,
+  type TooltipPlacement,
+  type TooltipProps,
+  tooltipGroupReducer,
+  type UseTooltipResult,
+  useTooltip,
+} from "${NAME}/controls";
+export const range: SegmentedOption = { value: "7", label: "7d", "aria-label": "Week", optionProps: { "data-range": 7 } };
+export const lookMenu: LookMenuProps = { trigger: "icon", title: "Look", footer: "More" };
+export const tooltip: TooltipProps = { content: "Text", side: "left", align: "end", offset: 14, maxWidth: 200, anchorRect: { x: 0, y: 0, width: 0, height: 0 } };
+export const TooltipOf: typeof Tooltip = Tooltip;
+export const rows: readonly TooltipBreakdownRow[] = [{ swatch: { background: "red", borderColor: "blue" }, label: "A", tone: "danger" }];
+export const group: TooltipGroupHandle = createTooltipGroup({ openDelayMs: 100 });
+export const next: TooltipGroupState = tooltipGroupReducer({ phase: "idle" }, { type: "focus", id: "a", t: 0 });
+export const spot: TooltipPlacement = placeTooltipRect({ x: 0, y: 0, width: 0, height: 0 }, { width: 5, height: 5 }, { width: 100, height: 100 });
+export const useTip = (): UseTooltipResult => useTooltip({ group, side: "bottom" });
+// @ts-expect-error a tone that does not exist
+export const noRow: TooltipBreakdownRow = { label: "A", tone: "loud" };
+// @ts-expect-error the kit's own prop
+export const noOption: SegmentedOption = { value: "a", label: "A", optionProps: { role: "tab" } };
 import { EnvBadge, type EnvBadgeProps, type EnvBadgeTone } from "${NAME}/chrome";
 export const tone: EnvBadgeTone = "preview";
 export const badge: EnvBadgeProps = { tone, title: "Sample data" };
