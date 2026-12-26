@@ -11,7 +11,7 @@
     "types": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@n-uf/hypr-tiling": "26.12.14",
+    "@n-uf/hypr-tiling": "26.12.15",
     "@n-uf/ledger-ui": "workspace:*",
     "@n-uf/motion": ">=26.12.23",
     "@n-uf/placement": ">=26.12.23",
