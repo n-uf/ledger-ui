@@ -51,8 +51,8 @@ importers:
   apps/web:
     dependencies:
       '@n-uf/hypr-tiling':
-        specifier: 26.12.14
-        version: 26.12.14(@n-uf/motion@26.12.23)(@n-uf/placement@26.12.23)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 26.12.15
+        version: 26.12.15(@n-uf/motion@26.12.23)(@n-uf/placement@26.12.23)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@n-uf/ledger-ui':
         specifier: workspace:*
         version: link:../../packages/ledger-ui
@@ -92,7 +92,7 @@ importers:
     devDependencies:
       '@n-uf/hypr-tiling':
         specifier: '>=26.12.13'
-        version: 26.12.14(@n-uf/motion@26.12.23)(@n-uf/placement@26.12.23)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 26.12.15(@n-uf/motion@26.12.23)(@n-uf/placement@26.12.23)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@n-uf/placement':
         specifier: '>=26.12.17'
         version: 26.12.23
@@ -198,8 +198,8 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@n-uf/hypr-tiling@26.12.14':
-    resolution: {integrity: sha512-6BXtUL8XIKATX/cDjTqExpmedVYMHC2k76LTawSAch8poUNV+tPdU0gWM1lv58hFi5S5tAO2KBoDomxjB9GF7A==}
+  '@n-uf/hypr-tiling@26.12.15':
+    resolution: {integrity: sha512-T1z6nQISGYCwzq02OZncTFTZ5xWwkjqpfn7XlaUfJVK8D2KsoVYTbfv3gqCWt+wuVMcCZRTrrzwjVn6wLEO9+Q==}
     peerDependencies:
       '@n-uf/motion': '>=26.12.22'
       '@n-uf/placement': '>=26.12.22'
@@ -878,7 +878,7 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@n-uf/hypr-tiling@26.12.14(@n-uf/motion@26.12.23)(@n-uf/placement@26.12.23)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@n-uf/hypr-tiling@26.12.15(@n-uf/motion@26.12.23)(@n-uf/placement@26.12.23)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@n-uf/motion': 26.12.23
       '@n-uf/placement': 26.12.23
