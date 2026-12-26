@@ -182,7 +182,8 @@ passes `default-src 'self'`.
 - `StackedBar` is parts of a whole, `ZonedMeter` a gauge from 0 to 1 against a cap. What passes the cap goes in
   `overflow`, and needs `capShare` below 1 for the room (0: no track, only what goes over). Buttons go in `MeterRow`'s
   `action`, never inside the meter.
-- `ZonedMeter` also takes `heightPx` (8), `overflowGapPx` (2), `overflow.tone` or `overflow.color`, and a `className` on a
+- `ZonedMeter` also takes `heightPx` (default `8`, which sets the `<svg>` height — pass `heightPx` rather than sizing
+  `.lu-meter` via CSS height), `overflowGapPx` (2), `overflow.tone` or `overflow.color`, and a `className` on a
   mark. Its fills are solid SVG shapes, so a CSS `background` shimmer for an active hold does not paint on them: use
   `pattern: "hatch"`, or animate `opacity` from the segment's `className` and stop it for reduced motion.
 - `data-*` goes through on every pattern and legend item (the kit's own win). A legend item's `tooltip` can toggle
@@ -218,14 +219,16 @@ passes `default-src 'self'`.
 - Wire `PaneButtons` straight to the `renderTile` args. `onToggleCollapse` must reach the renderer also when
   `canToggleCollapse` is false: the button is `aria-disabled`, never `disabled`, and the renderer then says what is short.
 - Pass `chromeFocusOutline="native"`: the default removes the focus rings `tiling.css` draws.
-- The renderer's structural CSS sits in `@layer base`. React puts it first in `<head>`, so the kit wins; an app that
-  declares its own layer order names `base` before the `ledger.*` layers.
+- The renderer's structural CSS sits in `@layer base`. Since `@n-uf/hypr-tiling@26.12.15`, runtime injection anchors a
+  ref-counted `<style data-hpt-style-layers="base">@layer base;</style>` ahead of the first non-owned host stylesheet so
+  the kit wins automatically; an app that declares its own layer order (or imports `@n-uf/hypr-tiling/styles.css`
+  statically with `injectStyles={false}`) names `base` before the `ledger.*` layers.
 
 **Live source while developing the kit.** `LOCAL_LIB_REPOS=/path/to/ledger-ui pnpm dev` links the app to the package's
 TypeScript source (the `@n-uf/source` export condition) for hot reload, without touching `package.json` or the lockfile.
 `node scripts/consumers-check.mjs --help` type-checks consuming apps against a checkout.
 
-**Versions.** Calendar versions `YY.M.R`, not SemVer: any release may break. Pin an exact version (`"26.12.2"`), read
+**Versions.** Calendar versions `YY.M.R`, not SemVer: any release may break. Pin an exact version (`"26.12.5"`), read
 the changelog before upgrading, and in a range on another calendar-versioned package use `>=26.12.17`, never
 `^26.12.17` (January is `27.1.0`, which a caret refuses). Lockfiles resolve `@n-uf/*` from `registry.npmjs.org` only.
 
