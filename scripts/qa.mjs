@@ -7,7 +7,7 @@
 //
 // Usage:
 //   node scripts/qa.mjs                            all checks and screenshots
-//   node scripts/qa.mjs --smoke                    one state per profile, screenshots at every viewport
+//   node scripts/qa.mjs --smoke                    desktop & phone states, widgets and screenshots
 //   node scripts/qa.mjs --shots                    screenshots only
 //   node scripts/qa.mjs --part core|widgets|shots  one shard of the full suite
 //
@@ -62,6 +62,7 @@ const VIEWPORTS = [
   { name: "390x844", width: 390, height: 844 },
   { name: "1280x560", width: 1280, height: 560 },
 ];
+const SMOKE_VIEWPORTS = [VIEWPORTS[0], VIEWPORTS[2]];
 const LOOKS = ["s2-paper", "s2-cool", "s2-ink", "s2-air", "s2-ice"];
 const THEMES = ["light", "dark"];
 const PROFILES = ["compact", "expressive"];
@@ -4597,7 +4598,8 @@ async function checkPatternMatrix(browser, base, errors) {
 
 /** Tooltips, the look menu trigger, segmented option names, overlays, column widths and patterns at every viewport; then copying. */
 async function checkWidgets(browser, base, errors) {
-  for (const [i, vp] of VIEWPORTS.entries()) {
+  const viewports = MODE === "smoke" ? SMOKE_VIEWPORTS : VIEWPORTS;
+  for (const [i, vp] of viewports.entries()) {
     const at = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
     watch(at, errors);
     await at.addInitScript(PAGE_HELPERS);
@@ -4723,7 +4725,8 @@ async function screenshots(browser, base, errors) {
     },
     { name: "skill", path: "/library/skill", ready: ".lab-skill-stage" },
   ];
-  for (const vp of VIEWPORTS) {
+  const viewports = MODE === "smoke" ? SMOKE_VIEWPORTS : VIEWPORTS;
+  for (const vp of viewports) {
     const page = await browser.newPage({ viewport: { width: vp.width, height: vp.height } });
     watch(page, errors);
     await page.addInitScript(PAGE_HELPERS);
@@ -4878,11 +4881,12 @@ try {
     await setState(page, { look: "s2-air", theme: "dark", profile: "expressive" });
     await checkFirstOpenFocus(page, "dark");
     await checkDarkCheckbox(page);
-    for (const state of [
+    const componentStates = [
       { look: "s2-paper", theme: "light", profile: "compact" },
       { look: "s2-air", theme: "dark", profile: "expressive" },
       { look: "s2-ink", theme: "light", profile: "expressive" },
-    ]) {
+    ];
+    for (const state of MODE === "smoke" ? componentStates.slice(0, 2) : componentStates) {
       const label = `${state.look}/${state.theme}/${state.profile}`;
       // A fresh page: the pickers' readouts count from their first render.
       await page.goto(`${base}/library/controls/select`);
