@@ -51,7 +51,7 @@ describe("local-lib-links", () => {
       "@n-uf/ledger-ui/patterns.css": join(src, "styles/patterns.css"),
     });
     expect(links.packages).toEqual(["@n-uf/ledger-ui"]);
-    expect(links.dedupe).toEqual(["react", "react-dom", "@n-uf/placement", "@n-uf/hypr-tiling"]);
+    expect(links.dedupe).toEqual(["react", "react-dom", "@n-uf/placement", "@n-uf/motion", "@n-uf/hypr-tiling"]);
     const { alias } = viteLinkConfig(links).resolve!;
     const hits = (id: string) => alias.filter(({ find }) => find.test(id)).length;
     expect(["@n-uf/ledger-ui/dates", "@n-uf/ledger-ui/dates/x", "@n-uf/ledger-ui"].map(hits)).toEqual([1, 0, 0]);
